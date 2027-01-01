@@ -50,7 +50,7 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition, BenchTrigger, partition_bank
+from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, BenchTrigger, bench_split, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -61,6 +61,7 @@ from promptpotter.domain.campaign import (
     RunDeclaration,
     RunSpec,
     bench_set_of,
+    ceiling_meter,
     graded_apart,
     most_share,
 )
@@ -175,6 +176,31 @@ class CyclePlan:
 
     def framed(self, framing: TaskDecomposition) -> CyclePlan:
         return replace(self, session=bind_resolution(self.session.framed(framing), self.cycle))
+
+    def held_out_passes(self, rounds: int | None) -> int | None:
+        """The most passes over its held-out rows its trigger sends in *rounds*: the start prompt's, and one for each pick
+        its end grades; ``None`` where nothing bounds them."""
+        # A start no round follows is what it elects, so one pass grades both.
+        each = self.cycle.config.bench_trigger == "every_adoption" or rounds == 0
+        return 2 if not each else None if rounds is None else 1 + rounds
+
+    def held_out_within(self, budget: Budget) -> CyclePlan:
+        """A start's, its held-out rows cut to those `HELD_OUT_SHARE` of the *budget* it runs under pays for in every pass
+        (`held_out_passes`, the two it is sure of where nothing bounds them), at the archive's price of a cell: all of
+        them where it holds none, or no cap counts the passes."""
+        session, rows = self.session, self.partition.bench
+        counts = self.cycle.config.bench_trigger != "manual" and ceiling_meter(self.purpose) == "bill"
+        if self.copied or not rows or not counts or budget.usd is None:
+            return self
+        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+        passes = self.held_out_passes(budget.rounds) or 2
+        if cell is None or HELD_OUT_SHARE * budget.usd >= passes * len(rows) * cell.usd:
+            return self
+        most = max(1, int(HELD_OUT_SHARE * budget.usd / (passes * cell.usd)))
+        partition = self.partition.asking(most, seed=self.cycle.config.run_seed)
+        bench_rows = bench_split((s.key for s in partition.bench), session.bank.dataset_hash)
+        drawn = self.drawn.model_copy(update={"bench_ids": [s.id for s in partition.bench], "bench_rows": bench_rows})
+        return replace(self, partition=partition, drawn=drawn)
 
 
 def resumed_session(plan: CyclePlan) -> Session:
@@ -471,14 +497,17 @@ def root_lay(
 ) -> tuple[ConfigLayers, CycleStart | None, Resolution | None]:
     """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
     patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
-    origin and its treatment, and everything else is the act's. Last, what its source runs."""
+    origin and its treatment, and everything else is the act's. Either way it pays on its source's keys, the act's own
+    laid over. Last, what its source runs."""
     came_from = stood = None
     if root.from_ is not None:
         subject, source = root_source(stores, root.from_)
         spec = source.declaration.spec
         declared = spec.config.stated
-        origin: list[Mapping[str, Any]] = [{key: declared[key] for key in _ORIGIN_KEYS if key in declared}]
         stood, start = replace(resolved(stores, source.root_cycle), reads_menu=True), start_of(stores, source)
+        paid = stood.cycle.config.keys | (layers.campaign.get("keys") or {})
+        origin: list[Mapping[str, Any]] = [{key: declared[key] for key in _ORIGIN_KEYS if key in declared}]
+        origin.append({"keys": paid})
         if subject.candidate_id:
             at, arm = CampaignCycle(source, subject.cycle_id), ArmKey(subject.candidate_id)
             laid, start = _candidate_laid(stores, at, RoundArm(round=subject.round or 0, arm=arm))
@@ -579,15 +608,17 @@ def _fenced(plans: Sequence[CyclePlan], campaign_name: str) -> list[CyclePlan]:
 
 
 def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
-    """*source* planned again whole, its filed declaration, own start, pool and purpose, through a resume's checks:
-    refused as well on a default that moved, which a resume goes on over."""
+    """*source* planned again whole, its filed declaration, own start, pool, drawn rows and purpose, through a resume's
+    checks: refused as well on a default that moved, which a resume goes on over."""
     plan, drift = _resumed(session.bound(source.root_cycle), source, dataset)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved or drift.details["defaults_moved"]:
         raise drift
     (own,), spec = plan.cycle.spans, source.declaration.spec
     span = LaidSpan(start=_started(own.start or CycleStart(), source.campaign_id, {}), blocks=own.blocks)
     cycle = CycleConfig.laid(effective_config(spec, session.store.root), [span])
-    return replace(_planned(plan.session, spec, source.declaration.purpose, dataset, cycle), copied=source)
+    again = _planned(session := plan.session, spec, source.declaration.purpose, dataset, cycle)
+    drawn = drawn_partition(session.store.campaigns, source.root_hop)
+    return replace(again, copied=source, drawn=drawn, partition=drawn.restored(session.bank.samples))
 
 
 async def root_plans(

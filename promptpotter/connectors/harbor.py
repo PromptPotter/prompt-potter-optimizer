@@ -1054,7 +1054,7 @@ class _AgentModel:
                 f"{provider!r} with context limit {limit!r}, which `_sent_spend_bound` refuses before a "
                 "cell is bought."
             )
-        self._client = keyed_client(provider)
+        self._client = keyed_client(_AGENT_SEND, provider)
         self._episode, self._call, self._model, self._provider = episode, call, model, provider
         self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
@@ -1187,6 +1187,21 @@ class _AgentModel:
         return None
 
 
+def _off_the_command_line(docker: Any, secret: str) -> None:
+    """Harbor writes `-e NAME=value`, which every process list shows; Docker reads a bare `-e NAME` off its own."""
+    run, env, held = docker._run_docker_compose_command, docker._compose_env_vars, dict[str, str]()
+
+    async def sent(command: list[str], **kwargs: Any) -> Any:
+        for at, laid in enumerate(command):
+            name, _, value = laid.partition("=")
+            if secret in value and command[at - 1] == "-e":
+                command[at], held[name] = name, value
+        return await run(command, **kwargs)
+
+    docker._run_docker_compose_command = sent
+    docker._compose_env_vars = lambda include_os_env=True: env(include_os_env) | (held if include_os_env else {})
+
+
 async def _installed_run(trial: Trial, episode: _Episode) -> tuple[TrialResult, TokenAccount | None]:
     # On the wallet's key handed into the container's environment, settled on Harbor's token read.
     model, provider = episode.call.model, episode.call.provider
@@ -1194,9 +1209,11 @@ async def _installed_run(trial: Trial, episode: _Episode) -> tuple[TrialResult, 
         # No model of ours (`_sent_spend_bound`): no key of ours reaches it, so nothing it sends is.
         result = await trial.run()
         return result, _trial_tokens(result)
-    key = sending_key(provider)
+    key = sending_key(_AGENT_SEND, provider)
     # Private, as `_install_model`: so `config.json` never holds it, and Harbor scrubs its logs.
     trial.agent._extra_env[host_key_attr(provider)] = key.secret.get_secret_value()
+    if episode.environment == "docker":
+        _off_the_command_line(trial.agent_environment, key.secret.get_secret_value())
     return await container_send(_AGENT_SEND, key, model, provider, trial.run, _trial_tokens)
 
 

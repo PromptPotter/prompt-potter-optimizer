@@ -19,6 +19,7 @@ from edges.spend_world import _billing_on, _priced_wire, _token_bills
 from promptpotter.application.scoring.sample_measurement import CellEnvelope
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.spend import HOST
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SendAsk, SendBound
@@ -115,6 +116,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
                 Sample(id=sample_id, query="q", ground_truth=None),
                 PipelineParams(),
                 bound=whole,
+                paid_by=HOST,
                 pairs={},
                 billed=lambda _data: None,
             )

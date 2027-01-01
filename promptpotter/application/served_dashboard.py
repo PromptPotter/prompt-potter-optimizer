@@ -25,7 +25,6 @@ from promptpotter.domain.dashboard_rows import (
     CapReading,
     DashboardCandidate,
     RunLimits,
-    ServedOvershoot,
     run_said,
 )
 from promptpotter.domain.draft_edit import UNARMED, LookaheadAbreast, LookaheadCells
@@ -51,14 +50,12 @@ from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
     NO_BILLS,
-    NO_OVERSHOOT,
     PREFIX_STATE_TITLES,
     SPEND_KIND_LABELS,
     Budget,
     CapAxis,
     CeilingMeter,
     LineKey,
-    Overshoot,
     Spend,
     SpendCount,
 )
@@ -68,7 +65,7 @@ from promptpotter.domain.verification import VerifyOffer
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, line_walks, money_on
+from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.errors import OperatorInputError
@@ -302,9 +299,6 @@ class ServedDashboard(DashboardFacts):
         description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay."
     )
     caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
-    overshot: ServedOvershoot | None = Field(
-        description="The cycle's calls and its inner runs' calls billed past their hold; null on a replay."
-    )
     fork_remainder: ForkRemainder | None = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
@@ -412,7 +406,7 @@ def _on_pick(
 class _Present(NamedTuple):
     """Only the PRESENT holds these; a replay takes none — a past moment never had them."""
 
-    allotment: Budget | None
+    purse: Budget | None
     lookahead: HeldLookahead
     # A pass still running on the ledger that no attached run and no paid pass's job scores.
     orphaned: bool
@@ -420,13 +414,12 @@ class _Present(NamedTuple):
     caps: ArmedCaps
     # This cycle's spend book by part, its metered line's count.
     spent: SpendCount
-    overshot: Overshoot
     verify_offer: Callable[[DashboardCandidate, Spend[LineKey] | None], VerifyOffer]
     at: float
 
 
-def _allotment(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
-    # The share the run's book opened over, or the reshare that last moved it; no run, no share.
+def _purse(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
+    # What the run on *hop* joined its campaign with, as a set-limits last moved it; none where it drew on the cap.
     held = stores.campaigns.holder(hop) if run.producer.appending else None
     job = None if held is None else held.run
     claim = None if job is None else stores.campaigns.claim(hop, job.job_id)
@@ -467,15 +460,15 @@ def armed_caps(
     job = None if held is None else held.run
     started = None if job is None else epoch_seconds(job.started_at)
     cycle, count = spend_counts(stores.campaigns, stores.charges, hop, meter)
-    ceiling = stores.campaigns.read_ceiling(campaign.campaign_id)
-    caps = _caps(
-        limits,
-        meter,
-        asked=Budget() if ceiling is None else ceiling.asked,
-        used={"rounds": rounds_closed, "wall_clock_s": None if started is None else max(0.0, time.time() - started)},
-        count=count,
-    )
-    return caps, cycle
+    given, armed = stores.campaigns.given_ceiling(campaign.campaign_id), limits.budget.as_amount
+    asked = Budget() if given is None else given.asked
+    # The allowance's clamp of it, until what a run brought lifts the cap past it.
+    asked = asked.only(axis for axis in asked.named if getattr(asked, axis) > getattr(armed, axis))
+    used: dict[CapAxis, float | None] = {
+        "rounds": rounds_closed,
+        "wall_clock_s": None if started is None else max(0.0, time.time() - started),
+    }
+    return _caps(limits, meter, asked=asked, used=used, count=count), cycle
 
 
 def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
@@ -739,7 +732,7 @@ def _serve(
             # A replay holds nothing: the bills it folded are its whole count.
             count=SpendCount.of(spend.spend.metered(meter)) if standing is None else standing.spent,
             cap=Budget() if standing is None else run_limits.budget,
-            share=Budget() if standing is None else standing.allotment or Budget(),
+            purse=Budget() if standing is None else standing.purse or Budget(),
         ),
         cap_lines=[]
         if standing is None
@@ -750,7 +743,6 @@ def _serve(
             for line in cap.terminal_lines()
         ],
         caps=_caps(run_limits, meter, asked=Budget(), used={}, count=None) if standing is None else standing.caps,
-        overshot=None if standing is None else ServedOvershoot.of(standing.overshot),
         fork_remainder=None if standing is None else standing.fork_remainder,
         live=live,
         active=state.active if live else None,
@@ -842,15 +834,12 @@ def served_dashboard(
         meter=meter,
         run_limits=limits,
         standing=_Present(
-            allotment=_allotment(stores, hop, run),
+            purse=_purse(stores, hop, run),
             lookahead=stores.commands.book().lookahead(stores.campaigns.subject(hop)),
             orphaned=any(check.state == "running" for check in state.checks) and stores.campaigns.holder(hop) is None,
             fork_remainder=remainder,
             caps=caps,
             spent=spent,
-            overshot=money_on(stores.charges.path).overshot.get(
-                stores.charges.held_on(CycleLayout(cycle_path).ledger), NO_OVERSHOOT
-            ),
             verify_offer=_verify_offers(stores, seat),
             at=time.time(),
         ),

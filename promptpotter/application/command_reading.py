@@ -5,14 +5,14 @@ its job left before any run). The host's task, the `command` read and the `cance
 from functools import partial
 from typing import Literal, NamedTuple
 
-from promptpotter.application.jobs.launcher.admission import PassStoppedError
+from promptpotter.application.jobs.launcher.admission import PassStoppedError, resume_ask, waits_after
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_effects import LaunchedJob
-from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus
+from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus, subject_of
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job
+from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
     STOP_REASON_INFO,
@@ -228,6 +228,19 @@ def roots_read(stores: Stores, campaign_name: str) -> CampaignRoots:
     return CampaignRoots(standing, unread)
 
 
+def _works(stores: Stores, jobs: JobRegistry, filed: CommandRecord) -> str:
+    """What a command with no end yet does: a pass waits for its place until it holds its cycle."""
+    if filed.kind in {CommandKind.HELD_OUT, CommandKind.VERIFY_CANDIDATE} and (on := subject_of(filed.subject)):
+        at = stores.campaigns.campaign_cycle(CycleHop(campaign_id=on.campaign_id, cycle_id=on.cycle_id))
+        after, live = waits_after(stores, resume_ask(stores, at)), jobs.list_in_flight()
+        if not any(isinstance(job.holder, ScoringPass) and job.hop == at.hop for job in live):
+            if ahead := [job.what for job in live if job.job_id in after]:
+                return f"waits for {' and '.join(ahead)} to end, on its campaign's ceiling"
+            if jobs.machine_full():
+                return "waits for a free run slot"
+    return "running"
+
+
 def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandReading:
     owned = owned_command(stores, command_id)
     filed, end = owned.filed, owned.end
@@ -259,7 +272,7 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
     elif end is None and owned.status == "cancelled":
         status, said = "cancelled", f"{filed.kind}: {FILER_DIED}"
     elif end is None:
-        status, said = "working", f"{filed.kind}: running"
+        status, said = "working", f"{filed.kind}: {_works(stores, jobs, filed)}"
     else:
         match end.status:
             case "accepted" if owned.void_cause is not None:

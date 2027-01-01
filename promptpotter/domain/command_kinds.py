@@ -270,7 +270,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_BUDGET_CAP,
         anyone("set-limits"),
         True,
-        follow_up="A raised ceiling goes to the campaign's live cycles, else to its next resume; a compared root "
+        follow_up="The run it is pressed on, or its next resume, draws on the raised ceiling; a compared root "
         "leaves its comparison only when a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
         act="change the run's limits",
@@ -399,8 +399,7 @@ class CommandKind(StrEnum):
         follow_up="Kept: {kept}",
         retry_keyed=False,
     )
-    # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history, and the
-    # terminal sends on the box's own keys.
+    # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history.
     SET_API_KEY = Row("set-api-key", "account_acts:set_api_key", ACCOUNT_KEYS_CAP, BROWSER, True, retry_keyed=False)
     REMOVE_API_KEY = Row("remove-api-key", "account_acts:remove_api_key", ACCOUNT_KEYS_CAP, BROWSER, True)
     # Browser-only ON PURPOSE: the terminal is the host's own machine, and the host is refused on

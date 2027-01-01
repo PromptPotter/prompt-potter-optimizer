@@ -156,10 +156,9 @@ from promptpotter.domain.read_inputs import (
 )
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend import Budget, KeySource, MoneyAxis
+from promptpotter.domain.spend import HOST, Bills, Budget, MoneyAxis
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.registry import providers
-from promptpotter.infrastructure.llm.wallet import paying_key
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.lineage_queries import family_campaigns
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -433,16 +432,8 @@ class QuotaStatusParams(
         return quota_status(stores=caller.stores, job_registry=caller.jobs)
 
 
-class ProviderRoute(StrictModel):
-    """Who pays this account's sends on one provider."""
-
-    provider: str
-    payer: KeySource | None = Field(description="Whose key pays a send on it; null where none does: refused.")
-    key: account.AccountKey | None = Field(description="The account's own key for it, if it holds one.")
-
-
 class CouponStatus(StrictModel):
-    """The host's allowance for this account, and who pays a send on each provider."""
+    """The host's allowance for this account, and every key its campaigns may pay on."""
 
     headline: Said = Field(description="The allowance in one line: its state, what is drawn, who pays past it.")
     used_share: float | None = Field(
@@ -452,21 +443,8 @@ class CouponStatus(StrictModel):
         description="What the box's keys paid for this account, and what the allowance had paid on its sign-in before it."
     )
     own_key_spend: LifetimeSpend = Field(description="What this account's own keys paid.")
-    routes: list[ProviderRoute] = Field(description="Every provider a node may name.")
-
-
-def _routes(stores: Stores) -> list[ProviderRoute]:
-    keys = stores.api_keys.load()
-    return [
-        ProviderRoute(
-            provider=provider,
-            payer=None if (paying := paying_key(keys, provider)) is None else paying.paid_by,
-            key=None
-            if (held := keys.get(provider)) is None
-            else account.AccountKey(provider=provider, last4=held.last4, added_at=held.added_at),
-        )
-        for provider in sorted(providers())
-    ]
+    keys: list[account.AccountKey]
+    providers: list[str] = Field(description="Every provider a key may be held for.")
 
 
 def _drawn_of_face(drawn: Budget, face: Budget, binding: MoneyAxis) -> str:
@@ -484,22 +462,23 @@ def coupon_status(stores: Stores) -> CouponStatus:
         if (bound := getattr(face, axis)) is not None
     }
     binding = max(shares, key=shares.__getitem__, default=None)
-    routes = _routes(stores)
+    keys = account.account_keys(stores)
     words = ALLOWANCE_STATE_INFO[wallet.state]
-    own = [route.provider for route in routes if route.payer == "user"]
+    own = [key.key for key in keys if key.default and key.last4 is not None]
     return CouponStatus(
         headline=Said(
             key=f"allowance:{wallet.state}",
             tone=words.tone,
             label=words.label,
             value=words.left_word if binding is None else _drawn_of_face(drawn, face, binding),
-            sub=f"your own key pays {', '.join(own)}" if own else None,
+            sub=f"new campaigns pay on your own {', '.join(own)}" if own else None,
             detail=words.lede,
         ),
         used_share=None if binding is None else shares[binding],
-        host_key_spend=LifetimeSpend.of(paid["host"]),
-        own_key_spend=LifetimeSpend.of(paid["user"]),
-        routes=routes,
+        host_key_spend=LifetimeSpend.of(paid[HOST]),
+        own_key_spend=LifetimeSpend.of(Bills.sum(paid.values()).less(paid[HOST])),
+        keys=keys,
+        providers=sorted(providers()),
     )
 
 

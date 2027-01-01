@@ -39,42 +39,22 @@ export function JobsDock() {
   };
 
   if (n === 1) {
-    const c = running[0];
-    const p = passes[0];
-    if (c) {
-      const label = wordsOf(c)
-        .filter((w) => w !== null)
-        .join(", ");
-      const state = c.state.status;
-      return (
-        <div className="jobs-dock">
-          <button
-            type="button"
-            className={cx("jobs-dock-btn", `tone-${state.tone}`)}
-            aria-label={`1 active job — ${label} (${state.label}). Go to it.`}
-            title={`${state.label}: ${label}`}
-            onClick={() => pick(c)}
-          >
-            {POTTER_GLYPH}
-          </button>
-        </div>
-      );
-    }
-    if (p) {
-      return (
-        <div className="jobs-dock">
-          <button
-            type="button"
-            className="jobs-dock-btn"
-            aria-label={`1 active job — ${passLabel(p)}. A scoring pass has no run to open; open account usage.`}
-            title={passLabel(p)}
-            onClick={openUsage}
-          >
-            {POTTER_GLYPH}
-          </button>
-        </div>
-      );
-    }
+    const [c, state] = [running[0], running[0]?.state.status];
+    const label = c ? wordsOf(c).filter((w) => w !== null).join(", ") : passes.map(passLabel).join();
+    const door = state ? ` (${state.label}). Go to it.` : ". A scoring pass has no run to open; open account usage.";
+    return (
+      <div className="jobs-dock">
+        <button
+          type="button"
+          className={cx("jobs-dock-btn", state && `tone-${state.tone}`)}
+          aria-label={`1 active job — ${label}${door}`}
+          title={state ? `${state.label}: ${label}` : label}
+          onClick={() => (c ? pick(c) : openUsage())}
+        >
+          {POTTER_GLYPH}
+        </button>
+      </div>
+    );
   }
 
   return (

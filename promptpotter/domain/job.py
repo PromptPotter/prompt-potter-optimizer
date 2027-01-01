@@ -38,7 +38,7 @@ class CampaignLaunch:
 
 @dataclass(frozen=True)
 class ScoringPass:
-    """A paid pass scoring outside any run: its hop is the cycle it scores, or none at all."""
+    """A paid pass scoring outside any run: its hop is the cycle it scores."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
@@ -112,7 +112,7 @@ class Job:
     principal_id: str
     # The store its hop names a cycle in: an L4 inner tree repeats content-addressed campaign ids.
     workspace: HomeWorkspace
-    # The cycle it holds, which stands before a launch is asked; ``None`` for a paid call and a pass on no cycle.
+    # The cycle it holds, which stands before a launch is asked; ``None`` for a paid call.
     hop: CycleHop | None
     # WHAT holds (or waits for) the slot, or the spend alone.
     holder: JobHolder
@@ -131,6 +131,8 @@ class Job:
     granted: HeldBudget | None = None
     # Whether it was asked to open a campaign of its own, as its asked line files it.
     mints: bool = False
+    # The jobs that end before it starts, as its asked line files them (`admission.py::waits_after`).
+    after: tuple[str, ...] = ()
     producer_id: str = ""
     # Its own process holds it: no second one takes it.
     taken: bool = False
@@ -147,18 +149,11 @@ class Job:
             case CampaignLaunch(slot=slot):
                 return f"{_RUN_ON[slot]} on {where}"
             case ScoringPass(pass_kind=pass_kind):
-                return f"{pass_kind} on {where or 'the workspace'}"
+                return f"{pass_kind} on {where}"
             case PaidCall(bucket=bucket):
                 return f"a {bucket} call"
             case _:
                 assert_never(self.holder)
-
-    def landed_on(self, workspace: WorkspaceDir, campaign_id: str) -> CycleHop | None:
-        """The cycle it holds in *campaign_id*, whose ceiling it holds a share of."""
-        hop = self.hop
-        if hop is None or hop.campaign_id != campaign_id or not self.runs_in(workspace):
-            return None
-        return hop
 
     def runs_in(self, workspace: WorkspaceDir) -> bool:
         """Whether *workspace*, a directory of the home whose box log holds this job, is the one it runs in."""
@@ -199,7 +194,7 @@ class Job:
 
     @property
     def holds_spend(self) -> bool:
-        """Its reservation and its share bind the account and the campaign while this holds."""
+        """What it took of the coupon and its claim bind the account and the campaign while this holds."""
         return self.admitted and not self.released
 
     @property

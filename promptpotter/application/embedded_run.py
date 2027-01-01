@@ -1,5 +1,5 @@
-"""The embedded launch entry: a host program drives one campaign in its own loop, holding a share
-of its ceiling and no machine slot."""
+"""The embedded launch entry: a host program drives one campaign in its own loop, holding no
+machine slot."""
 
 import asyncio
 from collections.abc import Sequence
@@ -117,13 +117,15 @@ async def run_campaign(
         documents, target = target, target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
-        if config is not None or rows is not None:
+        laid = {} if config is None else config.stated
+        if laid.keys() - {"keys"} or rows is not None:
             raise OperatorInputError(
                 f"{target.cycle_id} resumes under its campaign's declaration and bank: pass "
-                "no config and no rows to resume it",
+                "no config but `keys` and no rows to resume it",
                 code="resume_declared",
             )
-        payload = StartRunPayload(address=target.address, budget=budget, step_rounds=step_rounds, mode=mode)
+        keys, at = laid.get("keys") or {}, target.address
+        payload = StartRunPayload(address=at, keys=keys, budget=budget, step_rounds=step_rounds, mode=mode)
     else:  # a mint has no record for *mode* to rewind or diverge from
         payload = MintCampaignPayload(dataset_name=target, budget=budget, step_rounds=step_rounds, config=config)
     call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows, documents=documents)
@@ -149,7 +151,7 @@ async def run_roots(
     asked = (await CommandDispatcher(stores).answer(begin, call)).result.launches
     act = job_act(program)
     async with AsyncExitStack() as unrun:
-        # A raise closes every job after it, whose share no other process would ever hand back; one
+        # A raise closes every job after it, whose hold no other process would ever hand back; one
         # that ran has ended, and its exit here finds nothing to end.
         for job in asked:
             unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, job.job_id))

@@ -2,12 +2,11 @@
 catalogue's menu."""
 
 import functools
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from promptpotter.config.paths import PACKAGE_ROOT
-from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER, FreeTier
 from promptpotter.domain.layer_fold import Folded, Layer, leaves
@@ -15,7 +14,7 @@ from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineNode, PipelineSchema
 from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.registry import menu, providers
-from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
+from promptpotter.infrastructure.llm.wallet import cells_paid_by, provider_send
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
@@ -35,7 +34,7 @@ def on_free_tier(stores: Stores) -> bool:
 
 
 def tier_ceiling(stores: Stores) -> float | None:
-    """The USD one launch may hold on the free tier: an admission bound (`money_admit.py::capped`),
+    """The USD one launch may draw on the free tier: an admission bound (`money_admit.py::AccountWallet.capped`),
     so no operator axis lifts it. ``None`` off it."""
     return free_tier(stores.root).ceiling_usd if on_free_tier(stores) else None
 
@@ -45,8 +44,8 @@ class FreeFence(NamedTuple):
 
     # The target's nodes, where its connector's cells draw the coupon.
     task: bool
-    # The providers whose sends draw it: an optimizer node on any other is unfenced.
-    providers: frozenset[str]
+    # Whether a place's sends (`CallLabel.place`) on a provider draw it: an optimizer node on its own key is unfenced.
+    draws: Callable[[str, str], bool]
     # The tier as the fence read it.
     tier: FreeTier
     # Each model on it, with its levels at that seat, lowest first (`registry.py::menu`).
@@ -54,38 +53,32 @@ class FreeFence(NamedTuple):
     optimizer_models: Mapping[str, tuple[str, ...]]
 
 
-def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] | None) -> FreeFence | None:
+def free_fence(stores: Stores, keys: Mapping[str, str], cells: Iterable[tuple[str, str]]) -> FreeFence | None:
     """``None`` off the free tier (`on_free_tier`), and where nothing the run sends draws the coupon. The task is fenced
-    where its cells, sending as its nodes' *calls* name, draw it; ``None`` binds no node: any provider may be sent on."""
+    where its *cells* (`wallet.py::cell_places`) draw it on *keys*."""
     if not on_free_tier(stores):
         return None
-    keys = stores.api_keys.load()
-    named = providers() if calls is None else [connector.priced_as(call, stores.root.home)[1] for call in calls]
     fence = FreeFence(
-        task=draws_coupon(cells_paid_by(connector, named, stores=stores)),
-        providers=frozenset(
-            provider
-            for provider in providers()
-            if (key := paying_key(keys, provider)) is not None and draws_coupon(key.paid_by)
-        ),
+        task=draws_coupon(cells_paid_by(stores, keys, cells)),
+        draws=lambda place, provider: draws_coupon(provider_send(stores, keys, place, provider).payer),
         tier=free_tier(stores.root),
         task_models={m: levels for m, levels in menu(stores.root.home, "task").items() if levels},
         optimizer_models={m: levels for m, levels in menu(stores.root.home, "optimizer").items() if levels},
     )
-    return fence if fence.task or fence.providers else None
+    return fence if fence.task or any(fence.draws(at, name) for at in ("", *keys) for name in providers()) else None
 
 
 def free_tier_layers(
     config: CampaignConfig,
     folded: Folded[ParamLayer],
     roster: Collection[str],
-    schema: PipelineSchema | None,
+    schema: PipelineSchema,
     fence: FreeFence,
 ) -> list[Layer[ParamLayer]]:
     """The tier's campaign, less the settings of an optimizer node *roster* lacks, plus per fenced task node of *schema*
-    (``None`` reads no node) each searched axis narrowed to what the tier takes, over no value *folded* holds as typed:
-    that runs or is refused (`preflight.py::refuse_off_tier`)."""
-    bounds = {} if schema is None else {"optimizer_narrowing": _bounded_narrowing(config, schema, fence)}
+    each searched axis narrowed to what the tier takes, over no value *folded* holds as typed: that runs or is refused
+    (`preflight.py::refuse_off_tier`)."""
+    bounds = {"optimizer_narrowing": _bounded_narrowing(config, schema, fence)}
     return [
         Layer("free_tier", functools.reduce(lambda held, key: {key: held}, reversed(path[:-1]), {path[-1]: value}))
         for at, value in leaves("", {**fence.tier.campaign, **bounds}).items()

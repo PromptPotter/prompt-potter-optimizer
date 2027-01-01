@@ -1,5 +1,5 @@
-from collections.abc import Collection
-from typing import Literal, NamedTuple
+from collections.abc import Callable, Collection
+from typing import Literal, NamedTuple, Self
 
 from pydantic import Field
 
@@ -20,6 +20,10 @@ class ActivityState(FrozenModel):
     decision: ActivityDecision | None = Field(
         description="What the run is holding for the operator to decide; null while it holds for nothing."
     )
+
+    def worded(self, said: Callable[[Said], Said]) -> Self:
+        status = None if self.status is None else said(self.status)
+        return self.model_copy(update={"status": status, "notices": list(map(said, self.notices))})
 
 
 class _ArmsHeld(NamedTuple):

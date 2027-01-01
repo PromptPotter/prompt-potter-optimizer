@@ -2,14 +2,15 @@
 whose spend is cumulative-from-seed and double-counts a fork; the account's is its charges'."""
 
 from datetime import datetime
+from math import inf
 from pathlib import Path
-from typing import ClassVar, NamedTuple, get_args
+from typing import ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.records.money import Bill
 from promptpotter.domain.records.workspace import TombstoneRecord
-from promptpotter.domain.spend import NO_BILLS, Bills, BookKey, KeySource, Spend
+from promptpotter.domain.spend import HOST, NO_BILLS, Bills, BookKey, KeySource, Spend
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
 from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
@@ -79,9 +80,19 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
     return LedgerIndex.of(charges.path).view(_Bills).window(since, until)
 
 
+def key_bills(charges: ChargeBook, key: KeySource, *, since: str) -> Bills:
+    """What the key held as *key* paid since it was added: one removed before it may have borne the name."""
+    prices, sent = (
+        charges.folded.prices,
+        account_usage(charges, since=datetime.fromisoformat(since).timestamp(), until=inf),
+    )
+    paid = (bill for bill in sent if bill.key_source == key)
+    return Bills.sum(bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound) for bill in paid)
+
+
 def account_bill(charges: ChargeBook) -> dict[KeySource, Bills]:
     """By whose key paid, every send since the book's first line, a deleted campaign's and an L4 inner tree's included:
     no campaign delete reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's
     draw: `Money.coupon_spent`."""
     spent = money_on(charges.path).spent
-    return {payer: spent.of(payer).less(NO_BILLS) for payer in get_args(KeySource)}
+    return {payer: spent.of(payer).less(NO_BILLS) for payer in (HOST, *spent.by(lambda key: key.payer or HOST))}

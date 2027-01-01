@@ -6,7 +6,7 @@ from pydantic import Field
 
 from promptpotter.domain.money_text import sends_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, NO_BILLS, Bills
+from promptpotter.domain.spend import NO_BILLS, Bills, key_said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -66,7 +66,7 @@ def _series_label(bill: Bill, group_by: ActivityGroupBy) -> str:
     if group_by == "model":
         base = price.model or "unknown"
     else:
-        base = f"{price.provider or 'unknown'} · {KEY_SOURCE_LABELS[bill.key_source]}"
+        base = f"{price.provider or 'unknown'} · {key_said(bill.key_source)}"
     # A judge or backend usually shares model and biller with the optimizer: untagged, it sums into that series.
     return base if price.kind == "optimizer" else f"{base} ({price.kind})"
 
@@ -90,7 +90,7 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
         i = min(_N_BUCKETS - 1, int((at - since) / width))
         label = _series_label(bill, group_by)
         labels[label] = None
-        part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound_usd)
+        part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound)
         paid[i][label] = paid[i].get(label, NO_BILLS).plus(part)
         requests[i][label] = requests[i].get(label, 0) + 1
     totals = [Bills.sum(series.values()) for series in paid]

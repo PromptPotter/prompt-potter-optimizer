@@ -10,7 +10,6 @@ from promptpotter.application.command_reading import CampaignRoots, roots_read
 from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import root_name, stands_in
-from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import BENCH_HEADLINE, BenchScore, BenchTrigger, bench_said
@@ -697,7 +696,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             models={} if origin_round is None else origin_round.origin.individual.pipeline_params.models,
             origin=campaign.root_content_hash,
         ),
-        budget=next_launch_budget(config, stores=stores, at=at),
+        budget=config.optimization.budget.over(stores.campaigns.armed_budget(at)),
         stopping=config.optimization.stopping,
         determinism=config.optimization.determinism,
         bench_defaults=campaign.declaration.spec.bench_defaults,

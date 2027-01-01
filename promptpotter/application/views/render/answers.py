@@ -144,8 +144,6 @@ def dashboard(
         if dash.said is not None:
             lines.append(said_text(dash.said))
         lines.append(dash.caps.said)
-        if dash.overshot is not None and dash.overshot.said is not None:
-            lines.append(said_text(dash.overshot.said))
         lines += [f"parallel calls: {line}" for line in dash.lookahead.lines()]
         if dash.rounds:
             lines += round_spend_lines(dash.rounds[-1].round, dash.rounds[-1].remainder, dash.line)

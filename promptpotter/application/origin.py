@@ -99,9 +99,10 @@ def checkin_plan(cycle: Cycle) -> RoundPlan:
     )
 
 
-async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -> None:
+async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) -> None:
     """A strict gate's unhealthy origin halts its round unclosed, unless a pass stands or the
-    launch resumes that halt (the operator's override, banked); approval opens the line's bench.
+    launch resumes that halt (the operator's override, banked); one a *cut* ended is judged by none, and ends as that
+    cut. Approval opens the line's bench.
     Every launch asks it: at round 0's crown, or replayed at the loop's start (`run_round_loop`)."""
     cycle, health = ctx.cycle, result.health
     session, config = cycle.session, cycle.config
@@ -117,7 +118,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
     if config.optimization.origin_gate == "strict" and words and not origin_gate_passed(session, ctx.round_num):
         halt = StopReason.ORIGIN_GATE
         if session.store.campaigns.state(session.hop, CycleState.facts).resumed_ending is not halt:
-            raise StopLoop(halt, detail=" ".join(words))
+            raise cut or StopLoop(halt, detail=" ".join(words))
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
     if config.bench_trigger != "manual" and session.drawn.bench:
@@ -125,7 +126,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
         cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin=cycle.origin)
         if cycle.bench_passes is not None and book.binds("bench"):
             passes = cycle.bench_passes
-            paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
+            paid_by = session.cells_paid_by(session.pipeline_params)
             book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
     declare_line_bench(session.store, session.at)
 

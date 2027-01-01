@@ -129,6 +129,13 @@ class EvaluatorBoundRecord(CycleRecord):
     values: dict[str, BoundValue]
 
 
+class PayersRecord(CycleRecord):
+    """Every key its run pays on from here (`CampaignConfig.keys`), as a resume named them (`StartRunPayload.keys`)."""
+
+    record_type: Literal["payers"] = "payers"
+    keys: dict[str, str]
+
+
 class MintLaid(FrozenModel):
     """What a mint lays of its read (`wiring.py::laid_session`), which every cycle it binds keeps
     (`session.py::Launch.bound`): an account leaving the tier, or its dataset framed anew, moves no minted run."""
@@ -152,6 +159,8 @@ class PipelineRead(FrozenModel):
     # The connector endpoint it named (`DatasetDefinition.endpoint`); `None`: the connector's one.
     endpoint: str | None = None
     laid: MintLaid
+    # What an L4 cell's inner campaigns send on: each place of the outer's keys that pays them, and the provider.
+    inner_places: tuple[tuple[str, str], ...] = ()
 
     def laying(self, laid: MintLaid) -> PipelineRead:
         return self.model_copy(update={"laid": laid})
