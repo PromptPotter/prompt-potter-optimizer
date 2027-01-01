@@ -500,21 +500,27 @@ async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Select
     return result
 
 
-def _unread(cycle: Cycle) -> list[Sample]:
+def _unread(session: Session, closing: Round | None) -> list[Sample]:
     """What a round may draw: the search split alone, a bench or demo row would elect on held-out rows; and where a
     writer reads (`BankPartition.shown`), none the line asked, whose answers it and the critique read since."""
-    drawn, session = cycle.session.drawn, cycle.session
+    drawn = session.drawn
     if not drawn.shown:
         return list(drawn.search)
     asked = session.store.campaigns.read(session.hop, LINE_ASKED)
     # The round closing is on no ledger yet.
-    asked |= {cell.key for sheet in cycle.rounds[-1].held_rows.cells.values() for cell in sheet}
+    asked |= {cell.key for sheet in closing.held_rows.cells.values() for cell in sheet} if closing else set()
     return [s for s in drawn.search if s.key not in asked]
+
+
+def out_of_questions(session: Session, closing: Round | None = None) -> str | None:
+    """Why no round can follow on *session*'s line, whatever it rewinds to: a question it asked stays read."""
+    short = len(_unread(session, closing)) < session.optimizer.round_cells(len(session.drawn.training))
+    return "no unread question is left" if session.drawn.shown and short else None
 
 
 async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, Proposals]:
     """A round's open through its banked walk: a measured round's prefix."""
-    pool = _unread(cycle)
+    pool = _unread(cycle.session, cycle.rounds[-1])
     ctx = round_context(cycle, round_num)
     # ONE scale for the round, the closed round's rows in it: its adapters read it as its draw and election do.
     banked = cycle.banked_walk(round_num)
@@ -539,14 +545,9 @@ def rounds_end(cycle: Cycle, closed: int) -> RunEnd | None:
         return RunEnd(StopReason.ROUNDS_BUDGET, detail=f"{closed} of {cap} rounds, its admitted cap")
     if pause_at is not None and closed >= pause_at:
         return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
-    drawn = session.drawn
-    if closed >= 0 and drawn.shown and len(_unread(cycle)) < session.optimizer.round_cells(len(drawn.training)):
-        return RunEnd(
-            StopReason.OPTIMIZER_EXHAUSTED,
-            detail="no unread question is left",
-            next_step="Add rows and start a new run.",
-        )
-    return None
+    if closed < 0 or (why := out_of_questions(session, cycle.rounds[-1])) is None:
+        return None
+    return RunEnd(StopReason.OPTIMIZER_EXHAUSTED, detail=why, next_step="Add rows and start a new run.")
 
 
 async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:

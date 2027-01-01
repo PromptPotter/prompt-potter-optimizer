@@ -41,8 +41,7 @@ _LANGUAGE_TAG = re.compile(r"^\S*\n")
 def prompt_blocks(raw: str) -> tuple[list[str] | None, str]:
     """The text of each ``<prompt>`` block, to its last closing tag past every pair it holds itself, and the reply
     outside them; no texts where a block was never closed, as the one a cut reply ends in."""
-    spans: list[tuple[int, ...]] = []
-    depth, beside = 0, raw
+    spans, depth, beside = list[tuple[int, ...]](), 0, raw
     for tag in _TAG.finditer(raw):
         if tag[0] == "<prompt>":
             if not depth:

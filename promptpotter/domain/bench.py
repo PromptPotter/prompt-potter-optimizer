@@ -160,9 +160,8 @@ def partition_bank(
     places = split.bench - len(kept.intersection(keys[split.demo : held]))
     if len(unread) < places and read:
         raise OperatorInputError(
-            f"the test set asks for {split.bench} questions, and the run this starts from has read all but "
-            f"{len(unread)}, which alone may join it: set `config.dataset_split.bench` to at most {len(unread)}, or "
-            "add questions.",
+            f"the test set asks for {split.bench} questions, and the run this starts from left {len(unread)} unread: "
+            f"set `config.dataset_split.bench` to at most {len(unread)}, or add questions.",
             code="pipeline_config_invalid",
         )
     bench_keys = set(unread[:places]) | declared
