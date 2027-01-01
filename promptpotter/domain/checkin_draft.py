@@ -131,6 +131,8 @@ class DroppedFile(FrozenModel):
     text: str
     # The inputs of the rows it quoted, left out of its text: a held-out one may be among them.
     rows_left_out: int
+    # A set of prompt blocks (`pool.py::read_blocks`), which that model reads nothing of: the name it is kept under.
+    block_set: str | None
 
 
 class HeldDraft(FrozenModel):

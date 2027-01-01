@@ -476,7 +476,7 @@ class BenchTarget(_BenchRead, Target):
         return self._cycle.runtime_failures()
 
     @property
-    def earned_blocks(self) -> tuple[PoolEntry, ...]:
+    def pool_blocks(self) -> tuple[PoolEntry, ...]:
         return self._cycle.session.bound_resolution.cycle.blocks
 
     @property
