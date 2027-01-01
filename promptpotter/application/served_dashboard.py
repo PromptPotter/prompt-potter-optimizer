@@ -8,7 +8,7 @@ from promptpotter.application.bench.fork import next_launch_limits
 from promptpotter.application.bench.held_out import derive_verify_samples
 from promptpotter.application.bench.line import refuse_verify
 from promptpotter.application.jobs.launcher.admission import admissions, launch_ask
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved, rounds_remainder
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved, rounds_closed
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
@@ -22,7 +22,6 @@ from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveD
 from promptpotter.domain.dashboard_rows import ArmAt, ArmedCaps, Candidate, CapReading, DashboardCandidate, run_said
 from promptpotter.domain.draft_edit import LookaheadAbreast, LookaheadCells
 from promptpotter.domain.fitness_fold import role_level
-from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
@@ -265,7 +264,6 @@ class ServedDashboard(DashboardFacts):
         description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds."
     )
     caps: ArmedCaps = Field(description="Every cap that binds the cycle, read against its own book.")
-    fork_remainder: ForkRemainder = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
@@ -356,9 +354,7 @@ def _purse(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
     return None if claim is None else claim.bound
 
 
-def armed_caps(
-    stores: Stores, at: CampaignCycle, *, limits: Budget, run: RunState, rounds_closed: int
-) -> tuple[ArmedCaps, SpendCount]:
+def armed_caps(stores: Stores, at: CampaignCycle, *, limits: Budget, run: RunState) -> tuple[ArmedCaps, SpendCount]:
     """THE caps as they bind now, each against its own book: the campaign's spend count, this cycle's rounds closed
     after the origin, the clock of the launch in flight; and this cycle's spend count, its metered line's."""
     campaign, hop = at.campaign, at.hop
@@ -372,7 +368,7 @@ def armed_caps(
     # The allowance's clamp of it, until what a run brought lifts the cap past it.
     asked = limits.over(asked.only(axis for axis in asked.named if getattr(asked, axis) > getattr(armed, axis)))
     used: dict[CapAxis, float | None] = {
-        "rounds": rounds_closed,
+        "rounds": rounds_closed(stores, hop),
         "wall_clock_s": None if started is None else max(0.0, time.time() - started),
     }
     caps = [
@@ -397,8 +393,7 @@ def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     # Unwired yet, it stands under what its operator armed, as its first launch will.
     wired = stores.campaigns.run_limits(at) or stores.campaigns.armed_budget(at)
     limits = next_launch_limits(stores, at, config, run, wired)
-    closed = rounds_remainder(stores, hop, limits.rounds).rounds_closed
-    return armed_caps(stores, at, limits=limits, run=run, rounds_closed=closed)[0]
+    return armed_caps(stores, at, limits=limits, run=run)[0]
 
 
 def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbreastStep:
@@ -577,8 +572,7 @@ def served_dashboard(
     # The cycle's money lines, its L4 inner runs' included.
     spend = stores.campaigns.spend(hop, LEDGER_SPEND)
     limits = next_launch_limits(stores, seat, cycle_config(stores, seat).config, run, folded)
-    offshoot = rounds_remainder(stores, hop, limits.rounds)
-    caps, spent_count = armed_caps(stores, seat, limits=limits, run=run, rounds_closed=offshoot.rounds_closed)
+    caps, spent_count = armed_caps(stores, seat, limits=limits, run=run)
     files, shut, left = filable(stores.identity), None, None
     try:
         refuse_verify(stores, seat)
@@ -691,7 +685,6 @@ def served_dashboard(
             for line in cap.terminal_lines()
         ],
         caps=caps,
-        fork_remainder=offshoot,
         live=live,
         active=state.active if live else None,
         successor=run.successor,

@@ -47,7 +47,6 @@ from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN, StandingRounds
 from promptpotter.domain.evaluator import BoundValue, Evaluator, ReplyRead
-from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.money_admit import BackendCells, Send
 from promptpotter.domain.opt_search_point import IndividualLineage, NodePrompt, OptSearchPoint, render_prompt
@@ -1011,7 +1010,8 @@ def run_start(
         limits = limits.over(given.bound)
     if lifts is not None:
         cap = stood.cycle.config.optimization.budget.over(limits).rounds
-        if (left := rounds_remainder(stores, at.hop, cap).rounds) is not None:
+        if cap is not None:
+            left = max(1, cap - rounds_closed(stores, at.hop))
             limits = limits.over(Budget(rounds=max(lifts - 1, 0) + left))
     nodes, came_from = stood.chain.prompt_nodes(), at.hop.campaign_id
     if named is None:
@@ -1038,9 +1038,8 @@ def run_start(
     )
 
 
-def rounds_remainder(stores: Stores, hop: CycleHop, cap: int | None) -> ForkRemainder:
-    closed = closed_after_origin(list(stores.campaigns.standing_rounds(hop, moment=None).rounds))
-    return ForkRemainder.of(rounds_closed=closed, rounds=cap)
+def rounds_closed(stores: Stores, hop: CycleHop) -> int:
+    return closed_after_origin(list(stores.campaigns.standing_rounds(hop, moment=None).rounds))
 
 
 def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) -> RoundArm:

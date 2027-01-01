@@ -54,7 +54,7 @@ def session_scope(session: Session) -> Iterator[RunScope]:
 
 @contextmanager
 def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
-    # A run is refused at its mint (`initialization/mint.py::runnable_partition`); a pass outside one, here.
+    # A run is refused at its mint (`preflight.py::call_refusal`); a pass outside one, here.
     if (refused := call_refusal(session.store.root.home, session.pipeline_params.nodes.items())) is not None:
         raise refused
     with session_scope(session):
