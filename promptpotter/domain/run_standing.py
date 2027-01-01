@@ -125,6 +125,7 @@ class RunStanding(FrozenModel):
         description="How a layer re-elected `selection`; null where its selector did."
     )
     changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
+    start: Estimate | None = Field(description="The start prompt's fitness on the training questions round 0 asked it.")
     level: Estimate | None = Field(description="`selection`'s fitness on the training questions that chose it.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
@@ -150,8 +151,10 @@ class RunStanding(FrozenModel):
         chosen = picked[-1]
         arms: dict[str, ArmName] = {arm.key: arm for arm in pick_line(rounds)}
         after_origin = [rr for rr in rounds if rr.round > 0]
+        start, level = (None if (fold := rr.fold) is None else fold.role("fitness") for rr in (rounds[0], declared))
         return cls(
-            level=None if declared.fold is None else declared.fold.role("fitness"),
+            start=start,
+            level=level,
             rounds_without_advance=rounds_without_advance(rounds),
             selection=arms[chosen],
             reelection=next(rr.election.reelection for rr in reversed(rounds) if rr.election.selected == chosen),
