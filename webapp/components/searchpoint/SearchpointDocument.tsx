@@ -19,7 +19,7 @@ import { useDashboard } from "@/lib/state/dashboard";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
 import { ActButton } from "@/components/act/ActMenu";
 import { ForkPress } from "@/components/act/ForkPress";
-import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
+import { SamplesPane } from "@/components/measurements/SamplesPane";
 import { SubjectDiff } from "./SubjectDiff";
 import { SubjectFlips } from "./SubjectFlips";
 import { SubjectHeadline } from "./SubjectHeadline";
@@ -107,7 +107,7 @@ export function SearchpointDocument({
       </div>
       {cells && (
         <div className="inspector-samples">
-          <MeasurementsPane preset={{ ...preset, groupBy: "none" }} />
+          <SamplesPane preset={preset} />
         </div>
       )}
       <ReadState

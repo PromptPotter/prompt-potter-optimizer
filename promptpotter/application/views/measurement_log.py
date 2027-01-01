@@ -587,6 +587,7 @@ def measurement_log(
         scope=cells.scope,
         order=ranked_by,
         ruler=scope.view.ruler,
+        frontier_caveat=None if scope.view.frontier is None else scope.view.frontier.caveat,
         unit=unit,
         samples=samples,
         hit_spreads=[

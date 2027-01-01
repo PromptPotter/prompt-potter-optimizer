@@ -94,8 +94,8 @@ A new field goes to one of these three, by that rule.
   - **Matrix**: row keys × column keys × a cell.
 - **Column registry**, typed like the series registry. The lift, fitness, rank, cells and cost cells are declared
   once, never per surface.
-- **Heatmap** becomes the Matrix lens of Samples: candidate × sample, already served by `useCells`, which reads a
-  cycle's cells in pages of 1000.
+- **Samples** is one table: a line a sample, its answers a strip with a place per candidate, so the strips of the
+  list read as candidate × sample. `useCells` reads a cycle's cells in pages of 1000.
 - **No TanStack Table.** Its row models sort, filter and aggregate in the browser. `@tanstack/react-virtual` stays.
 
 ### Graph and Document

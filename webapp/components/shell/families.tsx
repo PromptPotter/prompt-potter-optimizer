@@ -4,7 +4,7 @@ import type { FigureKey } from "@/lib/derivations";
 import { openView } from "@/lib/state/workspace";
 import type { Reading } from "@/components/ui";
 import { NodePane } from "@/components/node-surface/NodePane";
-import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
+import { SamplesPane } from "@/components/measurements/SamplesPane";
 import { OptimizerPane } from "@/components/pipeline/OptimizerPane";
 import { LeaderPane } from "@/components/searchpoint/LeaderPane";
 import { AccountView, CandidatesPane, ChatPane, FilesPane, SpendPane } from "./lazy-panes";
@@ -30,18 +30,11 @@ export const FAMILIES: Record<FamilyId, Family> = {
     body: () => <CandidatesPane />,
   },
   spend: { label: "Spend", reading: "plot", glances: ["spend"], body: () => <SpendPane /> },
-  // Samples under the matrix lens: sample × candidate.
-  heatmap: {
-    label: "Heatmap",
-    reading: "rows",
-    glances: [],
-    body: (view) => <MeasurementsPane keyed={view} preset={{ groupBy: "matrix" }} />,
-  },
   samples: {
     label: "Samples",
     reading: "rows",
     glances: [],
-    body: (view) => <MeasurementsPane keyed={view} />,
+    body: (view) => <SamplesPane keyed={view} />,
   },
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
   node: { label: "Node", reading: "document", glances: [], body: ({ key }) => <NodePane nodeKey={key} /> },
@@ -92,7 +85,7 @@ export const PRESETS: readonly { label: string; glyph: ReactNode; families: read
   {
     label: "Dashboard",
     glyph: <path d="M2.5 13V6.5M6.5 13V3M10.5 13V8M14 13H2" />,
-    families: ["spend", "heatmap", "optimizer", "candidates", "leader"],
+    families: ["spend", "samples", "optimizer", "candidates", "leader"],
   },
   {
     label: "Records",

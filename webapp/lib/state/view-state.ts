@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from "react";
 import type {
-  CellStatus,
   FileEntry,
   HardSampleOrder,
   HardSamplesScope,
   HierarchyCampaign,
+  HitSpread,
   LookaheadAbreastStep,
   LookaheadDepth,
 } from "@/lib/api/types";
@@ -33,9 +33,8 @@ export interface SubjectView {
   paging: { anchor: string | null; pages: number };
   // The cycle's cell roster controls; `rankedBy` null reads the served order.
   cells: { scope: HardSamplesScope; rankedBy: HardSampleOrder | null };
-  // How the Samples pane arranges the cycle's cells, and which it draws: flat, grouped, or the
-  // sample × candidate matrix; a null status draws every one.
-  samples: { by: "none" | "sample" | "candidate" | "matrix"; status: CellStatus | null; hideUnmeasured: boolean };
+  // Which samples the cycle's table draws; a null spread draws every one.
+  samples: { spread: HitSpread | null; hideUnmeasured: boolean };
   // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
   // The file the Files pane shows, under the viewed cycle it lists.
@@ -54,6 +53,8 @@ export interface DeviceView {
   everyCandidate: boolean;
   // The candidates card's replayed-answer bars.
   showCache: boolean;
+  // The samples table's columns folded away, by id.
+  foldedColumns: readonly string[];
   // The sidebar's filter: a reload lists every active campaign again.
   listedFilter: { lifecycle: HierarchyCampaign["facts"]["lifecycle"]; dataset: string | null };
 }
@@ -80,7 +81,7 @@ const FIELDS: Fields<SubjectView> = {
   maskOpen: { initial: false, stored: flag },
   paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },
-  samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
+  samples: { initial: { spread: null, hideUnmeasured: true }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
   filePick: { initial: null, stored: null },
 };
@@ -96,6 +97,7 @@ const DEVICE_FIELDS: Fields<DeviceView> = {
   innermostExpands: { initial: false, stored: flag },
   everyCandidate: { initial: true, stored: flag },
   showCache: { initial: false, stored: null },
+  foldedColumns: { initial: [], stored: strings },
   listedFilter: { initial: UNFILTERED, stored: null },
 };
 
@@ -216,16 +218,6 @@ export function useViewState<K extends ViewField>(address: string | null, field:
 export function flipRow(subject: string | null, key: string): void {
   const now = viewStateOf(subject).flipped;
   setViewState(subject, { flipped: now.includes(key) ? now.filter((k) => k !== key) : [...now, key] });
-}
-
-// A list's flipped rows and its flip; a null subject keeps nothing, so its `flip` is null.
-export function useFlipped(subject: string | null): {
-  flipped: readonly string[];
-  flip: ((key: string) => void) | null;
-} {
-  const flipped = useViewState(subject, "flipped");
-  const flip = useCallback((key: string) => flipRow(subject, key), [subject]);
-  return { flipped, flip: subject === null ? null : flip };
 }
 
 const everyFlipped = ({ subjects }: { subjects: Store }) => Object.values(subjects).flatMap((entry) => entry.flipped ?? []).join("\n");

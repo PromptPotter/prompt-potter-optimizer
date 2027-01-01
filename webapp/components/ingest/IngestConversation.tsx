@@ -15,6 +15,7 @@ import { useRegistry } from "@/lib/hooks/useRegistry";
 import type { BlockItem } from "@/lib/state/chat-thread";
 import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
+import { useViewedCycle } from "@/lib/state/lineage";
 import { arrange, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
@@ -182,6 +183,7 @@ export function IngestComposer() {
   const views = useViews();
   const [words, setWords] = useState("");
   const onRun = subject === null;
+  const cycle = useViewedCycle();
   const asking = !onRun && flow.asksTask;
   // One act: the views named open beside what is open, newest last, each once.
   const say = () => {
@@ -203,7 +205,13 @@ export function IngestComposer() {
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
       // An open setup holds the step among its own.
-      under={onRun || flow.served ? null : <div className="chat-goal"><GoalStep /></div>}
+      under={
+        !onRun && flow.served ? null : (
+          <div className="chat-goal">
+            <GoalStep goal={onRun ? (cycle?.facts.goal ?? null) : flow.goal} setGoal={onRun ? null : flow.setGoal} />
+          </div>
+        )
+      }
     />
   );
 }
@@ -292,7 +300,7 @@ function ReadyBlock() {
         </SetupStep>
       )}
 
-      <GoalStep gapped={gapped} />
+      <GoalStep goal={flow.goal} setGoal={flow.setGoal} gapped={gapped} />
 
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
         <ScoringSection draft={draft} onCommit={commit} />

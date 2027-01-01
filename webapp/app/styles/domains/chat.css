@@ -10,8 +10,10 @@
 .chat-msg.user{align-self:flex-end;background:var(--color-background-hover);color:var(--color-text-primary)}
 .chat-msg.ai{align-self:stretch;max-width:100%;padding:0;color:var(--color-text-primary)}
 /* The remote sits on the tab bar on every view; the composer rides above it, over the pane's spacer. */
-.chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary);padding:var(--space-14) var(--space-18);display:flex;flex-wrap:wrap;gap:var(--space-8);align-items:flex-end}
+.chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary);padding:var(--space-14) var(--space-18);display:flex;flex-wrap:wrap;gap:0 var(--space-8);align-items:flex-end}
 .chat-goal{flex-basis:100%;color:var(--color-text-secondary);font-size:var(--text-xs)}
+.goal-fields{margin:0;padding:0;border:0;min-width:0}
+.goal-fields:disabled input{padding:0;border-color:transparent;background:none;color:var(--color-text-primary);font-family:var(--font-mono);opacity:1}
 .chat-attach{background:transparent;border:1px solid var(--color-border);color:var(--color-text-secondary);width:40px;height:40px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;transition:background .15s,color .15s,border-color .15s;flex-shrink:0}
 .chat-attach:hover:not(:disabled){background:var(--color-background-hover);color:var(--color-accent);border-color:var(--color-accent)}
 .chat-field{flex:1;min-width:0;display:flex;align-items:flex-end;transition:border-color .15s}
@@ -66,6 +68,7 @@
 .ingest-pick-why{max-width:60ch;display:grid;gap:var(--space-6);font-size:var(--text-sm)}
 .ingest-pick-why>p+p{color:var(--color-text-secondary)}
 .setup-step > summary{padding:var(--space-10) 0}
+.chat-goal > .setup-step > summary{padding:var(--space-4) 0}
 .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);padding:var(--space-8) 0}
 .toggle-row .row-text{display:flex;align-items:center;gap:var(--space-10);min-width:0;flex:1}
 .toggle-row .row-icon{flex-shrink:0;color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;width:20px;height:20px}
@@ -101,20 +104,14 @@
 .run-card{display:flex;flex-direction:column;gap:var(--space-6);width:100%;align-self:stretch;padding:var(--space-8) var(--space-10);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
 .run-card.is-live{border-color:color-mix(in srgb,var(--color-accent) 45%,transparent)}
 
-.hsp-walk{display:flex;align-items:stretch;gap:var(--space-10);flex-wrap:wrap}
-.hsp-rows{flex:1 1 260px;min-width:0}
-.hsp-mark{color:var(--color-text-secondary)}
-.hsp-mark.is-now{color:var(--color-accent)}
-.hsp-mark.is-done{color:var(--color-success)}
-.hsp-tag .said{display:inline;margin:0;color:inherit}
-
-.hsp-spread{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:1px var(--space-8);border:0;border-left:1px solid var(--color-border);background:none;font:inherit;text-align:left;cursor:pointer}
-.hsp-spread:hover{background:var(--color-background-hover)}
-.hsp-b{display:flex;align-items:baseline;gap:var(--space-4);font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary)}
-.hsp-b strong{font-family:var(--font-mono);color:var(--color-text-primary)}
-.hsp-dot{width:6px;height:6px;border-radius:50%;align-self:center;flex:0 0 auto}
-.hsp-b.is-never .hsp-dot{background:var(--color-danger)}
-.hsp-b.is-partly .hsp-dot{background:var(--color-warn)}
-.hsp-b.is-always .hsp-dot{background:var(--color-success)}
+.walk-place.is-now{color:var(--color-accent)}
+.walk-place.is-done{color:var(--color-success)}
+.walk-place.is-next{color:var(--color-text-secondary)}
+.walk-place .said{display:inline;margin:0;color:inherit}
+.samples-door{display:flex;align-items:center;gap:var(--space-8);padding:0;border:0;background:none;color:var(--color-text-secondary);font-family:var(--font-mono);font-size:var(--text-xs);text-align:left;cursor:pointer}
+.samples-door:hover{color:var(--color-text-primary)}
+/* The table closed: a tile a sample, most telling first. */
+.sample-tiles{display:grid;grid-template-columns:repeat(10,4px);grid-auto-rows:4px;gap:1px;padding:3px;border:1px solid var(--color-border);border-radius:5px;background:var(--color-background-primary)}
+.sample-tiles i{border-radius:1px;background:var(--color-background-tertiary)}
 
 .run-summary-line{font-size:var(--text-sm);line-height:1.5;color:var(--color-text-secondary)}

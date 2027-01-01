@@ -57,7 +57,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
         </span>
       ),
     },
-    measured("fitness", (r) => ({ estimate: r.reading?.estimate ?? null }), evidence?.metric.spec.label ?? PLACEHOLDER),
+    measured("fitness", (r) => r.reading?.estimate ?? null, evidence?.metric.spec.label ?? PLACEHOLDER),
     measured("cells", (r) => r.reading?.n_cells ?? null, "All cells held"),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds
     // it scored, and how many of its cells replayed an archived answer.

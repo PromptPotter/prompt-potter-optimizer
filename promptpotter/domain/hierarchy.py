@@ -18,6 +18,7 @@ from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import GradedParts
@@ -264,6 +265,7 @@ class CycleEntryFacts(FrozenModel):
     graded_parts: GradedParts | None = Field(
         description="Each role's part, as the campaign's knob names it. Null where the campaign's config is unread."
     )
+    goal: RunGoal | None = Field(description="What it runs for. Null where the campaign's config is unread.")
     fitness_formula: str | None = Field(
         description="The text of the part `graded_parts.fitness` names, as the cycle scores it; null before it scores."
     )

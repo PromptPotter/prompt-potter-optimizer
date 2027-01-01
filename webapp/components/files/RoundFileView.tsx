@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
-import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
+import { SamplesPane } from "@/components/measurements/SamplesPane";
 import { AuthorMark } from "@/components/setting/AuthorMark";
 import type { GradedParts, ServedArm } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
@@ -16,7 +16,7 @@ const scoreboard = (parts: GradedParts | null): Column<ServedArm>[] => [
     label: s.changes_description || s.arm.label,
     title: s.changes_description,
   })),
-  measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness }), parts?.fitness ?? PLACEHOLDER),
+  measured("fitness", ({ reading: s }: ServedArm) => s.own?.fitness, parts?.fitness ?? PLACEHOLDER),
   // Each row names the reference its lift was read against.
   measured("lift", ({ reading: s }: ServedArm) => ({ reading: s.vs_reference, reference: s.vs_reference_name })),
   {
@@ -92,8 +92,8 @@ export function RoundFileView({
       )}
 
       {headline && (
-        <MeasurementsPane
-          preset={{ address, round, scope: "cycle", candidateId: headline.arm.key, groupBy: "none" }}
+        <SamplesPane
+          preset={{ address, round, scope: "cycle", candidateId: headline.arm.key }}
         />
       )}
 

@@ -48,7 +48,7 @@ export type CheckinSubject = string | null;
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
 
-type GoalEdit = Partial<RunGoal>;
+export type GoalEdit = Partial<RunGoal>;
 // What a person moved of the goal *held*: a number nobody set is nothing to clear.
 const goalPatch = (edit: GoalEdit, held: RunGoal | null): DraftPatch => ({
   config: {

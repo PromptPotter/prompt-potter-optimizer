@@ -411,7 +411,7 @@ class RenderPrompt(HostRequest[str]):
 
 
 # The webapp's views a host's page may draw, by `webapp/lib/address.ts::FAMILY_IDS`' names.
-type HostView = Literal["leader", "candidates", "spend", "heatmap", "samples", "optimizer"]
+type HostView = Literal["leader", "candidates", "spend", "samples", "optimizer"]
 HOST_VIEWS: tuple[HostView, ...] = get_args(HostView.__value__)
 
 

@@ -1,0 +1,20 @@
+@layer ui {
+.strip {
+  position: relative;
+  display: block;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  cursor: pointer;
+}
+
+.at {
+  position: absolute;
+  inset-block: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+}

@@ -11,7 +11,8 @@
 .head {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* Over the first column, which stays over its row. */
+  z-index: 2;
   display: grid;
   align-items: center;
   gap: var(--space-8);
@@ -129,37 +130,62 @@
   font-variant-numeric: tabular-nums;
 }
 
-.group {
-  /* A group header truncates; it must never set the table's width. */
-  contain: inline-size;
-  overflow: hidden;
+/* Figures, packed: the samples a run reads, hundreds at a glance. */
+.dense {
+  --rows-packed: 24px;
+  font-family: var(--font-mono);
+}
+
+.sorted {
+  color: var(--color-accent);
+}
+
+.sort,
+.fold {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.sort:hover,
+.fold:hover {
+  color: var(--color-accent);
+}
+
+.foldable {
+  position: relative;
+}
+
+.fold {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  padding-inline: var(--space-4);
+  background: var(--color-background-secondary);
+  opacity: 0;
+}
+
+.th:hover .fold,
+.fold:focus-visible,
+.fold[aria-expanded="false"] {
+  opacity: 1;
+}
+
+/* A shaded cell fills its row's height, so a column of them reads as one band. */
+.shaded {
+  align-self: stretch;
   display: flex;
   align-items: center;
-  gap: var(--space-8);
-  padding: 0 var(--space-10);
-  border: 0;
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-background-secondary);
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--text-sm);
-  text-align: start;
-  cursor: pointer;
-  min-width: 0;
+  padding-inline: var(--space-6);
 }
 
-.group:hover {
-  background: var(--color-background-hover);
-}
-
-.group.open {
-  background: var(--color-background-tint);
-}
-
-.caret {
-  flex: 0 0 auto;
-  width: 1em;
-  color: var(--color-text-secondary);
+.shaded.end {
+  justify-content: flex-end;
 }
 
 .empty {

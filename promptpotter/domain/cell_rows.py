@@ -3,7 +3,14 @@ from typing import Any, Literal, get_args
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.ruler import DELTA_STATE_LABEL, AbilityReading, DeltaState, RulerStanding, UnreadAbility
+from promptpotter.domain.ruler import (
+    DELTA_STATE_LABEL,
+    AbilityReading,
+    DeltaState,
+    RulerStanding,
+    ThetaCaveat,
+    UnreadAbility,
+)
 from promptpotter.domain.scoring import SampleStatus
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.units import MeasurandUnit, level_text
@@ -24,7 +31,7 @@ assert HEATMAP_SCOPE_LABELS.keys() == set(get_args(HeatmapScope))
 
 
 class SampleDifficulty(StrictModel):
-    """Every number is null outside ``linked``; ``pick_score`` also where the scope holds no frontier ability."""
+    """Every number is null outside ``linked``; ``pick_score`` also where the scope holds no frontier reading."""
 
     state: DeltaState
     delta: float | None
@@ -237,6 +244,9 @@ class CellsResponse(StrictModel):
     ruler: RulerStanding = Field(
         description="The one δ ruler every `delta` and `pick_score` below is read on, or why none: a dataset scope "
         "whose cycles grade an answer differently, or set different `elimination_n_min`, fits none."
+    )
+    frontier_caveat: ThetaCaveat | None = Field(
+        description="What to know of the θ every `pick_score` is read at, or why none was read; null where nothing is."
     )
     samples: list[DatasetItem]
     candidates: list[CellCandidate]

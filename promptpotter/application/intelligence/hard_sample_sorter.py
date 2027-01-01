@@ -5,7 +5,7 @@ from collections.abc import Collection, Mapping, Sequence
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value
 from promptpotter.application.intelligence.rasch import Observation
 from promptpotter.domain.cell_rows import HardSampleOrder, HardSamples, SampleDifficulty
-from promptpotter.domain.ruler import AbilityReading, DeltaRuler, RulerLack, RulerStanding, UnreadAbility, withheld
+from promptpotter.domain.ruler import AbilityReading, DeltaRuler, RulerLack, RulerStanding, UnreadAbility
 
 
 def build_hard_samples(
@@ -16,8 +16,8 @@ def build_hard_samples(
     slots: Mapping[str, int],
 ) -> HardSamples:
     """*slots* places each ``Sample.key`` at its row in the dataset served: a cell no row holds is not drawn. A pick
-    score reads *frontier*'s θ only where it is ability."""
-    theta = frontier if isinstance(frontier, AbilityReading) and not withheld(frontier.caveat) else None
+    score is a guess at what one more answer tells, so it stands under any caveat of *frontier*'s θ."""
+    theta = frontier if isinstance(frontier, AbilityReading) else None
     standing = RulerStanding.of(ruler)
     fitted = ruler if isinstance(ruler, DeltaRuler) else None
     carried = {} if fitted is None else {k: (d, fitted.delta_se[k]) for k, d in fitted.delta.items() if k in slots}

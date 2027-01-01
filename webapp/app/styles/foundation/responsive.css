@@ -3,14 +3,13 @@
   .round-axis-label{display:none}
   .round-tab{min-width:30px;height:30px;min-height:30px;font-size:var(--text-xs)}
   .run-card{font-size:var(--text-sm)}
-  .hsp-spread{flex-direction:row;align-items:baseline;gap:var(--space-8);width:100%;justify-content:space-between;border-left:0;border-top:1px solid var(--color-border);padding:var(--space-4) 0 0}
 
   /* `both-edges` centres a desktop column; on a phone it is 2× a scrollbar width of dead margin. */
   .content{scrollbar-gutter:auto}
   .chat-grid{padding:0;gap:var(--space-14);grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(240px,1fr)}
   .chat-messages{padding:var(--space-8);gap:var(--space-10)}
   .chat-msg{max-width:88%;font-size:var(--text-base);padding:var(--space-8) var(--space-12)}
-  .chat-input-row{padding:var(--space-8);gap:var(--space-6)}
+  .chat-input-row{padding:var(--space-8);gap:0 var(--space-6)}
   .chat-input{padding-left:var(--space-8);padding-right:var(--space-8)}
   .toggle-row{padding:var(--space-6) 0;gap:var(--space-10)}
   .toggle-row .name{font-size:var(--text-base)}

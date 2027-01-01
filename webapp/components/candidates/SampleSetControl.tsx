@@ -5,8 +5,7 @@ import { cx } from "@/lib/cx";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import { roundLabel, toggleInSet } from "@/lib/derivations";
 import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
-import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
-import type { LoadMode } from "@/components/dashboard/samples/TrajectorySeriesView";
+import { SampleTrajectory, type LoadMode } from "@/components/dashboard/samples/SampleTrajectory";
 
 const LOAD_MODES: readonly Segment<LoadMode>[] = [
   { value: "measured", label: "measured only" },
@@ -106,11 +105,7 @@ export function SampleSetControl({
               ariaLabel="What a square in the grid below stands for"
             />
           </div>
-          <SampleTrajectorySeries
-            rounds={rounds}
-            load={load}
-            maxHeight={200}
-          />
+          <SampleTrajectory rounds={rounds} load={load} />
         </div>
       )}
     </div>

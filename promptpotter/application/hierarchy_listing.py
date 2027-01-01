@@ -295,6 +295,7 @@ def cycle_entry(
         rounds_closed=index.rounds_closed,
         runs_with=runs_with,
         graded_parts=None if line.value is None else line.value.graded_parts,
+        goal=None if line.value is None else line.value.goal,
         fitness_formula=index.fitness_formula,
         bench=bench,
         deep=None,

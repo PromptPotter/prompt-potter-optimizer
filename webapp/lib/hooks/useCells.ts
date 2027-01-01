@@ -1,5 +1,5 @@
 import { cellsRead } from "../api/campaign-reads";
-import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/types";
+import type { CellsResponse, HardSamplesScope } from "@/lib/api/types";
 import type { ReadResult } from "../read-cache";
 import { setViewState, useViewState, type SubjectView } from "../state/view-state";
 import { useViewed } from "@/lib/state/workspace";
@@ -34,7 +34,7 @@ export function useCellsSubject(preset: CellsPreset | null): string | null {
 
 // Every list of measured cells reads here: `useCells({})` is the viewed unit's roster, and a pane
 // naming the same preset shares its read.
-export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells {
+export function useCells(preset: CellsPreset | null): Cells {
   const subject = useCellsSubject(preset);
   const { dataset: datasetName } = usePlaceAt(subject);
   const view = useViewState(subject, "cells");
@@ -43,7 +43,7 @@ export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells
     preset !== null && subject && datasetName
       ? cellsRead(
           datasetName,
-          { address: subject, candidate_id: preset.candidateId, round: preset.round, status },
+          { address: subject, candidate_id: preset.candidateId, round: preset.round },
           { scope: preset.scope ?? scope, order: rankedBy },
         )
       : null,

@@ -21,7 +21,6 @@ export const FAMILY_IDS = [
   "leader",
   "candidates",
   "spend",
-  "heatmap",
   "samples",
   "optimizer",
   "node",

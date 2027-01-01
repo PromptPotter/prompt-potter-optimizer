@@ -65,7 +65,7 @@ export async function exportText(address: string, tier: ExportTier): Promise<str
 
 export function cellsRead(
   name: string,
-  slice: Pick<ReadInputs<"dataset-cells">, "address" | "candidate_id" | "round" | "status">,
+  slice: Pick<ReadInputs<"dataset-cells">, "address" | "candidate_id" | "round">,
   // A null order is the dataset's `CampaignConfig.hard_sample_order`; label from the echo.
   { scope, order }: Required<Pick<ReadInputs<"dataset-cells">, "scope" | "order">>,
 ): ReadDescriptor<ReadAnswers["dataset-cells"]> {

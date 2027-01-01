@@ -26,5 +26,6 @@ export * from "./ValueList";
 export * from "./VendorLogo";
 export * from "./DataTable";
 export * from "./Rows";
+export * from "./Strip";
 export * from "./Matrix";
 export * from "./Tree";

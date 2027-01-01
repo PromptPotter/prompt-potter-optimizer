@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { GOAL_AXIS_INFO, type RunGoal, type SetupStep as Step } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
-import { useIngest } from "@/lib/state/ingest-flow";
+import type { GoalEdit } from "@/lib/hooks/useIngestFlow";
 import { type Setting, settingText, settingValue } from "@/lib/setting";
 import { SettingRow } from "@/components/setting/SettingRow";
 import { SegmentedControl, Term } from "@/components/ui";
@@ -30,38 +30,47 @@ function goalSaid(goal: RunGoal): string {
 
 const NO_GAPS: ReadonlySet<Step | null> = new Set();
 
-/** What the run is for: its step's one line, and a field for each part. */
-export function GoalStep({ gapped = NO_GAPS }: { gapped?: ReadonlySet<Step | null> }) {
-  const { goal, setGoal } = useIngest();
+/** What the run is for: its step's one line, and a field for each part, set until the run has started. */
+export function GoalStep({
+  goal,
+  setGoal,
+  gapped = NO_GAPS,
+}: {
+  goal: RunGoal | null;
+  setGoal: ((edit: GoalEdit) => void) | null;
+  gapped?: ReadonlySet<Step | null>;
+}) {
   if (goal === null) return null;
   return (
     <SetupStep step="goal" answer={goalSaid(goal)} gapped={gapped}>
-      {wordRows(GOAL_AXIS_INFO).map(([axis, info]) => {
-        const type: Setting = { kind: "number", ...info };
-        const words = `${info.title} (${info.unit})`;
-        return (
-          <Fragment key={axis}>
-            {axis === "more_right" && (
+      <fieldset className="goal-fields" disabled={setGoal === null}>
+        {wordRows(GOAL_AXIS_INFO).map(([axis, info]) => {
+          const type: Setting = { kind: "number", ...info };
+          const words = `${info.title} (${info.unit})`;
+          return (
+            <Fragment key={axis}>
+              {axis === "more_right" && (
+                <p>
+                  {NEXT_SAID}{" "}
+                  <SegmentedControl options={NEXT} value={goal.then} onChange={(then) => setGoal?.({ then })} ariaLabel={NEXT_SAID} />
+                </p>
+              )}
               <p>
-                {NEXT_SAID}{" "}
-                <SegmentedControl options={NEXT} value={goal.then} onChange={(then) => setGoal({ then })} ariaLabel={NEXT_SAID} />
+                <SettingRow
+                  look={LOOK}
+                  type={type}
+                  name={words}
+                  label={<><Term content={info.meant}>{words}</Term>{" "}</>}
+                  text={settingText(type, goal[axis])}
+                  blank={info.blank}
+                  // An emptied share is the whole of it; any other box emptied drops its number.
+                  onCommit={(text) => setGoal?.({ [axis]: settingValue(type, text) ?? (axis === "right" ? 1 : null) })}
+                />
               </p>
-            )}
-            <p>
-              <SettingRow
-                look={LOOK}
-                type={type}
-                name={words}
-                label={<><Term content={info.meant}>{words}</Term>{" "}</>}
-                text={settingText(type, goal[axis])}
-                blank={info.blank}
-                // An emptied share is the whole of it; any other box emptied drops its number.
-                onCommit={(text) => setGoal({ [axis]: settingValue(type, text) ?? (axis === "right" ? 1 : null) })}
-              />
-            </p>
-          </Fragment>
-        );
-      })}
+            </Fragment>
+          );
+        })}
+      </fieldset>
     </SetupStep>
   );
 }

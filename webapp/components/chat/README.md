@@ -56,7 +56,7 @@ To strip this down to a generic chat + tool-activity app, remove:
 - **The optimizer-specific decision** — the served `ActivityDecision` (a round's arms) and the
   `submit-arms` verb `LiveSegment` fires; keep `LiveSegment`'s button rendering and point it at
   your own gated commands.
-- **The run card** — `components/chat/RunCard.tsx` (the sample walk, `HardSamplesPreview.tsx`),
+- **The run card** — `components/chat/RunCard.tsx` (the sample walk, `WalkedSamples.tsx`),
   plus `RunSummaryItem`, which renders the frozen cycle entry. Keep the
   `run` item kind and hand `Thread` a `renderRun` for your own task summary.
 - **`ingest/ComposerTools.tsx`** — its Tools popover and coming-soon rows are the generic
