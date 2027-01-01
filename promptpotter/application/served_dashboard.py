@@ -12,7 +12,6 @@ from promptpotter.application.pipeline_resolve import cycle_config, drawn_partit
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import Act, Asked, VerifyCandidatePayload
@@ -240,7 +239,6 @@ class Compared(StrictModel):
 class ServedDashboard(DashboardFacts):
     """A cycle's dashboard as SERVED: the fold's facts and what only the serving seam can say, all required."""
 
-    display_metric: BenchColumn
     measured_unit: MeasuredUnit
     defaults_drift: DefaultsDrift | None = Field(
         description="Set where a leaf the optimizer's manifest laid, or another part of the "
@@ -685,7 +683,6 @@ def served_dashboard(
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": rounds},
-        display_metric=wiring.display_metric,
         measured_unit=wiring.measured_unit,
         defaults_drift=wiring.defaults_drift,
         backend_revision=wiring.backend_revision,

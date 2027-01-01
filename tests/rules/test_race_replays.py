@@ -17,6 +17,7 @@ from factories import (
 )
 
 from promptpotter.application.mask.divergence import replay_all_mismatches
+from promptpotter.application.optimizer_contract import RankedWinner
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.potter.knobs import NextParent
 from promptpotter.application.optimizers.race import (
@@ -35,7 +36,7 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.records.decision import ReplayContext, Replayed, decision
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.round_ending import RoundEnding, RunGoal, Taken
 from promptpotter.domain.scoring import CellSheet
 from rules.scoring_values import _PAIRS
 
@@ -85,9 +86,11 @@ def _winner(arms: list[ArmKey], adopted: ArmKey, *, coverage_floor: int, next_pa
     return RoundWinner(
         arms=arms,
         coverage_floor=coverage_floor,
-        crown="lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)",
+        crown="any_gain",
         admission=0.85,
         elects_on="fitness",
+        goal=None,
+        taken={},
         next_parent=next_parent,
         adopted=adopted,
         pairs=_PAIRS,
@@ -100,11 +103,11 @@ type _Row = tuple[str, Replayed, Any, Mapping[ArmKey, CellSheet], tuple[tuple[An
 
 
 def _gated(name: str, own: float, parent: float, passed: bool) -> _Row:
-    """An arm's first block under the stage `lift(objective, over=parent) > 0`, its objective *own* against its
+    """An arm's first block under the stage `lift(fitness, over=parent) > 0`, its fitness *own* against its
     parent's *parent* on the same cells, filed *passed*: a replay re-deciding it otherwise is a mismatch."""
     arm, over = ArmKey(name), ArmKey("p")
-    cells = {key: sheet(measurement(i, 1.0, objective=v) for i in range(2)) for key, v in ((arm, own), (over, parent))}
-    read = StageRead(arm=arm, stage=1, text="lift(objective, over=parent) > 0", over=over, cells=cells_of(cells), reading=PartReading(value=float(passed), terms={}))  # fmt: skip
+    cells = {key: sheet(measurement(i, v) for i in range(2)) for key, v in ((arm, own), (over, parent))}
+    read = StageRead(arm=arm, stage=1, text="lift(fitness, over=parent) > 0", over=over, cells=cells_of(cells), reading=PartReading(value=float(passed), terms={}))  # fmt: skip
     return f"the parent stage's read of {name}", read, passed, cells, None
 
 
@@ -135,7 +138,7 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
     table: list[_Row] = [
         ("an absent arm's p_best cut", fit, True, {}, (nothing, None)),
         ("an absent arm's paired-t cut", PairedTCut(text="outscored_p(fitness, over=rival)", reading=PartReading(value=None, terms={}), arm=c1, cells=cells_of({c1: walked, bar_arm: full}), alpha=0.05, survivors=1, raced_against=[bar_arm], outscored_by=[bar_arm]), True, {}, (nothing, None)),
-        ("an absent arm's stage gate", StageRead(arm=c1, stage=1, text="average(objective) >= 0", over=None, cells=cells_of({c1: walked}), reading=PartReading(value=1.0, terms={})), True, {}, (nothing, None)),
+        ("an absent arm's stage gate", StageRead(arm=c1, stage=1, text="average(fitness) >= 0", over=None, cells=cells_of({c1: walked}), reading=PartReading(value=1.0, terms={})), True, {}, (nothing, None)),
         ("an absent arm's crown", _winner([c1], bar_arm, coverage_floor=1, next_parent="not_lost"), [RoundEnding.CROWNED, c1], {}, (nothing, None)),
         ("a cut on the cells it was fit on", fit, True, {c1: walked, bar_arm: full}, None),
         ("a cut whose rival now misses every cell", fit, True, {c1: walked, bar_arm: _graded_ten(dict.fromkeys(range(10), 0.0))}, ((False,), None)),
@@ -158,6 +161,26 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         assert read == ([] if replays_as is None else [(True, stands_on)]), f"{case}: {found}"
 
 
+def test_a_filed_round_decides_the_same_when_read_again() -> None:
+    """A resume that priced a lead otherwise than its round did would stand on another prompt, unsaid."""
+    parent = ArmKey("parent")
+    # `_WON` leads by 5 in 100, `_LOST` trails by 5; a price of none pays for no wrong answer.
+    for led, arm, crowned in ((_WON, 2, False), (_WON, 1.1, True), (_LOST, 0.8, True), (_LOST, 0.9, False), (_LOST, 0, False)):  # fmt: skip
+        goal, taken = RunGoal(right=1, then="price", more_right=20), {led: Taken(arm=arm, in_hand=1)}
+        priced: dict[str, Any] = {"goal": goal, "taken": taken}
+        election = _winner([led], parent, coverage_floor=6, next_parent="not_lost").model_copy(update=priced)
+        ranked = RankedWinner(arms=[led], incumbent=parent, elects_on="fitness", whole_line=False, **priced)
+        filed = [
+            (election, [RoundEnding.CROWNED if crowned else RoundEnding.HELD, led]),
+            (ranked, led if crowned else None),
+        ]
+        on = {key: sheet(measurements(_DRAW[key])) for key in (parent, led)}
+        for inputs, outcome in filed:
+            read_back = type(inputs).model_validate_json(inputs.model_dump_json())
+            held = ReplayContext(_round(on), [decision(read_back, outcome, node=None)], (), frozenset())
+            assert replay_all_mismatches(held) == [], (type(inputs).__name__, led, arm)
+
+
 def _replays(read: StageRead, passed: bool, rows: Sequence[Any]) -> bool:
     held = _round({read.arm: sheet(rows)})
     return replay_all_mismatches(ReplayContext(held, [decision(read, passed, node=None)], (), frozenset())) == []
@@ -166,8 +189,8 @@ def _replays(read: StageRead, passed: bool, rows: Sequence[Any]) -> bool:
 def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> None:
     block, arm = 2, ArmKey("c1")
     # At the bar on block 1 (0.5, passed at-or-above); its mean over two blocks, 0.35, short of it.
-    walked = [measurement(i, 1.0, objective=o) for i, o in enumerate((0.5, 0.5, 0.2, 0.2))]
-    for stages, cut_at in ((["average(objective) >= 0.5"], None), (["average(objective) >= 0.5"] * 2, 2)):
+    walked = measurements([0.5, 0.5, 0.2, 0.2])
+    for stages, cut_at in ((["average(fitness) >= 0.5"], None), (["average(fitness) >= 0.5"] * 2, 2)):
         for stage in (1, 2):
             taken = walked[: stage * block]
             at = stage_of(stages, len(taken), block)
@@ -181,7 +204,7 @@ def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> 
             read = StageRead(arm=arm, stage=stage, text=at[1], over=None, cells=cells_of({arm: taken}), reading=reading)
             assert _replays(read, passed, taken), f"{stages}: stage {stage} does not replay"
             # A re-grade reaches the replay: the same cells, graded under the bar, replay as cut.
-            regraded = [measurement(i, 1.0, objective=0.0) for i in range(len(taken))]
+            regraded = measurements([0.0] * len(taken))
             assert _replays(read, False, regraded), "the replay read its recorded reading, not the rescored rows"
-    ungraded = compile_expression("average(objective) >= 0.0", source="a stage").read(sheet([measurement(0, None)]))
+    ungraded = compile_expression("average(fitness) >= 0.0", source="a stage").read(sheet([measurement(0, None)]))
     assert not stage_passed(ungraded), "a stage with no graded cell passed"

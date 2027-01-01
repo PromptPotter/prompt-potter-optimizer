@@ -49,19 +49,18 @@ scale moves under the round it judges. Each δ enters at its SE, its slope scale
 L4 reads (`LevelSeries`). **No θ rides the round's statement**: the round is won on paired verdicts
 over the adopted on shared cells, which differencing on one cell set makes subset-safe.
 
-**Responses are graded, not Bernoulli.** `Observation.response` is the cell's composite part
-read on its derived range, so it lies in [0,1] (`intelligence/rasch.py::responses_of`), never the per-sample fitness; the
+**Responses are graded, not Bernoulli.** `Observation.response` is the cell's fitness
+read on its derived range, so it lies in [0,1] (`intelligence/rasch.py::responses_of`); the
 cross-entropy MAP is valid for any `y ∈ [0,1]`, so a graded backend (reciprocal rank, the L4 outer
-proxy) keeps its gradient, and a binary dataset whose formula carries a cost term is graded too and
-fits a φ.
+proxy) keeps its gradient.
 
 **θ's SE is corrected for graded variance.** The logistic information `Σ a²·p(1−p)` assumes coin-flip
 variance and OVERSTATES a graded response's uncertainty — measured against θ̂'s true spread at n=28:
-×1.02 binary, ×1.51 reciprocal-rank-of-20, ×4.66 on the L4 outer composite (which left the outer
+×1.02 binary, ×1.51 reciprocal-rank-of-20, ×4.66 on the L4 outer fitness (which left the outer
 election unable to crown). Both fits, `fit_theta` and the race's joint `fit_rasch`, scale an arm's SE by `√φ`, the Pearson
 dispersion off that arm's own residuals (Wedderburn 1974) — **an estimate, not a knob**, shrunk toward 1.0 by an
 inverse-gamma prior so `φ→0` cannot report infinite confidence; the joint fit's δ took part of the same residuals, so
-each cell counts for the freedom its δ left it. **A sheet whose evaluator declares its composite part two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
+each cell counts for the freedom its δ left it. **A sheet whose evaluator declares its fitness two-valued takes `φ = 1`** (`scoring.py::PartFacts.binary`, never read off the values: a 0.999 for a 1.0 is still Bernoulli): its residuals against a δ fit on the same rows read as
 underdispersion (measured `φ = 0.10`, θ_se 0.28 where the information gives 0.89).
 
 **1PL by default; a dataset graduates to 2PL where it wins held-out CV** (`rasch.py::graduate_ruler_model`).
@@ -92,8 +91,8 @@ promoting round's `hold_up` is its pick over the adopted pick its round read it 
   on the prefix its race chose, so a cut arm was graded on a slice, never the draw.
 
 So **a winner with lower fitness than a rival or the previous round is normally correct** — the
-election ranks on what potter's crown reads (`election.py::RoundWinner.decide`): the paired
-verdict lift over the adopted on the round's draw. When an operator calls the election wrong off the
+election ranks on the paired verdict lift over the adopted on the round's draw, then on what the run's goal names next
+(`round_ending.py::chosen`). When an operator calls the election wrong off the
 fitness column, say which column it used.
 
 **No harness rule ranks rounds by their own readings.** The run has one ceiling stop: the declared
@@ -101,8 +100,8 @@ pick's own level pooled over the rounds that re-read it past its crowning (draws
 read, so no selection rode them; `application/run_stop.py::ceiling_floor`), read at its one-sided
 anytime-valid lower bound (`shared/statistics.py::anytime_level_lower` at `application/run_stop.py::_CEILING_ALPHA`), so a level
 looked at every round spends no α it was not given; never a point estimate of a truncated draw, the
-crowning round's own selected reading, or each round's composite high-water.
-`halt_at_fitness` is its target; 9 of 9 bounds at 0.56, 20 of 20 at 0.77. A target set with no
+crowning round's own selected reading, or a high-water over the rounds.
+The goal's `right` is its target, read right and within each limit it sets (`domain/round_ending.py::RunGoal`); 9 of 9 bounds at 0.56, 20 of 20 at 0.77, and none reaches 1. A target below 1 with no
 re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3 patience count the round's stall as L1's does
 (`escalation.py::_read_layer`), no high-water.
 
@@ -159,7 +158,7 @@ pick), re-scored on the round's draw and paired on cells both measured
 matched floor). The line's parent, which the proposer mutates, may stand apart from it: a step onto
 an uncrowned leader moves the line, never the bar. A repair re-measures the arms, never the bar.
 
-Potter crowns on this reading; CAPO on its own objective. The round advance reads the crown's
+Potter crowns on this reading; a ranking selector on its own level. The round advance reads the crown's
 (§ What this is for — separability), and it drives potter's stall ladder.
 
 **Every decider past the election ranks individuals on the paired-lift ladder**
@@ -179,11 +178,11 @@ One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and
 
 - **What graded** (`differs_on`: instrument, bank, split, held-out rows, evaluator, target models as declared and as
   each pick runs them, one origin read apart): two quantities, so no verdict is served; the mint refuses such an arm before money. The evaluator is the one
-  declared (`pipeline_resolve.py::Resolution.grading_id`): one weighing the objective by each origin's own rows is one
-  evaluator over two origins, whose objectives then stand on two scales and are never read against each other.
+  declared (`pipeline_resolve.py::Resolution.grading_id`): one weighing the fitness by each origin's own rows is one
+  evaluator over two origins, whose levels then stand on two scales and are never read against each other.
 - **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
   fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its
-  clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
+  clamps, `bench_trigger`, the `goal`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
 
 A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns
 alike in origin, treatment, declared run seed and draw are one measurement: the older counts, the other is named.
@@ -234,7 +233,7 @@ split).
 that crowned it, never a second one. A point crown, and a selector that declares no bar, closes
 `advanced` only where the crown's pairing over the adopted (`Election.vs_reference`) clears zero
 (`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside
-the noise closes `not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
+the noise closes `not_separated`, as does one won on its price with no more right. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
 and moves the line on to its leader closes `moved_uncrowned`; a layer's re-election after the round, on
 rows the line already read, closes `reelected`. `Election.stall`
 (`domain/round_ending.py::RoundAdvance.stall`) is its `advance`'s, which L1 patience, `rounds_without_advance` and

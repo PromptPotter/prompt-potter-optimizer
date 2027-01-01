@@ -14,7 +14,7 @@ Each generation an LLM mutates the parent into a small population; every individ
 
 ## Setting
 
-*N* individuals a round (default 5), each measured on a shared query set **Q** of size *K* (potter's `adaptive_queue.sp_budget_round`), per-sample score in `[0, 1]`, mean composite. *N* × *K* backend calls dominate wall clock; the population is pre-enumerated, so the job is comparison, not search. The model (Rasch θ/δ, graded response, `√φ`) and the **round order** are [`verdict-resolution.md`](verdict-resolution.md)'s; the one property used here is that the order is *shared, never re-ranked per candidate*.
+*N* individuals a round (default 5), each measured on a shared query set **Q** of size *K* (potter's `adaptive_queue.sp_budget_round`), per-sample score in `[0, 1]`, mean fitness. *N* × *K* backend calls dominate wall clock; the population is pre-enumerated, so the job is comparison, not search. The model (Rasch θ/δ, graded response, `√φ`) and the **round order** are [`verdict-resolution.md`](verdict-resolution.md)'s; the one property used here is that the order is *shared, never re-ranked per candidate*.
 
 ## Why the comparison has to be paired
 
@@ -48,31 +48,52 @@ uncrowned leader, or held, the line staying on its parent. **Every arm is read a
 (`run_standing.py::declared_selection`, the last crown), never the line's parent, which only the
 proposer mutates: a step onto an uncrowned leader never lowers the bar a crown must clear. Potter's
 `paired_election` `next_parent` picks between the last two: `not_lost` (the default) steps onto the
-round's leader unless the adopted beat it; each round reads a fresh draw from one row population,
+round's leader unless the run's goal reads it worth less than the adopted; each round reads a fresh draw from one row population,
 so expected paired lifts telescope (the paired-lift ladder, `run_standing.py::lift_levels`, which
 every decider past the election ranks on) while single readings need not order: the line may stand on
 a child its own parent beats, while the pick stays the last crown;
-`leading` always steps onto the leader (comma selection); `crowned` keeps the parent (plus
+`leading` always steps onto a leader the goal did not refuse (comma selection); `crowned` keeps the parent (plus
 selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::RoundWinner.decide`).
 
-**Each selector owns its crown; the bench re-judges none.** capo, gepa and levi crown by their own
-official rules. Potter's crown is `paired_election` `crown`, a yes-or-no text of the evaluator's language
-(`potter/knobs.py::ElectionKnobs`), read over every readable arm of the round at once: `adopted` is the
-last crown, `rivals` the round's subjects. Of those it crowns, the round's crown is the arm ranked first
-by the paired lift of the part the election `elects_on` (signed: zero is level with the adopted, below it
-the arm lost), whatever the crown reads. Each arm's evidence is the bench's one pairing
+**One rule picks the winner, for every optimizer** (`domain/round_ending.py::chosen`). Each arm has a lead in
+right answers over the prompt in hand (right and within each limit the goal sets: `RunGoal.lead`),
+and the run's `goal` names the one thing that counts next, `then`: the price, or the time.
+
+- An arm is worth its `lead` less `n/100 · log2(factor)` (`RunGoal.charge`): *n* is the goal's `more_right`, 3 as
+  shipped and 0 where it is null, and *factor* what the arm takes over what the prompt in hand takes, each the middle
+  one of the rows both answered (`RunGoal.taken`): by the mean, a new text's first answers, billed before a host caches
+  it, charged it 2.6 right in 100 too much, over 106 winners' final tests (2027-01-01). A factor under 1 adds: half the
+  price is worth what twice the price costs.
+- The arm worth the most leads; of two level, the cheaper (or faster); level again, the one read on more cells, then the first walked.
+- It is crowned where it is worth more than the prompt in hand, or as much and cheaper (or faster). With fewer right
+  it is `Election.traded`, in words. One with no fewer right that is worth less, or as much and dearer, is
+  `Election.refused`, in words, and the line does not step onto it; a round held over one closes `TOO_DEAR`, which
+  counts as a round without progress as any held round does, and no layer re-elects it.
+- A crown won on what it takes gains no right answer, so its reading does not separate (`RoundAdvance.NOT_SEPARATED`)
+  and the count of rounds without a gain goes on.
+- An amount no backend reported decides nothing: the arm counts as taking what the prompt in hand does. A price of 0
+  beside any other has no ratio: it wins from as right on and pays for no wrong answer, and any price beside 0 loses
+  to it under a number. A time under the answer time counts as that time.
+- With no prompt in hand (capo's first round) what they take speaks between equals alone. An L4 outer run asks none.
+
+The election files the goal and each arm's amounts, so a replay decides from what was filed. What stays an
+optimizer's own is no winner: capo's survivors, gepa's pool and its parent draw, levi's cells. A peer's lead is its
+level less the incumbent's (`optimizer_contract.py::RankedWinner`), capo's over every cell of the line, while the
+factor is the round's. A plugin's own `Selector` that is no `RankingSelector` picks by its own rule.
+
+Potter's lead is an arm's paired lift, and its `paired_election` `crown` may ask more of a winner: `any_gain`
+(shipped) asks nothing, else a yes-or-no text of the evaluator's language (`potter/knobs.py::ElectionKnobs`), read
+over every readable arm of the round at once: `adopted` is the last crown, `rivals` the round's subjects. Each
+arm's evidence is the bench's one pairing
 (`scoring/paired.py::RoundPairs.over_reference`) of the arm over the adopted on that part's column, on the round's draw: the round files it as `Election.vs_reference` and the replay re-pairs the
 banked rows the same way (`potter/election.py::RoundWinner.pairings`): its lift is the green bar's point and its
 `FlipCounts` the cells won and lost; an arm read on fewer than two shared cells is no subject.
-The shipped text, `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness,
-over=adopted)`, crowns that lift above zero where the cells won outnumber the lost: its interval is
-information, which the advance reads, so a point crown whose interval spans
-zero closes `NOT_SEPARATED` and the line moves all the same. The election ships `elects_on: fitness`
-and floors coverage on the pairing's scored cells (`PairedElection.elects_on`): no θ rides
-the round's statement. Two ablations of the crown: `sign_test(fitness, over=rivals)`, the exact
+Under `any_gain` the lift's interval is information, which the advance reads, so a point crown whose interval spans
+zero closes `NOT_SEPARATED` and the line moves all the same. The election floors coverage on the pairing's scored
+cells: no θ rides the round's statement. Two ablations of the crown: `sign_test(fitness, over=rivals)`, the exact
 paired sign test on the discordant verdicts, Holm-corrected across the round's arms, and
 `e_process(fitness, over=rivals)`, a uniform-mixture e-value on the same discordance at `arms / α`, valid
-wherever the race stops. None of the three crowns an arm its paired verdicts contradict.
+wherever the race stops.
 
 **The crown's bar is the advance**: a crown whose text calls a row read at the admission (`sign_test`,
 `e_process`) advances the line as crowned, and the round files that admission
@@ -143,7 +164,7 @@ CAPO's survival selection (arXiv 2504.16005 §4, App. B) takes PoBB's row 4 for 
 - **Departures.** No arm is stopped, cut or settled, before it holds `elimination_n_min` cells, whatever a block holds: one short of it walks the next block (the shipped 30-row block never reaches it). A race starting at ≤μ arms still walks one block so the selector can rank (App. B races none). A constant paired difference reads no t: its band is the exact bound on the share of cells that could disagree and its p the sign test's (`statistics.py::constant_band`). A budget-cut round is a holed panel under `optimization.panel_gate`: `strict` unwinds it (a raised-ceiling `resume` re-runs it); `off` elects on the blocks paid for among arms at the coverage floor (`optimizer_contract.py::Selector.covered`, the selector's own count), the parent read on cells the archive holds, as the run's last round; no arm at the floor, or a parent with none of its cells, unwinds.
 - **Each cut is a ledger decision**, `paired_t_cut`, REPLAYED (arm, each arm's cells as walked so far, rivals, its `text`, and its `reading`'s one term every rival shares, the divisor it read), so a changed evaluator re-reads the same test.
 
-**CAPO races on its own cell score; the bench scores it on the campaign's.** The shipped `beaten_on` charges each cell `fitness − γ · target_prompt_chars / max(target_prompt_chars, rows=initial)` (§4), unclamped, γ = 0.05 (App. C.4) standing in the text an operator tunes. Both sides of the ratio are measured: `rows=initial` is every arm `initial_population` made in the last standing round that began with no population (`domain/round.py::initial_round`), each to the cells it holds, so the divisor is the longest initial prompt that was sent; an errored cell states its length too. Where no such round stands or no cell states a length, the reading is absent, the race cuts nothing, and the round's `cut` line says so. The campaign's composite part never takes CAPO's term — it is the ONE evaluator every optimizer's arms, election and bench headline are scored under.
+**CAPO races on its own cell score; the bench scores it on the campaign's.** The shipped `beaten_on` charges each cell `fitness − γ · target_prompt_chars / max(target_prompt_chars, rows=initial)` (§4), unclamped, γ = 0.05 (App. C.4) standing in the text an operator tunes. Both sides of the ratio are measured: `rows=initial` is every arm `initial_population` made in the last standing round that began with no population (`domain/round.py::initial_round`), each to the cells it holds, so the divisor is the longest initial prompt that was sent; an errored cell states its length too. Where no such round stands or no cell states a length, the reading is absent, the race cuts nothing, and the round's `cut` line says so. The campaign's fitness never takes CAPO's term — it is the ONE evaluator every optimizer's arms, election and bench headline are scored under.
 
 ## CAPO's population and operators
 
@@ -171,7 +192,7 @@ LEVI (arXiv 2605.09764) races nothing: its manifest (`assets/optimizers/levi/pip
 | Proxy by greedy column subset, K_proxy = 30, (r, s, c) = (0.5, 0.5, 0.15) | `proxy_css`: `size`, `rank_weight`, `separation_weight`, `redundancy_weight`; `shared/statistics.py::greedy_column_subset`; a `proxy_selected` decision, REPLAYED |
 | f restricted to the proxy (Alg. 1 line 11) | `proxy_css` draws the proxy (the `ranked_cells` slice), in one order, every round after calibration |
 | Welford z-score + sigmoid, CVT with 50 centroids, TRYINSERT (§3, Alg. 1-2) | `map_elites`: `centroids: 50`; the statistics ride `LeviCalibration.stats` |
-| Behavioural descriptors, input- and output-side (§3.1) | `map_elites.descriptors`, texts of the campaign's evaluator: a rows text (`average(target_prompt_chars)`) one coordinate, a cell text one per proxy cell; `map_elites.elects_on` the part the archive and proxy rank on |
+| Behavioural descriptors, input- and output-side (§3.1) | `map_elites.descriptors`, texts of the campaign's evaluator: a rows text (`average(target_prompt_chars)`) one coordinate, a cell text one per proxy cell |
 | Refinement route: small model, ~90% of calls (§3.2) | `levi_refine`, `interval - 1` calls a round, `max_tokens` 16,384; the bench's one model, not the paper's Qwen3-8B (§4.2) |
 | Parent ∝ exp(f / T), T ∈ {0.3, 0.7, 1.0, 1.2}; one inspiration, dropped 20% (App. B) | `levi_refine`: `sampler_temperatures`, `n_inspirations`, `inspiration_drop` |
 | Paradigm shift every 10 evaluations, k = 3 clusters, `max_tokens` 4,096 (App. F) | `levi_paradigm_shift`: `interval`, `n_clusters`; the bench's one model, not the paper's Gemini 3 Flash (App. A) |
@@ -183,11 +204,11 @@ Departures from the paper:
 - **Rounds, not workers.** A period's `interval - 1` refinements and its shift are measured together and inserted in walk order, so no refinement sees another's insert (LEVI's four workers do, App. B).
 - **The seed pass sends E.7** (E.1 is for code) over the seeds so far, **starting from the origin** (Alg. 1 starts from none) — App. A's five calibration prompts of Table 5's four seeds. A reply without `<prompt>` markers is an invalid arm.
 - **No variants and no meta-advice.** The variant bursts (Table 5, App. F) have only a code template (E.5) and 80 variants exceed the paper's own budget (Table 2); the meta-advice template is unpublished.
-- **Unstated values, chosen:** descriptors = prompt length (`average(target_prompt_chars)`) and each proxy cell's `objective`; `feedback_failures` 3 (GEPA's reflection minibatch), a failure any cell under full fitness (`failure_below` 1.0); k-means at most `lloyd_iterations` 100 steps; centroids by k-means over `cvt_samples` uniform draws in the calibration bounds (Figure 2); temperature 1.0; a one-sided tie worth ½ in rank faithfulness; separation normalised by the widest column; inspiration and failures drawn uniformly.
+- **Unstated values, chosen:** descriptors = prompt length (`average(target_prompt_chars)`) and each proxy cell's `fitness`; `feedback_failures` 3 (GEPA's reflection minibatch), a failure any cell under full fitness (`failure_below` 1.0); k-means at most `lloyd_iterations` 100 steps; centroids by k-means over `cvt_samples` uniform draws in the calibration bounds (Figure 2); temperature 1.0; a one-sided tie worth ½ in rank faithfulness; separation normalised by the widest column; inspiration and failures drawn uniformly.
 - **Alg. 1 as printed:** calibration prompts enter the running statistics at line 13 and again at insertion, line 17.
 - **A calibration spanning no descriptor volume halts the run** — every centroid would land on one point; the paper's CVT has no answer either.
 - **The artifact** is the whole prompt, and `{problem_description}` CAPO's task description (§ CAPO's population and operators); shown failures ride `fence_untrusted`.
-- **f** is the mean per-cell objective on the proxy; the paper re-evaluates on the full set for late selection (§4.2), the bench scores on the bench set.
+- **f** is the mean lead text (`RunGoal.lead`) on the proxy; the paper re-evaluates on the full set for late selection (§4.2), the bench scores on the bench set.
 - **A repeated prompt samples afresh**, seeded as § CAPO's population and operators states.
 
 ## GEPA mapping and deviations
@@ -203,7 +224,7 @@ GEPA (arXiv 2507.19457) races children against their parents, not each other: it
 | A minibatch of b from D_feedback (line 9), b = 3 (App. E.4) | `minibatch.size` 3, the panel's first block |
 | Feedback, scores and traces on M through μ_f (line 10) | `gepa_reflect` runs the parent on the minibatch through the scoring gateway, filed as a parent's reading; μ_f's text is `row_diagnostics.py::cell_feedback` |
 | UPDATEPROMPT (line 11, App. C) | `gepa_reflect/1`, verbatim but for the reply form the solver is also sent, shown as fixed; the reply's fenced block is the child's instruction |
-| σ′ improved on σ (lines 13-14) | `minibatch_gate`'s one stage `lift(objective, over=parent) > 0`: a child not strictly above its parent's mean objective on the minibatch cells both hold is cut — a `stage_gate` decision, REPLAYED off the child's and the parent's rows in the round, both regraded |
+| σ′ improved on σ (lines 13-14) | `minibatch_gate`'s one stage `lift(fitness, over=parent) > 0`: a child not strictly above its parent's mean fitness on the minibatch cells both hold is cut — a `stage_gate` decision, REPLAYED off the child's and the parent's rows in the round, both regraded |
 | Φ′ added to P, scored on D_pareto (lines 15-18) | an accepted child walks the rest of the panel, the Pareto set; `pareto` admits it with its per-cell scores |
 | Return the best average on D_pareto (line 21) | the round selects the best aggregate unless it is the incumbent; a tie holds — a `ranked_winner` decision, REPLAYED |
 | The reflection on the system's own model: Qwen3 8B at 0.6, top-p 0.95, a 16,384-token window (App. E.2) | `gepa_reflect`, `temperature` 0.6, `top_p` 0.95, `max_tokens` 16,384, on the bench's one model — Qwen3 8B is retired on OpenRouter |
@@ -215,8 +236,8 @@ Departures from the paper:
 - **The prompt** is the whole text (§ CAPO's population and operators); round 1 reads the origin's fields as one instruction.
 - **Unstated values, chosen:** the Pareto set is the pool's first `pareto_size` rows in bank order (50; the paper sizes it per benchmark); the minibatch is drawn uniformly each round by the run's seed (the reference implementation walks a once-per-epoch shuffle); dominance as the reference reads it (dominated when every cell it leads another survivor also leads, lowest aggregate removed first); examples as its `# Example` / `## Inputs` / `## Generated Outputs` / `## Feedback` markdown inside the untrusted-content fence.
 - **The acceptance test** compares means over minibatch cells both graded (the reference: sums); a parent perfect on the minibatch still reflects, as Alg. 1 has it (the reference skips).
-- **A stage other than the paper's** is any flag of the campaign's evaluator: after its i-th block the gate reads `stages[i-1]` over every cell the child has walked (`optimizers/race.py::stage_of`), so `average(objective) >= 0.6` is a fixed bar and several stages a cascade. Absent reads failed. A looser stage sends more children onto the Pareto set's 50 cells.
-- **μ_f** is what the evaluator can say about a cell — objective, correctness where the composite differs, expected answer, each judge's banked reason (paper: per benchmark, App. E.1).
+- **A stage other than the paper's** is any flag of the campaign's evaluator: after its i-th block the gate reads `stages[i-1]` over every cell the child has walked (`optimizers/race.py::stage_of`), so `average(fitness) >= 0.6` is a fixed bar and several stages a cascade. Absent reads failed. A looser stage sends more children onto the Pareto set's 50 cells.
+- **μ_f** is what the evaluator can say about a cell — its fitness, expected answer, each judge's banked reason (paper: per benchmark, App. E.1).
 - **Top-k 20** (App. E.2) is not carried (no llm-node knob).
 - **A reply without a fenced block is one refused child**, as every rewrite's out-of-form reply (`optimizers/rewrite.py::Rewrite`, its `form` `fence`; the reference takes it whole).
 - **A repeated reflection samples afresh** at 0.6, seeded as § CAPO's population and operators states.

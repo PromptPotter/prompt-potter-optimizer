@@ -15,17 +15,14 @@ from promptpotter.application.views.render.primitives import (
     _node_top,
     _round_rule,
     _scoreboard,
-    composite_lines,
     said_line,
 )
 from promptpotter.domain.arms import ArmState
-from promptpotter.domain.bench import BENCH_HEADLINE
 from promptpotter.domain.change import Change, ChangedFrom, changed_from
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said
 from promptpotter.domain.phase_acts import (
     ROWS_RAN_LABELS,
-    CellFormula,
     CountFact,
     FitnessFact,
     InitClosed,
@@ -165,7 +162,7 @@ def render_round_verdict(
     level: AbilityReading | UnreadAbility | None,
     *,
     parts: GradedParts,
-    composite_text: CellFormula | None,
+    formula: str | None,
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.
@@ -176,8 +173,6 @@ def render_round_verdict(
     if board := _scoreboard(arms, parts):
         out.append(board)
 
-    fold = v.fold
-    selected = next((s.vs_reference for s in arms if s.election.selected), None)
     said = {f"{s.arm.label}: {s.why}": s.election.selected for s in arms if s.why is not None}
     out.extend(f"  {f'{GREEN}{BOLD}✓' if won else '·'} {line}{RESET if won else ''}" for line, won in said.items())
     # Every number above still renders under a SILENT caveat: this line is the terminal's only notice.
@@ -185,7 +180,8 @@ def render_round_verdict(
         out.append(f"  {YELLOW}⚠ θ caveat: {THETA_CAVEAT_INFO[caveat].label}{RESET} {DIM}[{caveat.value}]{RESET}")
     out.extend(f"  {line}" for line in basis)
 
-    out.extend(f"  {line}" for line in composite_lines(fold, composite_text, selected))
+    if formula is not None:
+        out.append(f"  formula:  {formula}")
     return "\n".join(out)
 
 
@@ -289,11 +285,11 @@ def render_pass_graded(v: PassGradedRecord) -> str:
     if isinstance(reading, VerifyReading):
         return said_line(reading.said)
     if isinstance(reading, NoiseBand):
-        recorded = reading.recorded.composite
+        recorded = reading.recorded.fitness
         raw = ", ".join(level_text(level, reading.band.unit) for level in reading.raw)
         return (
             f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} "
-            f"{reading.recorded.graded_parts.composite} {reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
+            f"{reading.recorded.graded_parts.fitness} {reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
             f"the same rows {'—' if recorded is None else recorded.point}{RESET}"
         )
     if v.refusal is not None:
@@ -302,5 +298,5 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         cut = v.verification.stop
         stop = "" if cut is None else f": {cut.said}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
-    said = level_said(reading.graded_parts.part(BENCH_HEADLINE), reading.level)
+    said = level_said(reading.graded_parts.fitness, reading.fitness)
     return f"  {DIM}bench {reading.graded_text}: {said} on the held-out rows{RESET}"

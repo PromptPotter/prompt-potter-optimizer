@@ -413,14 +413,13 @@ class ReplyAbsentError(BindingAbsentError):
 PartValue = float | dict[str, float]
 
 # A role word a reader that cannot name a part chooses by (`GradedParts`).
-RoleWord = Literal["fitness", "composite", "hit"]
+RoleWord = Literal["fitness", "hit"]
 
 
 class GradedParts(FrozenModel):
     """The readers' one choice of parts, role word to part name (`CampaignConfig.graded_parts`)."""
 
     fitness: str = Field(min_length=1)
-    composite: str = Field(min_length=1)
     hit: str = Field(min_length=1)
 
     def part(self, role: RoleWord) -> str:
@@ -452,8 +451,6 @@ class EvaluatorFacts(FrozenModel):
     graded_parts: GradedParts
     # Each name its campaign's cells bind to a closed value set (`CellBinding.value_set`), which a knob's text reads too.
     value_sets: dict[str, frozenset[float]]
-    # The part the run's optimizer elects on, where no role names it.
-    elected: str | None = None
 
     def part(self, role: RoleWord) -> str:
         return self.graded_parts.part(role)
@@ -637,8 +634,8 @@ class CellSheet:
         return cell.scored(self.part("fitness"))
 
     def lacks(self, cell: GradedCell) -> str | None:
-        """The part a decision reads, a role's or the elected one, that *cell*, measured, holds only a reason for."""
-        read = (*map(self.part, get_args(RoleWord)), self.evaluator.elected)
+        """The part a role reads that *cell*, measured, holds only a reason for."""
+        read = map(self.part, get_args(RoleWord))
         return None if cell.facts.errored else next((part for part in read if part in cell.grade.unscored), None)
 
     def hole(self, cell: GradedCell) -> bool:
@@ -743,9 +740,7 @@ class CellSheet:
 # No cells, so no part is ever read off it: its one part `-`, every role's, reads nothing.
 _NO_PART = PartFacts(id="", value_set=None, lo=0.0, hi=1.0, unit="score", reads_right=False, reads=frozenset())
 NO_CELLS = CellSheet(
-    EvaluatorFacts(
-        id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", composite="-", hit="-"), value_sets={}
-    )
+    EvaluatorFacts(id="", parts={"-": _NO_PART}, graded_parts=GradedParts(fitness="-", hit="-"), value_sets={})
 )
 
 

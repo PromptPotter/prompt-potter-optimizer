@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { commands, failurePasses } from "@/lib/api";
-import type {
-  DatasetIndexEntry,
-  DraftCampaignWire,
-  DraftPatch,
-  DraftReopenResponse,
-  OriginEntry,
-  Tone,
+import {
+  DEFAULT_GOAL,
+  type DatasetIndexEntry,
+  type DraftCampaignWire,
+  type DraftPatch,
+  type DraftReopenResponse,
+  type OriginEntry,
+  type RunGoal,
+  type Tone,
 } from "@/lib/api/types";
 import { read } from "@/lib/api/reads";
 import { hopAddress } from "@/lib/address";
@@ -47,6 +49,14 @@ export type CheckinSubject = string | null;
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
 
+type GoalEdit = Partial<RunGoal>;
+// What a person moved of the goal *held*: a number nobody set is nothing to clear.
+const goalPatch = (edit: GoalEdit, held: RunGoal | null): DraftPatch => ({
+  config: {
+    goal: Object.fromEntries(Object.entries(edit).filter(([key, to]) => held?.[key as keyof RunGoal] !== to)),
+  },
+});
+
 // A JSON body carries bytes base64 (`draft_edit.py::UploadedFile`).
 async function uploaded(file: File): Promise<{ filename: string; blob: string }> {
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -65,6 +75,9 @@ export interface IngestFlow {
   served: DraftReopenResponse | null;
   inputText: string;
   setInputText: (v: string) => void;
+  // The served draft's goal; before one, what was typed over none, sent as the draft lands. Null on an L4 draft.
+  goal: RunGoal | null;
+  setGoal: (edit: GoalEdit) => void;
   busy: boolean;
   // Never folded into `busy`: disabling Start eats the tap whose mousedown blurred the field.
   saving: boolean;
@@ -104,6 +117,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
+  const [typedGoal, setTypedGoal] = useState<GoalEdit | null>(null);
   const [minting, setMinting] = useState(false);
   // Every write rides a slot; a draft's edits are a queue on one, so overlapping blurs land in order.
   const opening = useCommand<"upload" | "dataset" | "origin">("checkin-open", subject);
@@ -132,6 +146,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
       setPhase({ stage: "idle" });
       setDraftId(null);
       setInputText("");
+      setTypedGoal(null);
       setMinting(false);
       setResets((n) => n + 1);
     }
@@ -352,22 +367,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     setPhase({ stage: "reopening" });
   }, [subject, draftId]);
 
-  // A revisit continues its kept thread; an empty one (a reload, a deep link) is retold.
-  useEffect(() => {
-    if (phase.stage !== "reopening") return;
-    // A refusal rests on `readFailure`, a lost read retries; a gone draft leaves the check-in idle.
-    if (draftNow.status === "failed" && draftNow.failure.kind === "gone") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPhase({ stage: "idle" });
-      return;
-    }
-    if (draftNow.status !== "ready") return;
-    const told = threads.threadOf(threadKey.current).length === 0;
-    if (told) retell(draftNow.data);
-    land(draftNow.data, told);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase.stage, draftNow]);
-
   // Every draft write rides this queue: Start awaits its tail, so no edit escapes the launch. A
   // write's answer lands nothing: it answers once the draft's read stands on it (`read-cache.ts::reached`),
   // so *send* is built at its turn from the served draft, which then holds every earlier write.
@@ -393,6 +392,35 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     draftWrites.current = landed;
     return landed;
   };
+
+  const sendGoal = (id: string, edit: GoalEdit) =>
+    void mutateDraft("edit", id, ({ goal }) =>
+      commands["edit-draft-campaign"]({ draft_id: id, patch: goalPatch(edit, goal) }),
+    );
+  const setGoal = (edit: GoalEdit) =>
+    draftId === null ? setTypedGoal({ ...typedGoal, ...edit }) : sendGoal(draftId, edit);
+
+  // A revisit continues its kept thread; an empty one (a reload, a deep link) is retold.
+  useEffect(() => {
+    if (phase.stage !== "reopening") return;
+    // A refusal rests on `readFailure`, a lost read retries; a gone draft leaves the check-in idle.
+    if (draftNow.status === "failed" && draftNow.failure.kind === "gone") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPhase({ stage: "idle" });
+      return;
+    }
+    if (draftNow.status !== "ready" || pendingPatches > 0) return;
+    // Filed before the turn this landing may buy, which then reads it.
+    if (typedGoal !== null) {
+      setTypedGoal(null);
+      sendGoal(draftNow.data.draft.draft_id, typedGoal);
+      return;
+    }
+    const told = threads.threadOf(threadKey.current).length === 0;
+    if (told) retell(draftNow.data);
+    land(draftNow.data, told);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase.stage, draftNow, pendingPatches]);
 
   const submitContext = async () => {
     const id = draftId;
@@ -558,6 +586,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     served,
     inputText,
     setInputText,
+    goal: served ? served.draft.goal : { ...DEFAULT_GOAL, ...typedGoal },
+    setGoal,
     busy,
     saving: pendingPatches > 0,
     asksTask,
