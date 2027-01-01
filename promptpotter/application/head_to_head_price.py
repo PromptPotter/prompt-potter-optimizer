@@ -26,6 +26,7 @@ from promptpotter.domain.money_text import bill_text, usd_said
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Bills, Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
@@ -51,7 +52,7 @@ class RootPrice(StrictModel):
     search_cells: int | None = Field(
         description="Cells the budget buys this root's search, the origin's in; null where unmeasured."
     )
-    pass_cells: int = Field(description="Its origin's replicates and its held-out passes, set aside from its rounds.")
+    pass_cells: int = Field(description="Its origin's replicates and its final tests, set aside from its rounds.")
     usd: float | None = Field(
         description="Its cells at the cell price, plus its round price per round it opens, each round taken to elect a "
         "new pick; null where unmeasured."
@@ -161,8 +162,9 @@ UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, uploaded: bool) -> dict[str, str]:
     """A start's words by the setting each is about. On its dollar cap: the most its roots may bill, every call
-    counted; the free tier's limit where that is what binds (*tiered*); each cap under one round; an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows,
-    where an *uploaded* bank sets them, else on the cap: what is set aside for them."""
+    counted; the free tier's limit where that is what binds (*tiered*); each cap under one round; an L4 start's estimate
+    (*panel*, `panel_estimate`). On its test set, where an *uploaded* bank sets it, else on the cap: what is set aside
+    for the final test."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
@@ -175,11 +177,11 @@ def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, u
     if rows and trigger != "every_adoption":
         cell = measured_cell_price(session)
         cut = len(session.bank.asked) - len(plans[0].partition.bank)
-        held_out = f"{rows} of the {rows + cut}" if cut else f"the {rows}"
+        asked = f"{rows} of the {numbered(rows + cut, 'question')}" if cut else f"the {numbered(rows, 'question')}"
         passes = held_out_passes(plans[0].cycle.config, plans[0].budget.rounds) or 0
         price = "" if cell is None else f", about {usd_said(passes * rows * len(plans) * cell.usd)} of the cost"
         why = f": {HELD_OUT_SHARE:.0%} of its budget pays no more" if cut else ""
-        said = f"The start prompt and the winner are each asked {held_out} rows the search never sees{price}{why}."
+        said = f"The start prompt and the winner are each asked {asked} of the test set{price}{why}."
         if trigger == "manual":
             fewer = f", at most {HELD_OUT_SHARE:.0%} of the limit: where that pays for fewer questions, fewer are asked"
             aside = f"Its price is set aside once the first cells are measured{'' if cut else fewer}. "
@@ -336,7 +338,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
         sent = _Passes.of(plan, budget.rounds)
         if sent.elected_bench is None:
             raise OperatorInputError(
-                "every adoption is graded on the held-out rows, and this budget bounds no round: name `rounds`.",
+                "every adoption is graded on the test set, and this budget bounds no round: name `rounds`.",
                 code="budget_unbounded",
             )
         pass_cells = sent.replicates + sent.origin_bench + sent.elected_bench

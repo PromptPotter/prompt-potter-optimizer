@@ -653,7 +653,7 @@ class SpendBook:
             f"{what} holds {side.each:,} tokens while it is out, and the "
             f"{bounds.token_amount:,}-token {limit} holds {counted_tokens_text(count.billed.tokens)} spent, {unread}"
             f"{counted_tokens_text(count.out.tokens)} for calls out and {counted_tokens_text(count.set_aside.tokens)} set "
-            "aside for the bench"
+            "aside for the final test"
         )
 
     def set_aside(self, usd: float | None, tokens: int | None, *, paid_by: KeySource) -> None:

@@ -205,8 +205,8 @@ def start_costs(read: StartPreview) -> str:
 
 def _roots_price(price: RootsPrice) -> list[str]:
     head = (
-        f"bank {price.dataset_hash[:12]} · {price.search_rows} search rows, {price.bench_rows} "
-        f"held out · {price.cells_in_flight} cells in flight"
+        f"bank {price.dataset_hash[:12]} · training set {price.search_rows}, test set {price.bench_rows} "
+        f"· {price.cells_in_flight} cells in flight"
     )
     carried = {d: {r.label: r.optimizer for r in price.roots if r.treatment == d} for d in price.optimizers}
     optimizers = [
@@ -237,7 +237,7 @@ def _roots_price(price: RootsPrice) -> list[str]:
         head,
         "Optimizer calls, as measured here:",
         *optimizers,
-        "Roots (calls = search + replicate and held-out cells):",
+        "Roots (calls = training + replicate and final test cells):",
         *_table(_ROOT_COLUMNS, roots),
         f"Total {price.usd_text or UNPRICED_WORD} · {duration_words(price.wall_clock_s)}, "
         "every root run after the last.",

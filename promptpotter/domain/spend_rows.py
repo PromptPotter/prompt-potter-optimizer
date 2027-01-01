@@ -197,7 +197,7 @@ class StopSpend(FrozenModel):
         on, count = (self.purse, self.cycle) if own else (self.cap, self.campaign)
         said = count_text(count, meter, on=on)
         aside = budget_text(Budget(**dict(kept)), on=on)
-        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the held-out test"
+        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the final test"
         return (
             f"the {'budget its run brought' if own else 'campaign cap'} of {budget_text(on)} counted {said}{kept_said}"
         )

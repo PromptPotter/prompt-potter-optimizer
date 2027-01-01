@@ -13,7 +13,7 @@ from promptpotter.application.views.render.phase import final_result
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
+from promptpotter.domain.command_payloads import FinalTestPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.said import said_text
@@ -60,18 +60,18 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
         return CommandResult(data=report.model_dump(mode="json"), human=human)
 
 
-logger = logging.getLogger("promptpotter.presentation.cli.held_out")
+logger = logging.getLogger("promptpotter.presentation.cli.final_test")
 
 
-async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
+async def cmd_final_test(args: argparse.Namespace) -> CommandResult:
     store = args.stores
     campaign_id = args.campaign_id or launched(store).campaign_id
-    call = CommandCall(HeldOutPayload(campaign_id=campaign_id, skip=args.skip), door=Door.TERMINAL)
+    call = CommandCall(FinalTestPayload(campaign_id=campaign_id, skip=args.skip), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
     with ctrl_c_cancels(dispatcher, call.command_id):
-        sent = await dispatcher.answer(measuring.held_out, call)
+        sent = await dispatcher.answer(measuring.final_test, call)
     score, graded = sent.result, sent.payload.campaign_id
-    logger.info("held-out: %s -> %s", graded, score.state)
+    logger.info("final test: %s -> %s", graded, score.state)
     said = said_text(final_result(score, graded))
     # A pass that broke is refused above; one a pause cut answers, and exits as a paused run does.
     code = 0 if score.stop is None else StopOutcome.PAUSED.exit_code

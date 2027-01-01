@@ -145,9 +145,9 @@ class Candidate(DashboardCandidate):
     """One arm of a cycle's served line, a closed row and a live one in one shape."""
 
     address: str = Field(description="The candidate's address on the cycle that ran it.")
-    verify: Check | None = Field(description="Its latest verify pass, on search cells its rounds never bought.")
+    verify: Check | None = Field(description="Its latest verify pass, on training questions its rounds never bought.")
     acts: list[Act] = Field(description="What its reader may do to it.")
-    bench: Check | None = Field(description="Its latest held-out bench pass.")
+    bench: Check | None = Field(description="Its latest pass over the test set.")
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
         "never split in. Where no call names it, the empty bill if it took its whole walk, all of it replayed, with "
@@ -181,13 +181,13 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
         ),
         "verify": Wording(
             "verify",
-            "An open diamond: this candidate on search cells its rounds never bought, read on those fresh cells alone "
+            "An open diamond: this candidate on training questions its rounds never bought, read on those alone "
             "— the check on the level its bar claims. Picked hardest-first, they sit below that level by construction.",
         ),
         "bench": Wording(
-            "bench · held out",
-            "A filled diamond: this candidate on the held-out bench set — questions no round of the search ever read. "
-            "Graded for the origin as the run starts and for the selection as it ends, so most bars carry none.",
+            "test set",
+            "A filled diamond: this candidate on the test set, questions no round of the search ever read. "
+            "Graded for the start prompt and the winner alone, so most bars carry none.",
         ),
         "cached": Wording(
             "share from cache",

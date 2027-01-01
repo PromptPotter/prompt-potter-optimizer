@@ -254,7 +254,7 @@ def roots_read(stores: Stores, campaign_name: str) -> CampaignRoots:
 
 def _works(stores: Stores, jobs: JobRegistry, filed: CommandRecord) -> str:
     """What a command with no end yet does: a pass waits for its place until it holds its cycle."""
-    if filed.kind in {CommandKind.HELD_OUT, CommandKind.VERIFY_CANDIDATE} and (on := subject_of(filed.subject)):
+    if filed.kind in {CommandKind.FINAL_TEST, CommandKind.VERIFY_CANDIDATE} and (on := subject_of(filed.subject)):
         at = stores.campaigns.campaign_cycle(CycleHop(campaign_id=on.campaign_id, cycle_id=on.cycle_id))
         after, live = waits_after(stores, resume_ask(stores, at)), jobs.list_in_flight()
         if not any(isinstance(job.holder, ScoringPass) and job.hop == at.hop for job in live):
