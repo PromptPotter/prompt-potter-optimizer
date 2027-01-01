@@ -13,8 +13,10 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import OnDivergence, RunMode
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.shared.errors import ResumeDivergenceError
 
 if TYPE_CHECKING:
@@ -83,10 +85,10 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
             diagnostics={"evaluator_id": evaluator.id},
         )
     if rewind is not None:
-        campaign_store.rewind_to_round(hop, rewind)
-        campaign_store.act(hop, ArmAct.REWIND)
+        append(session.store, hop, RoundEnteredRecord(round=resumed_from_round, rewound=True))
+        session.act(ArmAct.REWIND)
     if accept:
-        campaign_store.act(hop, ArmAct.NO_DIVERGENCE_CHECK)
+        session.act(ArmAct.NO_DIVERGENCE_CHECK)
 
     return None if found is None else await _branch(cycle, prior, *found)
 
@@ -101,7 +103,7 @@ async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused:
     )
     if not caused:
         # The operator's flag ran the line past a divergence it halts on.
-        session.store.campaigns.act(session.hop, ArmAct.FORK_ON_DIVERGENCE)
+        session.act(ArmAct.FORK_ON_DIVERGENCE)
     cycle.replay_priors([t for t in prior if t.round < div.round_num])
     return fork
 
