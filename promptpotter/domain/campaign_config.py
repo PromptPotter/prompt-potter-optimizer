@@ -412,7 +412,7 @@ class _Door(NamedTuple):
 
 
 # Who may set what: a mint, a definition's file, an embedded run and a teleprompter set any path.
-MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
+MAY_SET: dict[Literal["check-in", "root", "fork"], _Door] = {
     "check-in": _Door(
         (
             *(name for name in CampaignConfig.model_fields if name != "optimization"),
@@ -428,14 +428,10 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
         ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes", "keys"),
         "a fork's budget is its own `budget`, and any other knob a new campaign's",
     ),
-    "rebase": _Door(
-        ("evaluator", "optimization.nodes", "optimization.budget.rounds", "optimization.budget.wall_clock_s"),
-        "money bounds the campaign, and any other knob is a new campaign's",
-    ),
 }
 
 
-def refuse_past(door: Literal["check-in", "root", "fork", "rebase"], config: ConfigPatch) -> ConfigPatch:
+def refuse_past(door: Literal["check-in", "root", "fork"], config: ConfigPatch) -> ConfigPatch:
     """*config*, refused by the first path *door* does not set (`MAY_SET`)."""
     sets, elsewhere = MAY_SET[door]
 

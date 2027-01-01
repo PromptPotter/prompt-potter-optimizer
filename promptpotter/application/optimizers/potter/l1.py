@@ -217,7 +217,6 @@ def parse_population(
         # The DELTA, never the child's whole prompt: an inherited field was not proposed.
         failures = l1_text_free_of_markup(candidate_delta(opt_sp, parent).prompt, parent.loci())
         if pipeline_overlay:
-            # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
                 *l1_config_not_in_runtime_failures(
                     pipeline_overlay, runtime_failures=runtime_failures, pipeline_params=merged_pp
