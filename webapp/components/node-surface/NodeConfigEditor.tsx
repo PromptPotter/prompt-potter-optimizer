@@ -5,7 +5,8 @@ import {
   type NodeConfigParam,
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
-import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
+import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
+import { HoverCard, ReadState, Term, ValueList } from "@/components/ui";
 import { askedBy } from "@/lib/asker";
 import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
@@ -23,6 +24,13 @@ import type { ReadResult } from "@/lib/read-cache";
 import type { NodeSurfaceProps } from "./NodeSurface";
 
 const NO_SEED: Record<string, unknown> = {};
+const CONFIG_LOOK: SettingLook = {
+  as: "div",
+  row: "config-row",
+  label: "config-label",
+  box: "config-value",
+  input: "config-input",
+};
 
 export function NodeConfigEditor({
   surface,
@@ -117,7 +125,7 @@ export function NodeConfigEditor({
   const paramsLocked = (tuning?.params_locked ?? false) !== lockPressed;
   const toggleParamsLock = () => {
     const next = rows.map((r) =>
-      r.lockable && !["description", "model", "enum"].includes(r.kind)
+      r.lockable && !["prompt", "description", "model", "enum"].includes(r.kind)
         ? { ...r, locked: !paramsLocked }
         : r,
     );
@@ -145,67 +153,81 @@ export function NodeConfigEditor({
   const { model: pickedModel, caps } = pickedRoute(rows, node === undefined ? null : (pipeline?.model_capabilities ?? null));
   const toggleLock = (i: number, r: ConfigRow) =>
     narrowChannel && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
+  const axis = (r: ConfigRow, i: number) => {
+    // Served (`AxisValue`), the node's text first; a value this editor added is the campaign's own.
+    const served = r.axis.filter((a) => a.value !== r.text);
+    const added = r.allowed.filter((v) => v !== r.text && !r.axis.some((a) => a.value === v));
+    const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
+    const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
+    // Only what the editor may OFFER; the verdict and the press are `POST …/cycles/{id}/fork-preview`'s.
+    const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
+    return (
+      <>
+        <ValueList
+          name={named(r)}
+          values={values}
+          start={r.text}
+          checked={narrowChannel ? r.allowed : undefined}
+          inert={[...inert, ...values.filter((v) => !pickable.includes(v))]}
+          userAdded={[...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added]}
+          note={axisNote(r, caps, pickedModel)}
+          readOnly={readOnly}
+          addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
+          onPick={readOnly ? undefined : (v) => update(i, { text: v })}
+          onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
+          onAdd={narrowChannel ? (v) => add(i, v) : undefined}
+        />
+        {r.kind === "model" && caps ? <ModelCard caps={caps} /> : null}
+      </>
+    );
+  };
 
   return stands(() => (
     <div className={cx("config-editor", compact && "is-compact")}>
       {rows.map((r, i) => {
         if (!drawn(r)) return null;
-        const head = leads.has(r) ? (
-          <div className="config-row config-node-row">
-            <code className="opt-detail-id">{r.node}</code>
-          </div>
-        ) : null;
-        if (r.kind !== "model" && r.kind !== "enum") {
-          return (
-            <Fragment key={`${r.node}.${r.key}`}>
-              {head}
-              <ConfigRowView
-                row={r}
-                name={named(r)}
-                ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
-                readOnly={readOnly || r.pickable === "none"}
-                onToggleLock={toggleLock(i, r)}
-                onValue={readOnly ? undefined : (v) => update(i, { text: v })}
-              />
-            </Fragment>
-          );
-        }
-        // Served (`AxisValue`), the node's text first; a value this editor added is the campaign's own.
-        const served = r.axis.filter((a) => a.value !== r.text);
-        const added = r.allowed.filter((v) => v !== r.text && !r.axis.some((a) => a.value === v));
-        const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
-        const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
-        const userAdded = [...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added];
-        // Only what the editor may OFFER; the verdict and the press are `POST …/cycles/{id}/fork-preview`'s.
-        const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
-        const barred = values.filter((v) => !pickable.includes(v));
+        const listed = r.kind === "model" || r.kind === "enum";
+        const fixed = readOnly || (!listed && r.pickable === "none");
         return (
           <Fragment key={`${r.node}.${r.key}`}>
-            {head}
-            <div className="config-row">
-              <span className="config-label">
-                {r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
-                <EvolvedMark row={r} />
-                <RowLock row={r} readOnly={readOnly} onToggle={toggleLock(i, r)} />
-              </span>
-              {/* A div: `ValueList` opens a `Popover`, which is flow content. */}
-              <div className="config-value">
-                <ValueList
-                  name={named(r)}
-                  values={values}
-                  checked={narrowChannel ? r.allowed : undefined}
-                  inert={[...inert, ...barred]}
-                  userAdded={userAdded}
-                  note={axisNote(r, caps, pickedModel)}
-                  readOnly={readOnly}
-                  addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
-                  onPick={readOnly ? undefined : (v) => update(i, { text: v })}
-                  onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
-                  onAdd={narrowChannel ? (v) => add(i, v) : undefined}
-                />
-                {r.kind === "model" && caps ? <ModelCard caps={caps} /> : null}
+            {leads.has(r) ? (
+              <div className="config-row config-node-row">
+                <code className="opt-detail-id">{r.node}</code>
               </div>
-            </div>
+            ) : null}
+            <SettingRow
+              look={CONFIG_LOOK}
+              type={r}
+              name={named(r)}
+              label={
+                <>
+                  {listed && r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
+                  <EvolvedMark row={r} />
+                  {!listed && caps?.unsupported_params?.includes(r.key) ? (
+                    <Term
+                      className="config-optlocked"
+                      content={`${pickedModel} does not accept ${r.key} — it is dropped by the provider, so this value has no effect.`}
+                    >
+                      ⊘
+                    </Term>
+                  ) : null}
+                  <RowLock row={r} readOnly={fixed} onToggle={toggleLock(i, r)} />
+                </>
+              }
+              text={r.text}
+              blank="inherit"
+              disabled={fixed}
+              instead={
+                listed ? (
+                  axis(r, i)
+                ) : readOnly ? (
+                  <span className={cx("config-static", r.kind === "nested" && "is-structured")}>
+                    {r.text || PLACEHOLDER}
+                  </span>
+                ) : null
+              }
+              onCommit={(v) => update(i, { text: v })}
+            />
           </Fragment>
         );
       })}
@@ -341,121 +363,6 @@ function RowLock({
     <span className="config-optlocked" title={lockReason(row, readOnly)}>
       🔒
     </span>
-  );
-}
-
-function ConfigRowView({
-  row,
-  name,
-  readOnly,
-  ignoredBy,
-  onToggleLock,
-  onValue,
-}: {
-  row: ConfigRow;
-  name: string;
-  readOnly: boolean;
-  ignoredBy: string | undefined;
-  onToggleLock: (() => void) | undefined;
-  onValue: ((v: string) => void) | undefined;
-}) {
-  return (
-    <div className="config-row">
-      <span className="config-label">
-        {row.key}
-        <EvolvedMark row={row} />
-        {ignoredBy ? (
-          <Term
-            className="config-optlocked"
-            content={`${ignoredBy} does not accept ${row.key} — it is dropped by the provider, so this value has no effect.`}
-          >
-            ⊘
-          </Term>
-        ) : null}
-        <RowLock row={row} readOnly={readOnly} onToggle={onToggleLock} />
-      </span>
-      <div className="config-value">
-        {!onValue ? (
-          <span className={cx("config-static", row.kind === "nested" && "is-structured")}>
-            {row.text || PLACEHOLDER}
-          </span>
-        ) : (
-          <KnobValue
-            type={row}
-            name={name}
-            text={row.text}
-            blank="inherit"
-            disabled={readOnly}
-            className="config-input"
-            onCommit={onValue}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-// The one widget a knob's value is typed into, read by both hosts. `blank` is what an emptied
-// field means to the host's transport: the base value (`inherit`) or the knob's null (`null`).
-export function KnobValue({
-  type,
-  name,
-  text,
-  blank,
-  disabled = false,
-  className,
-  onCommit,
-}: {
-  type: NodeConfigParam;
-  name: string;
-  text: string;
-  blank: "inherit" | "null";
-  disabled?: boolean;
-  className: string;
-  onCommit: (text: string) => void;
-}) {
-  if (type.kind === "bool") {
-    const on = text === "true";
-    return (
-      <Switch
-        checked={on}
-        label={name}
-        locked={disabled}
-        lockedNote="read-only"
-        onChange={() => onCommit(on ? "false" : "true")}
-      />
-    );
-  }
-  if (type.kind === "enum") {
-    const rest = type.options.filter((o) => o !== text);
-    return (
-      <ValueList
-        name={name}
-        values={text ? [text, ...rest] : rest}
-        readOnly={disabled}
-        onPick={onCommit}
-      />
-    );
-  }
-  const field = {
-    value: text,
-    disabled,
-    placeholder:
-      [blank === "inherit" ? "inherit" : type.nullable ? "off" : "", ...type.options]
-        .filter(Boolean)
-        .join(" · ") || undefined,
-    "aria-label": name,
-    onCommit,
-  };
-  if (type.kind === "nested") {
-    return <CommitInput rows={6} className={cx(className, "is-structured")} {...field} />;
-  }
-  return (
-    <CommitInput
-      inputMode={type.kind === "number" ? (type.integer ? "numeric" : "decimal") : undefined}
-      className={className}
-      {...field}
-    />
   );
 }
 

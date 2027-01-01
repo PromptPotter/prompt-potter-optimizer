@@ -1,9 +1,8 @@
 import { MATCHER_INFO, type DraftCampaignWire } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
-import type { FieldSchema } from "@/lib/derivations";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { Criterion } from "@/components/criterion/Criterion";
-import { SchemaFields, patchAt, type Commit } from "./SchemaFields";
+import { SetupFields, patchAt, type Commit } from "./SetupFields";
 
 const PARTS = ["config", "evaluator"];
 
@@ -14,21 +13,15 @@ const graderName = (text: string): string => matcherOf(text)?.[0] ?? text;
 
 // The draft's two texts by the hand that writes them: the pick list `fitness`, the sliders the composite
 // part (`graded_parts.composite`). Every part's own field stands under "Formula and more"; a new part or a moved knob is `--set`'s and REST's.
-export function ScoringSection({
-  draft,
-  schema,
-  onCommit,
-}: {
-  draft: DraftCampaignWire;
-  schema: FieldSchema;
-  onCommit: Commit;
-}) {
+export function ScoringSection({ draft, onCommit }: { draft: DraftCampaignWire; onCommit: Commit }) {
   const { applyPatch } = useIngest();
+  const { graders } = draft;
   const { evaluator, graded_parts } = draft.config;
   const { fitness, composite } = graded_parts;
-  const parts = PARTS.reduce<FieldSchema | undefined>((at, key) => at?.properties?.[key], schema);
+  const rows = draft.setup.scoring ?? [];
+  const weighed = rows.flatMap((of) => ("rows" in of ? of.rows : [of])).find((r) => "key" in r && r.key === composite);
+  const blank = weighed && "blank" in weighed ? weighed.blank : null;
   const grader = evaluator[fitness] ?? "";
-  const graders = parts?.properties?.[fitness]?.examples ?? [];
   const gold = matcherOf(grader)?.[1].gold;
   // One part in both roles scales nothing but itself.
   const scaled = fitness === composite ? null : fitness;
@@ -36,7 +29,7 @@ export function ScoringSection({
   const weigh = (edit: (text: string) => string) =>
     applyPatch((served) => {
       const next = edit(served.config.evaluator[composite] ?? "");
-      return patchAt([...PARTS, composite], next === fitness ? (parts?.properties?.[composite]?.blank ?? null) : next);
+      return patchAt([...PARTS, composite], next === fitness ? blank : next);
     });
 
   return (
@@ -44,7 +37,6 @@ export function ScoringSection({
       text={evaluator[composite] ?? ""}
       fitness={scaled}
       onText={weigh}
-      onDials={scaled === null ? undefined : () => weigh(() => scaled)}
       matcher={{
         value: graderName(grader),
         options: graders.map(graderName),
@@ -53,7 +45,7 @@ export function ScoringSection({
           applyPatch(patchAt([...PARTS, fitness], graders.find((text) => graderName(text) === name) ?? name)),
       }}
       note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
-      fields={<SchemaFields schema={schema} values={draft} onCommit={onCommit} wide />}
+      fields={<SetupFields rows={rows} onCommit={onCommit} wide />}
     />
   );
 }

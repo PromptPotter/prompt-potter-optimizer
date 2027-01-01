@@ -22,7 +22,7 @@ import { cx } from "@/lib/cx";
 import { readWeights, writeWeights, type Weighable, type Weights } from "@/lib/derivations";
 import { useWeighables } from "@/lib/hooks/useConnector";
 import type { ReadFailure } from "@/lib/read-cache";
-import { capRefusal } from "@/lib/run-limits";
+import { settingRefusal } from "@/lib/setting";
 import { partLens, partText, sampleList } from "@/lib/state/scoring-mask";
 import { TERMS } from "@/lib/terms";
 
@@ -105,7 +105,6 @@ export function Criterion({
   onText,
   matcher,
   typed,
-  onDials,
   address = null,
   formula,
   samples,
@@ -122,8 +121,6 @@ export function Criterion({
   onText: (edit: (text: string) => string) => void;
   matcher?: Matcher;
   typed?: TypedLens;
-  // Back to the sliders from a text they cannot spell; none where no part's text is theirs to write.
-  onDials?: (() => void) | undefined;
   // The cycle whose connector's names it weighs; null is the viewed one.
   address?: string | null;
   formula?: string | null;
@@ -147,8 +144,8 @@ export function Criterion({
   const inType = typed !== undefined && (typing || weights === null);
   const shown = terms.filter((t) => t.primary || weights?.[t.name] !== undefined || added.includes(t.name));
   const addable = terms.filter((t) => !shown.includes(t));
-  // Where no lens is typed, the way back stands only beside a text to leave.
-  const switches = onDials !== undefined && (typed !== undefined || weights === null);
+  // A text no slider spells has one view: its own.
+  const switches = typed !== undefined && weights !== null;
 
   const setWeight = (name: string, weight: number) => {
     if (fitness === null) return;
@@ -281,11 +278,8 @@ export function Criterion({
               {switches && (
                 <SegmentedControl
                   options={KINDS}
-                  value={inType || weights === null ? "expression" : "dials"}
-                  onChange={(kind) => {
-                    setTyping(kind === "expression");
-                    if (kind === "dials" && weights === null) onDials();
-                  }}
+                  value={inType ? "expression" : "dials"}
+                  onChange={(kind) => setTyping(kind === "expression")}
                   ariaLabel="How to say the criterion"
                 />
               )}
@@ -338,8 +332,7 @@ export function LensEditor({
   // The served role words; none served, a lens is only typed.
   parts: { fitness: string | null; composite: string | null } | null;
   own?: string;
-} & Omit<Parameters<typeof Criterion>[0], "text" | "fitness" | "onText" | "matcher" | "typed" | "onDials" | "fields">) {
-  const terms = useWeighables(rest.address);
+} & Omit<Parameters<typeof Criterion>[0], "text" | "fitness" | "onText" | "matcher" | "typed" | "fields">) {
   const composite = parts?.composite ?? null;
   // One part in both roles scales nothing but itself.
   const fitness = parts === null || parts.fitness === composite ? null : parts.fitness;
@@ -360,7 +353,6 @@ export function LensEditor({
           fitness === null || composite === null ? undefined : partLens(composite, `${fitness} * (1 - 0.1 * degraded)`),
         onType: onLens,
       }}
-      onDials={fitness === null ? undefined : () => lay(spelled(own, fitness, terms) === null ? fitness : own || fitness)}
     />
   );
 }
@@ -404,7 +396,7 @@ function DialRow({
         value={weight === undefined ? "0" : pct(weight)}
         aria-label={`${term.name} importance, percent`}
         required
-        refusal={capRefusal({ maximum: 100, scale: 1 })}
+        refusal={settingRefusal({ kind: "number", minimum: 0, maximum: 100 })}
         onCommit={(raw) => onWeight(Number((Number(raw) / 100).toPrecision(6)))}
       />
       <span className="criterion-unit">%</span>

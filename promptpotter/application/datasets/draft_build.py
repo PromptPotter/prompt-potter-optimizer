@@ -4,7 +4,7 @@ from collections.abc import Container
 from dataclasses import replace
 from typing import Any, get_args
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions, owned_draft
@@ -15,7 +15,7 @@ from promptpotter.application.datasets.origin_readiness import (
     OriginReadiness,
     column_gaps,
 )
-from promptpotter.application.jobs.launcher.admission import account_wallet, launch_bound, refuse_money, sends_on
+from promptpotter.application.jobs.launcher.admission import refuse_money, sends_on
 from promptpotter.application.optimizer_manifest import checkin_manifest, seat_place
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -47,11 +47,11 @@ from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
-from promptpotter.domain.pipeline_schema import NodeRole
+from promptpotter.domain.pipeline_schema import NodeRole, Setting, number_row
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, SPEND_KIND_LABELS, Budget, CapAxis, key_provider, key_said
+from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, SPEND_KIND_LABELS, Budget, key_provider, key_said
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.wallet import key_ring, provider_send
 from promptpotter.infrastructure.store.stores import Stores
@@ -90,6 +90,26 @@ class HeldFile(StrictModel):
     rows_left_out: int = Field(description="How many inputs of the rows it quoted, which no model reads there.")
 
 
+class SetupRow(Setting):
+    """One setting of a check-in, written at its `EditDraftPatch` path."""
+
+    path: list[str]
+    title: str
+    unit: str = Field(default="", description="What it is typed in; the wire carries `scale` times it.")
+    scale: float = 1
+    blank: str | None = Field(default=None, description="What an emptied box states; null drops the value.")
+    clears: str | None = Field(default=None, description="An enum's pick that drops its value; null offers none.")
+    required: bool = False
+    max_length: int | None = None
+
+
+class SetupGroup(StrictModel):
+    title: str
+    description: str = ""
+    folded: str | None = Field(default=None, description="Its answer in one line, where it is drawn closed under it.")
+    rows: list[SetupRow | SetupGroup]
+
+
 class DraftCampaignWire(StrictModel):
     """A check-in's draft as every check-in route answers it; Start mints its campaign."""
 
@@ -112,7 +132,8 @@ class DraftCampaignWire(StrictModel):
     readiness: OriginReadiness = Field(description="The server's mint gate, recomputed per read.")
     launch_refusal: Refusal | None = Field(description="Start's refusal at the declared budget; null if it admits.")
     recap: str = Field(description="One plain sentence restating what this draft would run.")
-    setup_schema: dict[str, Any] = Field(description="JSON Schema of the settings.")
+    setup: dict[SetupStep, list[SetupRow | SetupGroup]] = Field(description="The settings of each step that has some.")
+    graders: list[str] = Field(description="The texts its rows may be graded by, the `fitness` part's pick list.")
 
 
 async def read_draft_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
@@ -315,21 +336,18 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         proposals=row_proposals(draft, pipeline),
         launch_refusal=None if refused is None else Refusal.of(refused),
         recap=_recap(draft, served.connector.name, config),
-        setup_schema=setup_schema(
+        setup=setup_rows(
             draft,
             config,
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             stated=None if source.dataset is None else source.dataset.fixed_answers,
-            launch=launch_bound(account_wallet(stores), sends_on(stores, pipeline)),
-            graders=fitting_texts(
-                [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
-            ),
             paid_by=_paid_by(stores, pipeline),
         ),
+        graders=fitting_texts([] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]),
     )
 
 
-def _paid_by(stores: Stores, pipeline: Resolution) -> dict[str, Any]:
+def _paid_by(stores: Stores, pipeline: Resolution) -> SetupGroup:
     """Which key pays (`CampaignConfig.keys`), said in a line by who pays now, and opened a pick per provider and per
     part, one no longer held still named. A backend that answers on its own key offers none."""
     said: dict[str, dict[str, None]] = {}
@@ -339,16 +357,16 @@ def _paid_by(stores: Stores, pipeline: Resolution) -> dict[str, Any]:
         on.setdefault(part := place.partition("/")[0], set()).add(provider)
         payer = provider_send(stores, pipeline.cycle.config.keys, place, provider).payer if provider else HOST
         said.setdefault("no key" if payer is None else key_said(payer), {})[words[part]] = None
-    fields = {}
+    rows: list[SetupRow | SetupGroup] = []
     for place, providers in on.items():
         ring = [key for key in key_ring(stores) if not providers.isdisjoint((key_provider(key), ""))]
         clears = "as above" if place in words else "your default"
         paid = pipeline.cycle.config.keys.get(place)
         picks = ring if paid is None or paid in ring else [*ring, paid]
-        fields[place] = {"type": "string", "title": words.get(place, place), "enum": picks, "clears": clears}
-    own = {} if "backend" in on else {"description": f"{pipeline.connector.name} answers on its own key."}
+        rows.append(_row(f"config.keys.{place}", words.get(place, place), paid, options=picks, clears=clears))
+    own = "" if "backend" in on else f"{pipeline.connector.name} answers on its own key."
     folded = "; ".join(key if len(said) == 1 else f"{', '.join(parts)}: {key}" for key, parts in said.items())
-    return _object(fields, title="Paid by", folded=folded, **own)
+    return SetupGroup(title="Paid by", folded=folded, description=own, rows=rows)
 
 
 def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
@@ -368,45 +386,28 @@ def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
     return f"PromptPotter will {lead} — running {connector}, {scored}."
 
 
-def _field(schema: dict[str, Any], name: str, title: str, said: str | None = None) -> dict[str, Any]:
-    """One property off a model's own schema, so its bounds have one source; the null arm drops.
-    Its developer `description` is never served: an operator line is *said*."""
-    prop = dict(schema["properties"][name])
-    prop.pop("description", None)
-    arms = [arm for arm in prop.pop("anyOf", ()) if arm.get("type") != "null"]
-    prop = {**(arms[0] if arms else {}), **prop}
-    if prop.get("default") is None:
-        prop.pop("default", None)
-    return {**prop, "title": title, **({} if said is None else {"description": said})}
+def _row(at: str, title: str, value: object, *, off: type[BaseModel] | None = None, **facts: Any) -> SetupRow:
+    """The setting written at *at*: an enum, or what the field of *off* it is takes, so its bounds have one source."""
+    path = at.split(".")
+    if off is not None:
+        facts = number_row(off, path[-1]) | facts
+    return SetupRow.model_validate(
+        {"key": path[-1], "path": path, "title": title, "value": value, "kind": "enum"} | facts
+    )
 
 
-def setup_schema(
-    draft: DraftFile,
-    config: CampaignConfig,
-    *,
-    below: Container[str],
-    stated: bool | None,
-    launch: Budget,
-    graders: list[str],
-    paid_by: dict[str, Any],
-) -> dict[str, Any]:
+def setup_rows(
+    draft: DraftFile, config: CampaignConfig, *, below: Container[str], stated: bool | None, paid_by: SetupGroup
+) -> dict[SetupStep, list[SetupRow | SetupGroup]]:
     """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
     *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
-    *stated*: what a saved dataset's definition says of its answers, which a blank leaves standing.
-    *graders*: the texts its rows may be graded by (`fitting_texts`), the `fitness` part's `examples`."""
-    patch, budget, declared = EditDraftPatch.model_json_schema(), Budget.model_json_schema(), config.optimization.budget
+    *stated*: what a saved dataset's definition says of its answers, which a blank leaves standing."""
+    declared, launch = config.optimization.budget, draft.start.budget.model_dump(mode="json")
 
-    def column(key: str, title: str) -> dict[str, Any]:
-        said = draft.field_provenance.get(key, Provenance.UNSET)
-        unsaid = said is Provenance.CONFIRMED
-        return {"type": "string", "title": title, "enum": list(draft.headers)} | (
-            {} if unsaid else {"description": said.value}
-        )
-
-    def cap(axis: CapAxis, bound: float | None = None) -> dict[str, Any]:
-        """Bounded at what admission takes, never defaulted to it: a clamped run halts mid-way."""
-        field = _field(budget, axis, CAP_AXIS_INFO[axis].title)
-        return field if bound is None else {**field, "maximum": bound}
+    def column(key: str, title: str, value: str | None) -> SetupRow:
+        said = draft.field_provenance.get(f"column.{key}", Provenance.UNSET)
+        unsaid = "" if said is Provenance.CONFIRMED else said.value
+        return _row(f"column_{key}", title, value, options=list(draft.headers), description=unsaid)
 
     # What a blank launch cap leaves binding: the declared ceiling, else the account's allowance.
     money = (
@@ -416,63 +417,52 @@ def setup_schema(
     )
     rounds = declared.rounds
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
+    longest = EditDraftPatch.model_json_schema()["properties"]["slug"]["anyOf"][0]["maxLength"]
+    fixed, said = draft.fixed_answers, "" if stated is None else f"{str(stated).lower()} in the dataset"
+    asked = "Every answer is one of a fixed set"
+    data: list[SetupRow | SetupGroup] = [
+        _row("slug", "Name", draft.slug, kind="string", required=True, max_length=longest),
+        column("query", "Input column", draft.column_query),
+        column("ground_truth", "Target column", draft.column_ground_truth),
+        _row("fixed_answers", asked, fixed, options=["true", "false"], description=said),
+    ]
     said = "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness."
-    halt = _field(OptimizationConfig.model_json_schema(), "halt_at_fitness", "Halt at fitness", said)
-    data = {
-        "slug": _field(patch, "slug", "Name"),
-        "column_query": column("column.query", "Input column"),
-        "column_ground_truth": column("column.ground_truth", "Target column"),
-    }
-    data["fixed_answers"] = {
-        "type": "string",
-        "title": "Every answer is one of a fixed set",
-        "enum": ["true", "false"],
-        **({} if stated is None else {"description": f"{str(stated).lower()} in the dataset"}),
-    }
-    caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
-    caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
-    campaign = {"optimization": _object({"halt_at_fitness": halt}), "keys": paid_by}
+    at, halt = "config.optimization.halt_at_fitness", config.optimization.halt_at_fitness
+    campaign: list[SetupRow | SetupGroup] = [
+        _row(at, "Halt at fitness", halt, off=OptimizationConfig, description=said),
+        paid_by,
+    ]
     if isinstance(draft.basis, UploadBasis):
-        said = "The search never reads them, and grading on them is a press of its own, so a start costs nothing more."
-        bench = _field(config.dataset_split.model_json_schema(), "bench", "Rows kept for the final check", said)
-        campaign["dataset_split"] = _object({"bench": bench}, required=["bench"])
-    run = {
-        "config": _object(campaign, title="This campaign"),
-        "start": _object(
-            {
-                "budget": _object(
-                    caps, title="This launch only", description=f"Left blank, {money} binds this launch, {over}."
-                )
-            }
-        ),
-    }
+        said = "The search never reads them. Grading on them is a press of its own, so a start costs nothing more."
+        at, split = "config.dataset_split.bench", config.dataset_split
+        title = "Rows kept for the final check"
+        campaign.append(_row(at, title, split.bench, off=type(split), required=True, description=said))
+    caps: list[SetupRow | SetupGroup] = [
+        _row(f"start.budget.{axis}", cap.title, launch.get(axis), off=Budget, unit=cap.unit, scale=cap.scale)
+        for axis, cap in CAP_AXIS_INFO.items()
+    ]
+    said = f"Left blank, {money} binds this launch, {over}."
     # One text field per part the knob names and each the draft lays beside them; adding a part or moving the knob is
     # `--set`'s and REST's (B18).
     roles: dict[str, list[str]] = {}
     for role in get_args(RoleWord):
         roles.setdefault(config.graded_parts.part(role), []).append(role)
-    parts = {
-        name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})" if words else name}
-        for name, words in {**roles, **{n: [] for n in draft.config.get("evaluator") or {} if n not in roles}}.items()
-    }
     fitness, composite = config.graded_parts.fitness, config.graded_parts.composite
-    parts[fitness]["examples"] = graders
-    required = [name for name in parts if name in below or name in roles.keys() - own_parts(config.graded_parts)]
-    if composite != fitness and composite in required:
+    parts: list[SetupRow | SetupGroup] = []
+    for name in dict.fromkeys([*roles, *(draft.config.get("evaluator") or {})]):
+        title = f"{name} ({', '.join(roles[name])})" if name in roles else name
+        required = name in below or name in roles.keys() - own_parts(config.graded_parts)
         # Its blank weighs nothing: the `fitness` part by its name.
-        parts[composite]["blank"] = fitness
-        required.remove(composite)
-    scoring = {"config": _object({"evaluator": _object(parts, required=required)}, title="This campaign")}
-    steps: dict[str, Any] = {
-        SetupStep.DATA: _object(data, title=SETUP_STEP_TITLES[SetupStep.DATA], required=["slug"]),
-        SetupStep.SCORING: _object(scoring, title=SETUP_STEP_TITLES[SetupStep.SCORING]),
-        SetupStep.RUN: _object(run, title=SETUP_STEP_TITLES[SetupStep.RUN]),
+        emptied = {"blank": fitness} if required and name == composite != fitness else {"required": required}
+        parts.append(_row(f"config.evaluator.{name}", title, config.evaluator.get(name), kind="string", **emptied))
+    return {
+        SetupStep.DATA: data,
+        SetupStep.SCORING: [SetupGroup(title="This campaign", rows=parts)],
+        SetupStep.RUN: [
+            SetupGroup(title="This campaign", rows=campaign),
+            SetupGroup(title="This launch only", description=said, rows=caps),
+        ],
     }
-    return {"$schema": "https://json-schema.org/draft/2020-12/schema", **_object(steps)}
-
-
-def _object(properties: dict[str, Any], **keys: object) -> dict[str, Any]:
-    return {"type": "object", **keys, "properties": properties}
 
 
 def draft_task_context(draft: DraftFile) -> TaskDecomposition:
