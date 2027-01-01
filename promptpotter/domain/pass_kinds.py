@@ -29,8 +29,6 @@ class Pass:
     keeps: bool
     # The ledger bracket a held-out pass is entered, graded and exited under.
     phase: CampaignPhase | None
-    # It sends at Max speed whatever is pressed; else at the operator's press, which a round spends.
-    max_speed: bool
     # It ends early on the campaign's degradation checks.
     checks: bool
 
@@ -55,10 +53,9 @@ def _pass(
     fresh: bool = False,
     keeps: bool = False,
     phase: CampaignPhase | None = None,
-    max_speed: bool = False,
     checks: bool = False,
 ) -> Pass:
-    return Pass(kind, scopes, arm, deliberate, spend, fresh, keeps, phase, max_speed, checks)
+    return Pass(kind, scopes, arm, deliberate, spend, fresh, keeps, phase, checks)
 
 
 PASSES: dict[MeasurementRole, Pass] = {
@@ -77,7 +74,6 @@ PASSES: dict[MeasurementRole, Pass] = {
             spend="diagnostic",
             keeps=True,
             phase=CampaignPhase.VERIFY,
-            max_speed=True,
             checks=True,
         ),
         _pass(
@@ -86,7 +82,6 @@ PASSES: dict[MeasurementRole, Pass] = {
             spend="bench",
             keeps=True,
             phase=CampaignPhase.BENCH,
-            max_speed=True,
             checks=True,
         ),
         # It re-reads rows already standing, so it joins no reading.
@@ -97,7 +92,6 @@ PASSES: dict[MeasurementRole, Pass] = {
             spend="diagnostic",
             fresh=True,
             phase=CampaignPhase.VERIFY,
-            max_speed=True,
             checks=True,
         ),
     )

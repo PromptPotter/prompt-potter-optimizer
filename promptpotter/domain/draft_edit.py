@@ -51,8 +51,8 @@ type LookaheadAbreast = Annotated[WireInt, Field(ge=1)] | Literal["all"]
 
 
 class LookaheadPress(StrictModel):
-    """How many cells ahead each candidate sends, how many candidates send at once, and whether
-    that stands every round."""
+    """How many calls each candidate holds out, how many candidates send at once, and whether that
+    stands every round: together the most calls a run has out. Unpressed, one."""
 
     cells: LookaheadCells = Field(
         description="Samples per candidate: 1 is one at a time; `max` holds as many as the backend "

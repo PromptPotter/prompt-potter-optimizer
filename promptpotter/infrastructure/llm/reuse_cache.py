@@ -1,8 +1,7 @@
-import asyncio
-import contextlib
 import logging
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -14,12 +13,13 @@ from promptpotter.domain.failures import ReplyParseError
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, offered_paths
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.domain.strict_model import filed_dump, filed_json
+from promptpotter.infrastructure.heartbeat import CallBeat, once_claimed
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.spend_book import Booked, meter_replay
 from promptpotter.infrastructure.llm.telemetry import RecordedSpend, bought_claim
-from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
+from promptpotter.infrastructure.store.io import KeyedLocks, read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
 logger = logging.getLogger(__name__)
@@ -41,25 +41,6 @@ def hash_call(request: ChatRequest, *, provider: str) -> str:
         "top_p": request.top_p,
     }
     return stable_hash({k: v for k, v in payload.items() if v is not None}, length=ADDRESS_HEX)
-
-
-_CLAIMS: dict[Path, tuple[asyncio.Lock, int]] = {}
-
-
-@contextlib.asynccontextmanager
-async def _claim(path: Path) -> AsyncIterator[None]:
-    """A miss claims its key; a second asker of it waits on the claim, then reads the bank."""
-    lock, askers = _CLAIMS.get(path, (asyncio.Lock(), 0))
-    _CLAIMS[path] = (lock, askers + 1)
-    try:
-        async with lock:
-            yield
-    finally:
-        lock, askers = _CLAIMS[path]
-        if askers == 1:
-            del _CLAIMS[path]
-        else:
-            _CLAIMS[path] = (lock, askers - 1)
 
 
 @dataclass(frozen=True)
@@ -111,9 +92,10 @@ class LLMReuseCache:
     """A reply banked by its request's `hash_call` key, kept once its kind accepts it: the cache wraps
     the send, so the reuse protocol — read, replay, meter, keep — is spelled here once."""
 
-    def __init__(self, base_dir: Path, namespace: str):
+    def __init__(self, base_dir: Path, namespace: str, claims: KeyedLocks):
         self._namespace = namespace
         self._dir = base_dir / namespace
+        self._claims = claims
 
     def path(self, key: str) -> Path:
         return self._dir / f"{key}.json"
@@ -145,12 +127,15 @@ class LLMReuseCache:
         once per campaign, so incurred cost stays invariant to cache history; a fresh reply is kept once
         its kind accepts it, unless empty, or a transient failure replays tenant-wide. A send that raises,
         or a reply its kind refuses (`ReplyParseError`), keeps nothing; the send metered itself.
-        A replay meters what the reply recorded (`recorded_reply`); a bound a dollar ceiling cannot count is refused
-        before the claim."""
+        A replay meters what the reply recorded (`recorded_reply`). One asker of a request sends it, across every
+        program on the store: the others wait on its claim, then read the bank, and that wait is no part of `duration_s`."""
         key = hash_call(request, provider=provider)
         priced = f"call:{key}"
-        started = time.monotonic()
-        async with _claim(self.path(key)):
+        if (claim := self._claims.take(key)) is None:
+            beat = CallBeat(uuid.uuid4().hex, node)
+            claim = await once_claimed(self._claims.once_free(key), beat, "another run is asking this")
+        with claim:
+            started = time.monotonic()
             if (replayed := self._replay(key, request)) is None:
                 response = await send()
                 # The send metered itself: a later replay of its reply in this campaign meters nothing.
