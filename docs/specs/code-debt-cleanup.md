@@ -14,8 +14,8 @@ roots, never rows. The roots stand in the order they are built.
    decisions in [`roadmap.md`](roadmap.md) § Forks left to the operator.
 6. Each row: the defect and where it stands, the root, **Re-test:** the command or question that says it still stands.
 
-Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (a
-reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut.
+Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (runs
+are set aside only where they no longer load) · **T** a treatment digest, cell address or bank cut.
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 

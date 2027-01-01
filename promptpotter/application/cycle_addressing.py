@@ -128,7 +128,7 @@ def _cycle_matches(stores: Stores, campaign_id: str, needle: str) -> list[str]:
 
 
 def _campaign_matches(stores: Stores, needle: str) -> list[str]:
-    matches = _matching(stores.campaigns.list_campaign_ids(), needle)
+    matches = _matching([*stores.campaigns.list_campaign_ids(), *stores.campaigns.older()], needle)
     return _ambiguity_refused(needle, matches, "campaigns")
 
 
