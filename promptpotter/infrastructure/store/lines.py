@@ -1,7 +1,6 @@
 """One file read whole or line by line, and the tails and answers a process keeps of what it read; it names no record
 type: a ledger's folds hand theirs in (`Feeder`), a line file's reader its own."""
 
-import copy
 import json
 import pickle
 import re
@@ -222,7 +221,7 @@ class LineTail:
 
     def _started(self, make: Maker) -> Any:
         """The fold *make* reads a file from its first line."""
-        return fresh(make, None)
+        return make()
 
     @property
     def size(self) -> int:
@@ -432,13 +431,6 @@ class Feeder:
     def vouch(self, make: Maker) -> None:
         if (refusal := self.refused.get(make)) is not None:
             raise refusal.with_traceback(None)
-
-
-def fresh[F](make: Callable[[], F], start: F | None) -> F:
-    made = make() if start is None else copy.deepcopy(start)
-    if isinstance(made, Positioned):
-        made.at_offset = -1
-    return made
 
 
 def fold_lines(ledger: Path, feeder: Feeder, until: int | None, since: int = 0) -> None:

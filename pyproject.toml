@@ -63,7 +63,7 @@ api = [
     "uvicorn[standard]>=0.27.0",  # why kept: ASGI server for the API
     "sse-starlette>=2.4.1",    # why kept: EventSourceResponse owns the feed's SSE framing + heartbeat + teardown on client-disconnect/server-shutdown (patches uvicorn handle_exit, so one Ctrl+C shuts down clean)
     "cryptography>=50.0.0",    # why kept: RS256 / ES256 JWS verification for OIDC ID tokens (the identity foundation, docs/decisions.md § 0002). Floor past PYSEC-2026-35/36 + CVE-2026-26007, and now past GHSA-g6cj-pr64-35w5 (PKCS#7 Bleichenbacher oracle, fixed in 50.0.0).
-    "promptpotter[mcp]",       # why kept: the API serves the host registry over Streamable HTTP at /mcp/ (`presentation/mcp/server.py::HttpDoor`).
+    "promptpotter[mcp]",       # why kept: the API serves the host registry over Streamable HTTP at /mcp/ (`presentation/mcp/door.py::HttpDoor`).
 ]
 excel = [
     # why kept: .xlsx ingest (`application/datasets/tabular_ingest.py::_xlsx_records`). Lazy behind `shared/extras.py::require_extra`,

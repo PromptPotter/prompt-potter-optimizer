@@ -17,16 +17,6 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (runs
 are set aside only where they no longer load) · **T** a treatment digest, cell address or bank cut.
 
-## R44 · A cycle's files follow its log, whoever writes the line
-
-After the money root, which owns the same files · keys: L · files: `store/campaign_store.py`, `application/session.py`,
-`application/bench/export.py`, `application/views/readout.py`.
-
-- **A stop filed from outside a run reaches no text file** (rt-pane, 12-28; read in the code): a crash
-  (`jobs/launcher/opening.py`) or a cancel of a paused run files its stop through `CampaignStore.append`, which holds
-  `index.json` and `dashboard.json` alone. So a reader of the folder sees `BEST PROMPT SO FAR` on a run that ended and a
-  `readout.log` without its end. Root: a writer picks the projections by hand, where the run's own come from a registry
-  that takes a `Session`. **Re-test:** cancel a paused run, then `tail readout.log` names the stop.
 
 ## Struck, and what brings one back
 
@@ -75,7 +65,7 @@ Belongs to the TermNorm repo's own list:
 Belongs to the `/potter-box` checklist:
 
 - **The MCP door's claude.ai connector is unproven on the box**: the door serves Streamable HTTP at
-  `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/server.py::HttpDoor`). Action: the
+  `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/door.py::HttpDoor`). Action: the
   operator's step after the box update, a connector with the token as its `Authorization` request
   header. **Rides with:** the next box update. **Re-test:** in claude.ai, a custom connector at the
   box's MCP URL answers `tools/list`.

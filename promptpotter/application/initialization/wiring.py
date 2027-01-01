@@ -44,6 +44,7 @@ from promptpotter.infrastructure.backend import BackendClient, first_answer
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
 from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -217,7 +218,8 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
     treatment = selected.treatment(campaign_config)
     manifest = selected.manifest_laid()
     before = session.store.campaigns.last(session.hop, RunWiringRecord)
-    session.store.campaigns.append(
+    append(
+        session.store,
         session.hop,
         RunWiringRecord(
             round_walk_cells_ceiling=selected.round_walk_cells_ceiling(len(session.bank.samples)),
