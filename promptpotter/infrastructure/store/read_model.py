@@ -404,16 +404,20 @@ class LedgerIndex(LineTail):
             self._seeds[fold], self._laid[fold, None], since = tuple(seeds), mark.end, kept.lines
             if since > self._lines:
                 self._mark, self._lines, self._sig = mark, since, None
-        started = self._started(fold) if kept is None else kept.value
-        joiner = Feeder(self._path, {fold: started}, refused=dict(held.refused))
+        joined = {fold: self._started(fold) if kept is None else kept.value}
+        if kept is None and isinstance(fold, EachOf):
+            joined |= {make: make() for make in self._readers if isinstance(make, EachOf) and make not in held.folds}
+        joiner = Feeder(self._path, joined, refused=dict(held.refused))
         fold_lines(self._path, joiner, self._lines, since)
-        self._feeder = Feeder(self._path, held.folds | joiner.folds, refused=joiner.refused)
+        self._feeder = Feeder(self._path, held.folds | joined, refused=joiner.refused)
 
     def _lay(self, make: Hashable, value: Any, fold: Maker, lines: int, until: int | None, *, past: int) -> None:
-        """*value*, *fold* itself or read off it, kept once this tail read over *past* bytes on from where it last was."""
+        """*value*, *fold* itself (its `parts` with it) or read off it, kept once this tail read over *past* bytes on."""
         if self._mark.end - self._laid.get((make, until), 0) > past:
-            lay(self._path, make, Kept(value, lines, self._marks(fold)), until)
             self._laid[make, until] = self._mark.end
+            if lay(self._path, make, Kept(value, lines, self._marks(fold)), until):
+                for read in getattr(make, "parts", ()):
+                    self._lay((make, read), read(value), fold, lines, until, past=-1)
 
     def _prefix(self, fold: Maker, until: int) -> LedgerFold[Any, Any]:
         held = self._prefixes.pop((fold, until), None)
