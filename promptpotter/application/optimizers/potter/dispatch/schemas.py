@@ -321,7 +321,8 @@ class L2ContextOutput(OptimizerResponseModel):
     note: _L2Note = Field(
         default="",
         description=(
-            "What L1 reads before its next edits. FIRST what they must do differently, then why: which tried edits, by "
+            "What L1 reads before its next edits. FIRST what they must do differently and how far they go, from one thing "
+            "taken out to most elements anew; then why: which tried edits, by "
             "label, are one mechanism or act on no cluster — or that they are diverse and tailored as they are. "
             "Required on every fire, including one that pulls no lever."
         ),

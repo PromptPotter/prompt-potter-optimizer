@@ -47,7 +47,8 @@ performance-driven feedback, not failure-driven healing** (after [PromptWizard](
    (`domain/pipeline_schema.py::PipelineNode.elements`), and take an added one out with an empty block. Each element is
    a locus with its own author and history. Thinking that runs out of room is finished once, from its own notes. A
    pipeline of several prompts has one of them written a round, in turn. `n_variants` above 1 sends the same request
-   that many times: a run starts with one, and L2 may ask for up to 4.
+   that many times: a run starts with one, and L2 may ask for up to 4
+   and says how far the next rounds go, from one thing taken out to most elements anew.
 4. **What is refused.** A version that changes nothing, empties an element the node declares, adds one under a name
    already in use or to a node that takes its fields one by one, repeats another of its round, drops a placeholder the
    prompt needs, or changes its length by more than `length_budget` (9,000 characters; the request asks for 6,000)

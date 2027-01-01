@@ -110,9 +110,9 @@ not carry over; what they rule out does, until a reading on today's engine says 
   round 2 on it is a search, and a search gains by trying several at once: the critique and L2, together or one of them,
   choose how many candidates L1 proposes, 1 to 4, and by which strategy each is made: a radical rewrite, an ablation (one
   element taken out, kept out where nothing is lost), or any other that earns its place. Today every candidate of a round
-  comes from the same request, the writer chooses the elements by the critique, and L2 alone may ask for more candidates,
-  after three rounds without a gain. Which shape is best is open: whole runs from one first round, at the same money.
-  *Not scheduled.*
+  comes from the same request and the writer chooses the elements by the critique; after three rounds without a gain L2
+  says how far the next rounds go, between the two ends, and may ask for more candidates. Which shape is best is open:
+  whole runs from one first round, at the same money. *Not scheduled.*
 - **How many questions the writer reads.** 200 as shipped; an outer run may move it (`l1_generate.questions_shown`). On
   file, 13 tasks: 40 in place of 200 cost 4.6 points (1.6), 20 cost 10.9 (3.2). *Starts with* L4's first large run.
 - **A dataset is its questions and nothing else.** A model, a limit, a start prompt beside them make an origin, and one

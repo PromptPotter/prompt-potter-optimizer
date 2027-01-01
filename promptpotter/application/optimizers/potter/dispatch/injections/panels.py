@@ -80,9 +80,14 @@ def _r_escalation_panel(b: PotterView) -> list[Item]:
         ExplorationBudget.NORMAL: "stalling — change what no try has changed",
         ExplorationBudget.WIDE: "explore freely, a categorically different method included",
     }[ExplorationBudget(budget)]
-    stall = f"ESCALATION: exploration_budget={budget} (L1 stall: {b.l1_stall_depth} rounds) — {guidance}"
+    stall = f"ESCALATION: exploration_budget={budget} (L1 stall: {b.l1_stall_depth} rounds)"
+    # How far to go has one voice: L2's while its note stands, the stall's otherwise.
     note = b.ctx.slice(L2Memory).standing_note(b.lineage.rounds)
-    return trusted(f"{stall}\nL2 ON THE EDITS TRIED, act on it: {note}" if note else stall)
+    return trusted(
+        f"{stall}\nL2 ON THE EDITS TRIED, act on it and go as far as it says: {note}"
+        if note
+        else f"{stall} — {guidance}"
+    )
 
 
 def _r_evidence_health(b: PotterView) -> list[Item]:

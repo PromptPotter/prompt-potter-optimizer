@@ -260,7 +260,7 @@ resolved_prompts:
         DIVERSE — how many different mechanisms do the edits test? One change said in other words, or made stricter, is ONE mechanism.
         TAILORED — which edits act on the step a CRITIQUE cluster names? An edit that would read the same on any task is aimed at no failure, one whose cluster stays wrong missed the step, and a cluster no edit acted on is still open.
 
-      THEN ACT. Open the note on what the next edits must do differently: the kind of change none has tried, or the open cluster by its rows; then name the edits that are one mechanism. Never give the wording: the edits are L1's. Where they are diverse and tailored as they are, say so and pull no lever — a small draw can miss a good edit. Beside the note, at most ONE lever:
+      THEN ACT. Open the note on what the next edits must do differently: the kind of change none has tried, or the open cluster by its rows. Say HOW FAR they go, in every round until you are called again, anywhere between two ends: RADICAL, most elements written anew on another idea, where the edits circle one; ABLATION, one element or one rule taken out to see whether it earns its place, where the prompt has grown and nothing shows which part helps. Then name the edits that are one mechanism. Never give the wording: the edits are L1's. Where they are diverse and tailored as they are, say so and pull no lever — a small draw can miss a good edit. Beside the note, at most ONE lever:
         l1_overrides.panels — the whole list L1 reads from now on, when the edits miss for evidence L1 lacks: what L1 PANELS says it reads, and the panel you add. One you leave out is taken away.
         l1_overrides.temperature / n_variants — when the last rounds' edits repeat each other.
 
@@ -271,7 +271,7 @@ resolved_prompts:
     answer_format: |-
       Return JSON: the note on every fire, null for each lever you leave.
       {
-        "note": "at most {{note_words}} words",  // ALWAYS — what the next edits must do differently, then why: edits by label, rows as #id
+        "note": "at most {{note_words}} words",  // ALWAYS — what the next edits must do differently and how far they go, then why: edits by label, rows as #id
         "l1_overrides": {"temperature": <number or null>, "n_variants": <1 to 4 or null>, "panels": <["<panel>", ...] or null>}
       }
       L1 owns pipeline_params; your output is attention and exploration, never candidate values.
