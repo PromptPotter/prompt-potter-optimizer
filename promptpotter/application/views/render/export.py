@@ -213,8 +213,6 @@ def _arm_lines(
     if isinstance(verify := served.verify and served.verify.reading, VerifyReading):
         fresh = level_said(verify.fresh.graded_parts.fitness, verify.fresh.fitness)
         extras.append(f"verify {fresh} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}")
-    if (overlap := served.overlap) is not None and (n := overlap.level.n) is not None:
-        extras.append(f"overlap {overlap.level.point} on {unit_count(n, unit)} shared")
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out

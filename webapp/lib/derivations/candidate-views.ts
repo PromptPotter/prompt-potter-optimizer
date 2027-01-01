@@ -3,11 +3,9 @@ import {
   type LineageNode,
   type BenchColumn,
   type Estimate,
-  type OverlapReading,
   type ServedArm,
   type ServedRound,
 } from "@/lib/api/types";
-import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
 
@@ -20,13 +18,8 @@ export function roundLabel(round: number): string {
 
 export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate, "ci_lo" | "ci_hi">>;
 
-// A cycle bar's level is its selection's rate on the origin panel: a fitness, so blank under the other metrics.
 export function barLevel(metric: BenchColumn, bar: CandidateBar): BarLevel | null {
-  if (bar.reading) return bar.reading.own?.[metric] ?? null;
-  const pair = bar.node?.facts.standing?.vs_origin;
-  return metric === "fitness" && pair?.state === "read"
-    ? { value: pair.headline.rate_b, point: pair.headline.rate_b_text }
-    : null;
+  return bar.reading?.own?.[metric] ?? null;
 }
 
 // The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served
@@ -39,21 +32,6 @@ export function armsBuiltBy(arms: ServedArm[], callId: string): { arm: ServedArm
 
 export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {
   return viewedNode?.entry_kind === "candidate" && childNodes(viewedNode).length > 0;
-}
-
-// The served origin panel holds a line to draw: its lead read, or an arm a trigger read onto it.
-export function overlapReads(overlap: OverlapReading | null): overlap is OverlapReading {
-  return overlap != null && (overlap.lead.state === "read" || overlap.triggered_rates.length > 0);
-}
-
-// The overlap reading's rung: 2 a picked set, 1 the served overlap shown, 0 neither.
-export function overlapRung(
-  keys: Pick<ViewKeys, "samples" | "overlapHidden">,
-  { overlap, areCycles }: { overlap: OverlapReading | null; areCycles: boolean },
-): 0 | 1 | 2 {
-  if (areCycles) return 0;
-  if (keys.samples != null) return 2;
-  return !keys.overlapHidden && overlapReads(overlap) ? 1 : 0;
 }
 
 interface CandidateBarsInput {

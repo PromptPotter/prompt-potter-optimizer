@@ -24,7 +24,7 @@ export function SubjectFlips({
   const arms = { before, after };
   return (
     <div className="subject-flips">
-      <span className="subject-flip-ref">vs origin</span>
+      <span className="subject-flip-ref">vs start</span>
       <FlipSep />
       <span className="subject-flip-total">
         {coverage.scored} both measured
@@ -73,7 +73,7 @@ const answered = (cell: CellRow | undefined) => (cell === undefined ? PLACEHOLDE
 
 const FLIP_COLUMNS: readonly Column<Flip>[] = [
   { id: "sample", label: "sample", width: "6ch", cell: (f) => (f.item === undefined ? "#—" : fmtSampleTag(f.item.position)) },
-  { id: "was", label: "origin", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.was) },
+  { id: "was", label: "start", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.was) },
   { id: "now", label: "now", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => answered(f.now) },
   { id: "want", label: "want", width: "minmax(8ch, 1fr)", wrap: true, cell: (f) => f.item?.ground_truth ?? "—" },
 ];

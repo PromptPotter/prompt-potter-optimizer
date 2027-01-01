@@ -465,10 +465,6 @@ each moving what the loop decides ([`../developer/offline-run.md`](../developer/
   race buys its evidence up to the round's cap, and a leader short of the bar there is never crowned;
   the line moves on to it uncrowned only where its parent did not beat it (`next_parent: not_lost`),
   its evidence left behind (operator 2026-11-19; the keep in `potter/election.py` goes in W1).
-- **The origin panel trains and measures at once.** Under `vote: overlap` the crown is read on the
-  same fixed cells the advance and the life bank read, so a line selected on them overstates its
-  separation; only the held-out bench reads it honestly. Owed: the advance read on cells the crown
-  never chose (a split panel, or the bench's rows), priced in every axis before it is proposed.
 
 **Closes when** an offline replay elects no pick its later reads as parent contradict, and the pilot's
 equal-arms simulation shows false locks at the stated level. **Open:**
