@@ -9,6 +9,7 @@ from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PR
 from promptpotter.domain.arms import arm_name, leaves_reading
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.optimizer_template import NOTES_SLOT
 from promptpotter.domain.paired_reading import PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema, closing
 from promptpotter.domain.round import Round
@@ -31,27 +32,77 @@ MARKUP = re.compile(
 SCHEMA_DESCRIPTION_MAX_CHARS = 400
 
 
-L3_PLAN_MAX_CHARS = 800
-L3_NOTE_MAX_CHARS = 150
-SCHEMA_DESCRIPTIONS_INSTRUCTION = (
-    "Each `output_schema_descriptions.<path>` key rewrites the JSON-Schema "
-    "`description` of that field on this node's OWN output schema. This prose sits "
-    "adjacent to the field it governs, inside the field-filling loop, so it steers the "
-    "model harder per token than the instruction does. Paths are FIXED — you describe "
-    "a field, you never rename or add one. Rewrite one your prompt edit contradicts, "
-    "or that underspecifies what the field should hold."
+class WriterWords(NamedTuple):
+    """What `l1_generate`'s template says of the rows it shows, a slot each."""
+
+    situation: str
+    find: str
+    hold: str
+    reply: str
+
+
+# `{n}` the questions shown, `{prompt}` which of the two below holds of the prompt in hand.
+_ANSWERED = WriterWords(
+    situation="A small, literal model answers one question at a time with it. {prompt}",
+    find="Find the rule that decides EVERY question above, not the common ones. Group the questions by right answer, "
+    "find what separates neighbouring answers, write down each candidate rule and check it against the questions one "
+    "by one; drop a rule of the current prompt that the questions contradict. Look at parts of the question the "
+    "current prompt never mentions: they may decide.",
+    hold="the possible answers with the exact condition that leads to each, in the order to check them, how neighbours "
+    "are told apart, the exceptions that matter, and 8 to 15 short examples you make up in the style of the questions, "
+    "never copied.",
+    reply="Where another part asks for the answer alone, ask for no steps and no bold. Only where none does and an answer has to "
+    "be worked out, tell the model to write the few short steps first and the answer alone on the last line in **bold**. "
+    "Answers are written exactly as the right answers above.",
+)
+_FIRST_DRAFT = "The prompt below is a first draft that nobody has improved yet. "
+_QUESTIONS_FIRST = _FIRST_DRAFT + "You see {n} questions with their right answers."
+_QUESTIONS_LATER = (
+    "The prompt below was written from the questions you see and is good, but not finished. You see {n} questions with "
+    "their right answers, and what the current prompt answered where it is known to be wrong. Keep what works: change "
+    "what the wrong answers show to be wrong, missing or read otherwise than meant."
+)
+_CHECKED = WriterWords(
+    situation="A small, literal model writes one text at a time with it. Each text is scored from 0 to 1 by fixed "
+    "checks; there is no right answer to copy. {prompt}You see texts the current prompt produced, their scores and the "
+    "checks each one missed.",
+    find="Find what separates the texts that keep every check from those that miss one, and work out what each named "
+    "check wants, exactly. Check your reading of every check against the texts that kept it and those that missed it; "
+    "drop a rule of the current prompt that the scores contradict. The lengths beside the texts are measured. A small "
+    "model cannot count what it writes: where texts run over a limit, or far under it, ask for fewer or more sentences "
+    "and name a number well inside the limit, until the measured lengths fit.",
+    hold="what the text must hold and must never hold, in the order to write it, limits as numbers with some room to "
+    "spare, a short check before the end, and one or two short examples you make up in the style of the inputs, never "
+    "copied.",
+    reply="The reply must be the finished text alone, without remarks about it.",
 )
 
-SCHEMA_RENAME_INSTRUCTION = (
-    "Rename a field on the inner optimizer's own output schema. The model holds "
-    "strong priors about what belongs under a given key, so the name steers "
-    "before a single token of the value is written. Keys are the existing field "
-    "names; values are the new wire names. Rename only when the current name "
-    "misdescribes what the field should hold — a rename the model then fails to "
-    "honour makes the round unparseable and scores it maximally dirty."
-)
 
-AXES_ENUM_PREVIEW = 4
+def writer_words(*, checked: bool, first: bool, questions: int) -> WriterWords:
+    """*checked*: a checker grades the rows, which hold no right answer; *first*: the prompt in hand is the start's."""
+    if checked:
+        said = _FIRST_DRAFT if first else ""
+        return _CHECKED._replace(situation=_CHECKED.situation.format(prompt=said))
+    said = (_QUESTIONS_FIRST if first else _QUESTIONS_LATER).format(n=questions)
+    return _ANSWERED._replace(situation=_ANSWERED.situation.format(prompt=said))
+
+
+# Where a panel lists something the writer may set.
+SETTINGS_ASK = (
+    "\nOnly where a panel above shows that a setting it lists must change, add after your instruction "
+    '<settings>{"node": {"param": value}}</settings>.'
+)
+SHOTS_ASK = ' A node\'s shots go there too, as "shots": [ids].'
+# What a writer whose thinking ran out of room is asked once, with its own notes.
+WRITER_ON_CUT = (
+    "# Your notes so far\nYou have worked on this already and ran out of room; the notes break off where you stood:\n\n"
+    f"{NOTES_SLOT}\n\nThe work ends here: write the finished instruction now from what the notes have established, and "
+    "state plainly what they hold as sure."
+)
+# `training_questions`, whole rows until full, and the most one question may take of it.
+QUESTIONS_CHARS = 180_000
+QUESTION_MAX = 20_000
+
 # Of a row's question, its answer, its truth, or a field of either.
 ROW_TEXT_CAP = 1200
 SHARED_OPENING_MARK = "[…the shared opening]"
@@ -64,9 +115,10 @@ DEGENERATE_TRACE_CAP = 600
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
 # Each bounds a panel, so its node's prompt, on a dataset of any size: each text of a row takes
-# `ROW_TEXT_CAP` of it at most, and as many rows show as it holds. `failing_samples` on `l1_generate`:
+# `ROW_TEXT_CAP` of it at most, and as many rows show as it holds. `failing_samples` where rows have right answers:
 MISS_PANEL_CHARS = 8000
-# `parent_rows` on the critique, whose largest measured one ran 32,523, and the least it cuts a row's text to:
+# `parent_rows` on the critique, whose largest measured one ran 32,523, and `failing_samples` where a checker grades the
+# rows, each half misses, half texts that keep every check; and the least `parent_rows` cuts a row's text to:
 PARENT_ROWS_CHARS = 40000
 ROW_TEXT_MIN = 300
 # `sample_transcripts`, and in it one row's run and each of its other texts where `transcript_chars` is unbounded,
@@ -88,10 +140,6 @@ ANSWER_LABEL_STEM = 40
 ANSWER_TALLY_ROWS = 5
 DEMO_QUERY_STEM = 80
 RECOMBINATION_VALUE_STEM = 160
-LENGTH_BUDGET_TEXT = (
-    "Together a variant's edits may lengthen or shorten CURRENT PROMPTS by at most {} characters; "
-    "past it, either way, the variant is refused."
-)
 # The evaluator parses these, so an edit to one scores near 0 however good its reasoning.
 L1_HELD_PROMPT_FIELDS: tuple[str, ...] = ("answer_format",)
 # The ELECTIONS panel's reach: its latest rounds, and per round the challengers its pick beat.
@@ -153,7 +201,9 @@ def reelection_roster(rounds: Sequence[Round]) -> dict[str, RoundArm]:
 
 def l1_target_schema(schema: PipelineSchema, nodes_ran: frozenset[str] | None) -> PipelineSchema:
     """The target as every potter node reads it: `L1_HELD_PROMPT_FIELDS` held on each prompt node,
-    and a node *nodes_ran* (`Target.nodes_ran`) observed never running held whole."""
+    and a node *nodes_ran* (`Target.nodes_ran`) observed never running held whole, unless none of them ran."""
+    if nodes_ran is not None and nodes_ran.isdisjoint(n.name for n in schema.prompt_nodes()):
+        nodes_ran = None
     return schema.narrow(
         {
             node.name: closing(
@@ -179,7 +229,7 @@ class PoolParent:
 
 
 class RecombinationOffer(NamedTuple):
-    """What a host's `recombinations` field is closed on: the children it may name, the labels a main
+    """What L2's `recombinations` field is closed on: the children it may name, the labels a main
     and a donor may take, and the locus names a donor may give."""
 
     children: int
@@ -193,7 +243,7 @@ class Item:
     """An ``UntrustedText`` is dataset-derived; the fence around it is the composition's to emit."""
 
     text: TrustedText | UntrustedText
-    # The `[#id]` row this item is about: a grounding citing that row is searched in it.
+    # The `[#id]` row this item is about.
     row: int | None = None
     # It quotes its row whole.
     whole: bool = False

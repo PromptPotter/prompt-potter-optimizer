@@ -127,11 +127,9 @@ export function NodeConfigEditor({
   const toggleLock = (i: number, r: ConfigRow) =>
     !readOnly && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
   const axis = (r: ConfigRow, i: number) => {
-    // Served (`AxisValue`), the node's text first; a value this editor added is the campaign's own.
-    const served = r.axis.filter((a) => a.value !== r.text);
-    const added = r.allowed.filter((v) => v !== r.text && !r.axis.some((a) => a.value === v));
-    const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
-    const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
+    // Served, the node's text first; a value this editor added is the campaign's own.
+    const added = r.allowed.filter((v) => v !== r.text && !r.axis.includes(v));
+    const values = [...(r.text ? [r.text] : []), ...r.axis.filter((v) => v !== r.text), ...added];
     // Only what the editor may OFFER.
     const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
     return (
@@ -141,8 +139,8 @@ export function NodeConfigEditor({
           values={values}
           start={r.text}
           checked={readOnly ? undefined : r.allowed}
-          inert={[...inert, ...values.filter((v) => !pickable.includes(v))]}
-          userAdded={[...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added]}
+          inert={[...r.inert,...values.filter((v) => !pickable.includes(v))]}
+          userAdded={[...r.user_added, ...added]}
           note={axisNote(r, caps, pickedModel)}
           readOnly={readOnly}
           addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}

@@ -21,8 +21,8 @@ menu:
   # `:nitro` asks for the fastest host, at four to five times the price.
   qwen/qwen3.7-flash:nitro: {task: []}
   upstage/solar-pro4: {task: []}
-  # Every optimizer's default (`assets/datasets/defaults.yaml`), at the level it runs.
-  deepseek/deepseek-v4.1-flash-1214: {optimizer: [none]}
+  # Every optimizer's default (`assets/datasets/defaults.yaml`), at the levels it runs: potter's writer thinks.
+  deepseek/deepseek-v4.1-flash-1214: {optimizer: [none, high]}
   minimax/minimax-m3.1-flash: {optimizer: [low]}
   openai/gpt-6-luna: {optimizer: [none, low, medium]}
   deepseek/deepseek-v4-flash: {optimizer: [none]}

@@ -56,7 +56,7 @@ async def open_launch(session: Session) -> Concluded:
         book.refuse_unpriced(ask)
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.asked, session.answer_terms)
-    return launch_origin(session, list(session.drawn.search))
+    return launch_origin(session, list(session.drawn.opening))
 
 
 def arm_run_controls(session: Session) -> None:
@@ -87,7 +87,7 @@ def launch_header(session: Session) -> list[str]:
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
     chain, goal = session.bound_resolution.chain, session.bound_resolution.cycle.config.goal
-    prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
+    prompts, params = {n.name: session.optimizer.new_text_in(n) for n in chain.prompt_nodes()}, chain.node_param_keys()
     moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
     campaign, labels = session.campaign_id, session.bank.closed_labels
@@ -250,7 +250,7 @@ def close_init(cycle: Cycle) -> None:
             act=InitClosed(
                 origin_fitness=fold_fitness(cycle.rounds[0].fold),
                 cycle_id=session.cycle_id,
-                samples=len(partition.search),
+                samples=len(partition.training),
                 bench_samples=len(partition.bench),
                 resumed_from_round=session.store.campaigns.state(session.hop, CycleState.resumed_from_round),
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.

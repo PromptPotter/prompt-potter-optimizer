@@ -109,7 +109,7 @@ class ReplyItem(FrozenModel):
     call_id: str = Field(description="The `llm_call` line that answered.")
     node: str = Field(description="The row that call was filed under (`LLMCallContext.node`).")
     item: str = Field(
-        description="Where in that call's reply: a filed reply's dotted path (`variants.2`, `recombinations.0`);"
+        description="Where in that call's reply: a filed reply's dotted path (`recombinations.0`);"
         " for a text reply, the index of the text its member read off it where one reply made several"
         " children, else empty: the reply whole."
     )

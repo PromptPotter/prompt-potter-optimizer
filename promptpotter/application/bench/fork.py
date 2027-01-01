@@ -10,14 +10,14 @@ from promptpotter.application.pipeline_resolve import drawn_partition, fork_edge
 from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import CampaignConfig, ConfigPatch
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import LaidSpan
 from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, parent_address
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd
@@ -113,12 +113,12 @@ def cut_run_fork(
     ask: ForkSpec,
     *,
     named: RoundArm | None = None,
-    rebased: ConfigPatch | None = None,
     acts: Sequence[ArmActRecord] = (),
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job landed on the child
-    and the parent's REBASED stop filed: no sweep or launch reads the parent unheld and unended. Its purse is its run's, so no money moves. A rebase's start is what it *rebased*, under the rounds the line has left;
-    it names no `origin_prompts`, since it replays its origin from the parent's round."""
+    and the parent's REBASED stop filed: no sweep or launch reads the parent unheld and unended. Its purse is its
+    run's, so no money moves. A rebase has the rounds the line has left, and names no `origin_prompts`, since it
+    replays its origin from the parent's round."""
     held = session.run_grant()
     stores, parent = session.store, session.hop
     job_registry = JobRegistry.attach(stores.jobs_dir)
@@ -126,8 +126,9 @@ def cut_run_fork(
         job = job_registry.get(held.job_id)
         if job is None:
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
-        at, lifts = CampaignCycle(session.campaign, parent.cycle_id), None if rebased is None else fork_from_round
-        begun = run_start(stores, at, lifts=lifts).laying(CycleStart(config=rebased or ConfigPatch()))
+        at = CampaignCycle(session.campaign, parent.cycle_id)
+        lifts = fork_from_round if ask.trigger is ForkTrigger.OPTIMIZER_REBASE else None
+        begun = run_start(stores, at, lifts=lifts)
         fork = cut_fork(stores, parent, fork_from_round, ask, named=named, own=begun.own, acts=acts)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:

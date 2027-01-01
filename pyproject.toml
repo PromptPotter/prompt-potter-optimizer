@@ -248,8 +248,8 @@ namespace_packages = false
 # stat() tax that dominated every warm run.
 sqlite_cache = true
 
-# A `CycleRead` kind is a Protocol a member names as a key (`sees`, `NodeContext.read`), which the
-# bench's `node_context.py::_IMPLEMENTED` maps to its implementation: named, never instantiated.
+# A `CycleRead` kind that is an act is a Protocol a member names as a key (`sees`, `NodeContext.read`), which the
+# bench's `node_context.py::_READS` maps to what runs it: named, never instantiated.
 [[tool.mypy.overrides]]
 module = [
     "promptpotter.application.optimizers.*",

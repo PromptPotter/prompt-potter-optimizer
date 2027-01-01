@@ -42,7 +42,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, reply_slot
+from promptpotter.domain.pipeline_schema import reply_slot
 from promptpotter.infrastructure import backend as engine_backend
 from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -67,7 +67,7 @@ if TYPE_CHECKING:
 # What the world answers, by version: an edit to an edge's answer that moves a straight run's or the nested
 # L4 leg's decisions or requests bumps it, so a trace names its world. No key reads it: a bump only drops
 # the held fingerprints for recomputing (`offline_run.py::behaviour_keys`).
-WORLD = "6"
+WORLD = "7"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
 LABELS = ("TRUE", "FALSE", "Uncertain")
@@ -85,22 +85,22 @@ ROUND_NAMED = re.compile(r"^ROUND (\d+)\b", re.MULTILINE)
 STANDS = re.compile(r"^  (C\d+\.\d+): the arm the line stands on$", re.MULTILINE)
 STAND_ON = re.compile(r"^  (C\d+\.\d+): (\d+)% against (\d+)%", re.MULTILINE)
 # The layers whose reply the world scripts by round (`ByCallIdentity._shape`), each prompt naming its own.
-SCRIPTED = ("l1_generate", "l1_critique", "l2_context", "l3_plan")
+SCRIPTED = ("l1_critique", "l2_context", "l3_plan")
+# Potter's writer, scripted by round and variant (`_written`): its prompt names neither, its seed draws both (`_writers`).
+WRITER = "l1_generate"
+# The most rounds and variants a round any leg's writer asks.
+WRITER_ROUNDS, WRITER_VARIANTS = 32, 8
+# A node whose settings the writer's catalogue lists `temperature` among.
+CATALOGUE = "PIPELINE PARAM CATALOGUE"
+COOLED = re.compile(r"^ *(\w+): .*\btemperature\b", re.MULTILINE)
+# The instruction the writer's prompt shows as its own to replace, up to the next field's head: any other is `held`.
+REPLACED = re.compile(r"^\[\w+\.instruction(?! — held)[^\]]*\]\n(.*?)(?=^\[\w+\.\w+|\Z)", re.MULTILINE | re.DOTALL)
+PLACEHOLDER = re.compile(r"\{\{\w+\}\}")
 
 
 def draw(*parts: object) -> int:
     """The same integer for the same parts, in every process: the world's only randomness."""
     return int.from_bytes(hashlib.sha256("\x1f".join(map(str, parts)).encode()).digest()[:8], "big")
-
-
-def shown_text(prompt: str, locus: str) -> str:
-    """A field's first paragraph under L1's CURRENT PROMPTS, as a model copies an anchor; empty
-    where the field renders none, which anchors the empty field whole."""
-    head = f"\n[{locus}]\n"
-    shown = prompt.find(head, max(prompt.find("CURRENT PROMPTS"), 0))
-    if shown < 0:
-        return ""
-    return prompt[shown + len(head) :].split("\n\n", 1)[0]
 
 
 # The world's own usage: priced as it leaves the wire (`_wire`), off its model and these tokens: on
@@ -305,15 +305,6 @@ WEB_SEARCH_NODE: dict[str, Any] = {
 
 # What the rebase leg's L2 steers L1 onto (`optimizer_contract.py::Steer`): no other leg's L2 steers.
 L2_STEER = {"temperature": 0.5}
-# The rebase leg's graph: `llm_only` offering the rename lever, which its L2 unlocks for the fork's
-# L1 (`escalation.py::rebase_request`); no other leg's graph offers it.
-RENAMING_NODE = LLM_ONLY_NODE | {
-    "optimizer": {
-        **LLM_ONLY_NODE["optimizer"],
-        "param_keys": [*LLM_ONLY_NODE["optimizer"]["param_keys"], SCHEMA_RENAME_PARAM],
-        "param_types": {SCHEMA_RENAME_PARAM: "object"},
-    }
-}
 LISTED = 15
 
 WORDS = [
@@ -335,9 +326,6 @@ def _marks(text: str) -> list[int]:
 
 
 _AXIS_MENU = re.compile(r"(?:EXACTLY one of|VERBATIM from): (.+)")
-# A cited panel, by the heading it opens on: the framing where the prompt renders one, else the tally.
-FRAMING = "TASK CONTEXT:\n"
-TALLY = "ANSWER DISTRIBUTION ("
 
 
 def _axis_menu(prompt: str) -> list[str]:
@@ -406,11 +394,11 @@ class SchemaFiller:
 
 def _fork(fire: str, prompt: str) -> dict[str, Any]:
     """A layer's fork: onto a later arm the STAND ON panel reads level with the line's, so behind its tip and never
-    back; else where the engine picks, for the unlock."""
+    back; else where the engine picks."""
     line = STANDS.search(prompt)
     level = next((m[1] for m in STAND_ON.finditer(prompt) if line and m[2] == m[3] and m[1] > line[1]), "")
-    why = f"{level} reads level with the pick" if level else "the stall is the output schema's names"
-    return {"reason": f"{fire}: {why}.", "stand_on": level, "unlock_schema_field_rename": not level}
+    why = f"{level} reads level with the pick" if level else "no later arm reads level with the pick"
+    return {"reason": f"{fire}: {why}.", "stand_on": level}
 
 
 def inner_cell(stores: Stores, hop: CycleHop) -> str:
@@ -424,21 +412,62 @@ def inner_cell(stores: Stores, hop: CycleHop) -> str:
     return hashlib.sha256(held.encode()).hexdigest()[:8]
 
 
-def inner_asker() -> tuple[Stores, CycleHop] | None:
-    """The L4 cell's inner cycle asking now, the one whose ledger its run binds
-    (`<cycle dir>/.runtime/cycle_events.jsonl`); ``None`` for the run's own call."""
-    if (book := bound_book()) is None or book.enclosing is None:
-        return None
-    ledger, stores = run_scope().ledger, account_stores("an inner run's cell")
-    assert isinstance(ledger, CycleEventLog), "an inner run binds its ledger"
+def _asking() -> tuple[Stores, CycleHop]:
+    """The cycle asking now, the one whose ledger its run binds (`<cycle dir>/.runtime/cycle_events.jsonl`)."""
+    ledger, stores = run_scope().ledger, account_stores("a run's call")
+    assert isinstance(ledger, CycleEventLog), "a run binds its ledger"
     cycle = ledger.path.parents[1]
     return stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name)
+
+
+def inner_asker() -> tuple[Stores, CycleHop] | None:
+    """The L4 cell's inner cycle asking now; ``None`` for the run's own call."""
+    return None if (book := bound_book()) is None or book.enclosing is None else _asking()
+
+
+@functools.cache
+def _writers(root: str) -> dict[int, tuple[int, int]]:
+    """Each seed *root*'s writer may send, to the round, from 0, and the variant that draw it (`cycle.py::Cycle.rng`)."""
+    return {
+        random.Random(f"{root}:{rnd}:{WRITER}:{i}:request").getrandbits(31): (rnd - 1, i)
+        for rnd in range(1, WRITER_ROUNDS + 1)
+        for i in range(WRITER_VARIANTS)
+    }
+
+
+def _writing(seed: int) -> tuple[int, int] | None:
+    """The round and variant of the writer's call sending *seed* in the cycle asking now; ``None`` for any other
+    node's. By its seed alone, since an L4 arm may have rewritten every word its prompt opens on."""
+    stores, hop = _asking()
+    at = stores.campaigns.campaign_cycle(hop)
+    run_seed, root = cycle_config(stores, at).config.run_seed, at.campaign.draw
+    return _writers(f"{run_seed}" if root is None else f"{run_seed}:{root}").get(seed)
 
 
 def _asker() -> str:
     """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`."""
     asking = inner_asker()
     return "" if asking is None else inner_cell(*asking)
+
+
+def _written(generation: int, i: int, prompt: str) -> str:
+    """The writer's reply in its tags: the whole instruction and the change it says it makes. *generation* is its
+    round from 0: the `SKILL` trajectory is keyed on it."""
+    # As a model asked to keep them would: every placeholder the instruction it replaces holds. Round 3's second variant
+    # drops them for one nothing fills, so its arm is refused before its walk (`children.py::placeholder_failures`).
+    replaced = found[1] if (found := REPLACED.search(prompt)) else ""
+    kept = ["{{premises}}"] if (generation, i) == (2, 1) else dict.fromkeys(PLACEHOLDER.findall(replaced))
+    rng = random.Random(f"{WRITER}:{generation}:{i}")
+    said_new = _variant(f"g{generation}v{i}", rng)
+    # A long instruction stays long, half of it or more: an L4 outer's length budget refuses one cut to a sentence.
+    long = rng.choices(WORDS, k=max(len(replaced) // 2 - len(said_new), 0) // 5)
+    instruction = " ".join([said_new, *long, *kept])
+    said = [f"<change>Rewrite the instruction (generation {generation}, variant {i}).</change>"]
+    # Round 2's first also moves a setting, of a node the catalogue it reads lists one of.
+    listed = prompt.partition(CATALOGUE)[2]
+    if (generation, i) == (1, 0) and (node := COOLED.search(listed)) is not None:
+        said.append(f"<settings>{json.dumps({node[1]: {'temperature': 0.2}})}</settings>")
+    return "\n".join([*said, f"<prompt>\n{instruction}\n</prompt>"])
 
 
 class ByCallIdentity:
@@ -464,20 +493,25 @@ class ByCallIdentity:
 
     def _text_node(self, prompt: str) -> str:
         opened = [node for node, prefix in self.prefixes.items() if prompt.startswith(prefix)]
-        if not opened:
-            raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
-        return max(opened, key=lambda node: len(self.prefixes[node]))
+        node = max(opened, key=lambda node: len(self.prefixes[node]), default=None)
+        if node is None or node == WRITER:
+            raise KeyError(f"offline run: no llm node's template, and no writer's seed, names {prompt[:80]!r}")
+        return node
 
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
         asked = itertools.takewhile(lambda m: m["role"] != "assistant", body["messages"])
         prompt = "\n".join(str(m["content"]) for m in asked)
         schema = body.get("response_format", {}).get("json_schema")
-        node = schema["name"] if schema else self._text_node(prompt)
+        # A call outside a round sends no seed.
+        writes = None if schema or "seed" not in body else _writing(body["seed"])
+        node = schema["name"] if schema else WRITER if writes else self._text_node(prompt)
         self.calls[node] = self.calls.get(node, 0) + 1
         layer = self.layers.get(node)
-        call = self._asked(node, layer, body, prompt)
-        if schema:
+        call = "{}.{}".format(*writes) if writes else self._asked(node, layer, body, prompt)
+        if writes:
+            content = _written(*writes, prompt)
+        elif schema:
             filler = SchemaFiller(schema["schema"], node=node, call=call)
             obj = filler.fill(schema["schema"], ())
             content = json.dumps(self._shape(layer, call, obj, filler, schema["schema"], prompt))
@@ -546,13 +580,7 @@ class ByCallIdentity:
                 return {"reply": {"fork_proposal": _fork(f"L2 fire {call}", prompt)}}
             held = filler.said(filler.resolve(schema)["properties"]["reply"])
             return {"reply": self._shape(layer, call, obj["reply"], filler, held, prompt)}
-        if layer == "l1_generate":
-            item = filler.resolve(filler.resolve(schema)["properties"]["variants"])
-            obj["variants"] = [
-                self._variant_edit(int(call), i, filler, filler.resolve(item["items"]), prompt)
-                for i in range(item.get("minItems") or item["maxItems"])
-            ]
-        elif layer == "l1_critique":
+        if layer == "l1_critique":
             # Read off the prompt as a model would: a cluster spans the first `[#id]` marks, which are the misses'.
             # Pairs of them, then one row alone: the parse drops the lone row
             # (`critique_response_model`), keeping the rest.
@@ -588,44 +616,6 @@ class ByCallIdentity:
             if self.rebasing:
                 obj["fork_proposal"] = _fork(f"L3 replan {call}", prompt)
         return obj
-
-    def _variant_edit(
-        self, generation: int, i: int, filler: SchemaFiller, item: dict[str, Any], prompt: str
-    ) -> dict[str, Any]:
-        """*generation* is the round the call names, from 0: the `SKILL` trajectory is keyed on it."""
-        v: dict[str, Any] = filler.fill(item, ("variants", str(i)))
-        # A citation quotes one panel's whole words, at an offset that is the call's, not the text's.
-        cites = FRAMING if FRAMING in prompt else TALLY
-        assert cites in prompt, f"offline run: no {cites!r} panel to cite"
-        start = prompt.index(cites) + len(cites) + draw("cite", generation, i) % 20
-        cited = prompt[start : start + 40].split()[1:-1]
-        # A model re-types a word now and then: round 2's last variant does, so its grounding scores `in_no_panel`.
-        if generation == 1 and i == 2 and cited:
-            cited[-1] = "retyped"
-        v["evidence_grounding"] = {"citation": " ".join(cited)}
-        # Every prompt node the wire offers an `instruction` on: a model sees no "first" node.
-
-        def text(node: str) -> str:
-            return _variant(f"g{generation}v{i}{node}", random.Random(f"l1:{generation}:{i}:{node}"))
-
-        def anchor(locus: str) -> str:
-            shown = shown_text(prompt, locus)
-            # A model also quotes too little: round 3's second variant anchors on a letter its field holds more than
-            # once, so its arm is refused before its walk (`edit_anchor_not_one_span`).
-            return max("aeiou", key=shown.count) if (generation, i) == (2, 1) else shown
-
-        edits = filler.said(item["properties"]["edits"])
-        loci = filler.resolve(edits["items"])["properties"]["at"]["enum"]
-        v["edits"] = [
-            {"at": at, "op": "replace", "anchor": anchor(at), "text": text(at.removesuffix(".instruction"))}
-            for at in loci
-            if at.endswith(".instruction")
-        ]
-        # As a model would: one cluster line of the CRITIQUE panel, else the first rows any panel marks.
-        clusters = [ids for line in prompt.splitlines() if " rows: " in line and (ids := _marks(line))]
-        v["targets_rows"] = (clusters[i % len(clusters)] if clusters else _marks(prompt))[:2]
-        v["mechanism"] = f"Rewrite the instruction (generation {generation}, variant {i})."
-        return v
 
 
 class Asked(NamedTuple):
@@ -675,8 +665,7 @@ class FakeBackend:
     # P(correct) = k/10 by marker. Potter's script: a round-1 win, then the stalls that fire L2.
     SKILL: ClassVar[dict[str | None, int]] = {
         None: 3,
-        "g0v0": 1, "g0v1": 7, "g0v2": 2, "g1v0": 2, "g1v1": 4, "g1v2": 3,
-        "g2v0": 3, "g2v1": 1, "g2v2": 5, "g3v0": 9, "g3v1": 2, "g3v2": 1,
+        "g0v0": 7, "g0v1": 1, "g1v0": 2, "g1v1": 4, "g2v0": 3, "g2v1": 1, "g3v0": 9, "g3v1": 2,
     }  # fmt: skip
 
     def __init__(

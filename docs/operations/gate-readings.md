@@ -69,6 +69,6 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
 
 ## Trials and decided leads
 
-- **A fork cannot narrow a dead param axis:** a rebase applies `ForkProposal.unlock_schema_field_rename` alone.
+- **A fork cannot narrow a dead param axis:** a layer's `ForkProposal` names no setting.
   **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one `ForkProposal` member mapped to one
   path of its `ConfigPatch`. **Re-test:** `git grep -n "class ForkProposal" -A20 -- promptpotter`.
