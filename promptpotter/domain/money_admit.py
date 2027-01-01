@@ -19,7 +19,6 @@ from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import (
     CYCLE_AXES,
-    METER_KINDS,
     MONEY_AXES,
     NOTHING,
     Amount,
@@ -340,26 +339,15 @@ def launch_refusal(
     return None
 
 
-def whole_run(budget: Budget, meter: CeilingMeter) -> Budget:
-    """The most a run on *budget* bills in all: its budget, twice where its *meter* leaves the bench's passes out."""
-    return budget.only(MONEY_AXES).times(1 if "bench" in METER_KINDS[meter] else 2)
-
-
 def _whole(
-    budget: Budget,
-    sends: tuple[Send, ...],
-    meter: CeilingMeter,
-    *,
-    tier: float | None,
-    billed: Amount = NOTHING,
-    drew: Amount = NOTHING,
+    budget: Budget, sends: tuple[Send, ...], *, tier: float | None, billed: Amount = NOTHING, drew: Amount = NOTHING
 ) -> Budget:
     """The most a run on *budget* may still bill past what is *billed* against it: on the free tier one launch's, past
     what it *drew*."""
-    left = whole_run(budget, meter).as_amount.less(billed)
+    left = budget.only(MONEY_AXES).as_amount.less(billed)
     if tier is None or not sends_draw_coupon(sends):
         return left.budget
-    return left._replace(usd=min(left.usd, whole_run(Budget(usd=tier), meter).usd_amount - drew.usd)).budget
+    return left._replace(usd=min(left.usd, tier - drew.usd)).budget
 
 
 def _taken(wallet: AccountWallet, whole: Budget, ask: LaunchAsk) -> Budget:
@@ -469,7 +457,7 @@ def moved_cap(
         was, rest = own if axis in mine else given, at(brought)
         if axis in mine:
             rest += at(given) - at(own)
-            holds = (spent := at(money.drew(job, on.meter))) + at(money.out(job, on.meter))
+            holds = (spent := at(money.drew(job, on.meter))) + at(money.out(job))
         else:
             open_ = [run for run, held in runs.items() if at(held.bound) is None]
             spent, holds = (at(on.counted(money, but=but)) - rest for but in (open_, ()))
@@ -532,7 +520,7 @@ def _retaken(
     for job in jobs:
         own, drew = runs[job].bound.capping, money.drawn_under(job, host=False).at_bound
         spent = billed.against(money, job, own)
-        most = _whole(ceiling.over(own), sends, on.meter, tier=tier, billed=spent, drew=drew)
+        most = _whole(ceiling.over(own), sends, tier=tier, billed=spent, drew=drew)
         left = most.as_amount.less(outs[job])
         take = Amount(*(r if r == math.inf else max(0, min(r, n)) for r, n in zip(room, left, strict=True)))
         room = Amount(*(r if r == math.inf else r - t for r, t in zip(room, take, strict=True)))
@@ -581,12 +569,12 @@ class LaunchAsk(NamedTuple):
     spawner: Spawner | None = None
     # A paid call's whole ask, or beside a planned run's the framing its press pays first.
     call: CallAsk | None = None
-    # The meter its campaign's ceiling will bind, where its press makes the campaign.
-    meter: CeilingMeter = "bill"
     # The cycle a fork takes the place of as it starts, as the book names it (`Hold.ledger`): it waits for no run of it.
     supersedes: str | None = None
     # The most one call of it may cost, where its press reads it: less than that starts no run.
     least: Budget = NO_BUDGET
+    # The draft's ledger, as the book names it, whose bills its press lands on the campaign it makes.
+    drafted: str = ""
 
     @property
     def first(self) -> Budget:
@@ -635,8 +623,9 @@ def admit(
         money = money.filing(lines)
     # With no campaign yet, what its press names is its ceiling's.
     ceiling, own = ask.declared.over(ask.requested).only(MONEY_AXES), purse.capping
+    given = ceiling
     if on is not None:
-        ceiling = on.ceiling(money, ask.declared)
+        given, ceiling = on.given(money, ask.declared), on.ceiling(money, ask.declared)
     if not starts:
         assert on is not None, "a run that starts later claims its cycle"
         # What it names is asked now, and what its campaign has left once it starts.
@@ -653,7 +642,7 @@ def admit(
         if (refusal := launch_refusal(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)) is not None:
             raise refusal
         admitted = wallet.capped(declared, ask.sends, drawn.tier)
-        whole = _whole(admitted, ask.sends, ask.meter if on is None else on.meter, tier=drawn.tier, billed=billed)
+        whole = _whole(admitted, ask.sends, tier=drawn.tier, billed=billed)
         hold = job_hold(job_id, _taken(wallet, whole, ask), None)
     elif drawn.parent in money.open:
         admitted, hold = declared, job_hold(job_id, NO_BUDGET, drawn)
@@ -663,11 +652,13 @@ def admit(
         )
     if not purse.named:
         # The campaign's as composed: a delegate's clamp binds the account's hold alone.
-        ceiling = ceiling.over(admitted.only(MONEY_AXES - declared.named))
+        clamp = admitted.only(MONEY_AXES - declared.named)
+        brought = NOTHING if on is None else money.brought(on.directory, on.meter)
+        given = given.over(clamp.as_amount.less(brought).budget.only(clamp.named))
+        ceiling = ceiling.over(clamp)
     if on is not None:
         _refuse_ceiling(money, on, ceiling, purse=purse, job=job_id, least=ask.first)
-        ceiling = ceiling.as_amount.less(money.brought(on.directory, on.meter)).budget.only(ceiling.named)
-    return [*lines, hold, *claims], HeldBudget(admitted=admitted, job_id=job_id, ceiling=ceiling)
+    return [*lines, hold, *claims], HeldBudget(admitted=admitted, job_id=job_id, ceiling=given)
 
 
 def job_hold(job_id: str, bound: Budget, spawned: Spawned | None) -> Hold:

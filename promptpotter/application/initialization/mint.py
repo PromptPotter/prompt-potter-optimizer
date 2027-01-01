@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from promptpotter.application.bench.fork import fork_config, fork_edge
+from promptpotter.application.bench.line import held_out_paid
 from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -15,7 +16,7 @@ from promptpotter.application.datasets.authored import (
     draft_definition,
     effective_config,
 )
-from promptpotter.application.datasets.draft_build import draft_task_context, origin_readiness
+from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.roots import bare_name, elected, root_name, stands_in, start_of
@@ -41,17 +42,16 @@ from promptpotter.application.preflight import (
     refuse_off_contract,
     refuse_off_tier,
     refuse_pass_too_large,
-    refuse_root_below_round,
     refuse_search_split_below_round,
     refuse_unfit_pipeline,
     route_refusal,
     unpriced_refusal,
 )
-from promptpotter.application.scoring.sample_measurement import measured_cell_price, point_bound, refuse_unsendable
+from promptpotter.application.scoring.sample_measurement import refuse_unsendable
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, BenchTrigger, bench_split, partition_bank
+from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -62,7 +62,6 @@ from promptpotter.domain.campaign import (
     RunDeclaration,
     RunSpec,
     bench_set_of,
-    ceiling_meter,
     graded_apart,
     most_share,
 )
@@ -97,7 +96,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import CellUnscoreableError, ConflictError, OperatorInputError
+from promptpotter.shared.errors import CellUnscoreableError, ConflictError, OperatorInputError, PlainAct
 from promptpotter.shared.hashing import stable_hash
 
 
@@ -137,6 +136,8 @@ class CyclePlan:
     drawn: PartitionRecord
     # Configured as the declaration runs; a mint binds it to the cycle, a resume plans it bound.
     session: Launch
+    # THE budget it is refused on, priced on and runs on: as declared until its admission answers it (`under`).
+    budget: Budget
     # The campaign it joins and its name there; no name is its own `campaign_id`, which its mint claims.
     campaign_name: str | None = None
     label: str | None = None
@@ -179,30 +180,21 @@ class CyclePlan:
     def framed(self, framing: TaskDecomposition) -> CyclePlan:
         return replace(self, session=bind_resolution(self.session.framed(framing), self.cycle))
 
-    def held_out_passes(self, rounds: int | None) -> int | None:
-        """The most passes over its held-out rows its trigger sends in *rounds*: the start prompt's, and one for each pick
-        its end grades; ``None`` where nothing bounds them."""
-        # A start no round follows is what it elects, so one pass grades both.
-        each = self.cycle.config.bench_trigger == "every_adoption" or rounds == 0
-        return 2 if not each else None if rounds is None else 1 + rounds
+    def holding_out(self, rows: int) -> CyclePlan:
+        """It with its held-out rows cut to *rows* of them."""
+        partition = self.partition.asking(rows, seed=self.cycle.config.run_seed)
+        return replace(self, partition=partition, drawn=self.drawn.asking(partition.bench))
 
-    def held_out_within(self, budget: Budget) -> CyclePlan:
-        """A start's, its held-out rows cut to those `HELD_OUT_SHARE` of the *budget* it runs under pays for in every pass
-        (`held_out_passes`, the two it is sure of where nothing bounds them), at the archive's price of a cell: all of
-        them where it holds none, or no cap counts the passes."""
-        session, rows = self.session, self.partition.bench
-        counts = self.cycle.config.bench_trigger != "manual" and ceiling_meter(self.purpose) == "bill"
-        if self.copied or not rows or not counts or budget.usd is None:
-            return self
-        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-        passes = self.held_out_passes(budget.rounds) or 2
-        if cell is None or HELD_OUT_SHARE * budget.usd >= passes * len(rows) * cell.usd:
-            return self
-        most = max(1, int(HELD_OUT_SHARE * budget.usd / (passes * cell.usd)))
-        partition = self.partition.asking(most, seed=self.cycle.config.run_seed)
-        bench_rows = bench_split((s.key for s in partition.bench), session.bank.dataset_hash)
-        drawn = self.drawn.model_copy(update={"bench_ids": [s.id for s in partition.bench], "bench_rows": bench_rows})
-        return replace(self, partition=partition, drawn=drawn)
+
+def plans_under(plans: Sequence[CyclePlan], budgets: Sequence[Budget]) -> list[CyclePlan]:
+    """One start's *plans*, each on the budget its admission answers, a mint's held-out rows cut to those the least of
+    them pays for (`line.py::held_out_paid`): roots read against each other are graded on the same rows, so one that
+    joins standing roots keeps theirs (`root_plans`)."""
+    on, first = [replace(plan, budget=budget) for plan, budget in zip(plans, budgets, strict=True)], plans[0]
+    if first.copied or isinstance(first.session, Session) or _read_beside(first):
+        return on
+    rows = min(held_out_paid(plan.session, plan.budget, len(plan.partition.bench)) for plan in on)
+    return [plan.holding_out(rows) for plan in on]
 
 
 def resumed_session(plan: CyclePlan) -> Session:
@@ -212,14 +204,10 @@ def resumed_session(plan: CyclePlan) -> Session:
 
 
 def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose) -> RunSpec:
-    """Every door's ONE spec; a compare run searches prompts alone and is benched."""
+    """Every door's ONE spec; a compare run searches prompts alone."""
     if not isinstance(purpose, Optimize):
-        campaign_config = campaign_config.model_copy(
-            update={
-                "optimizer_narrowing": _prompt_axes_only(session, campaign_config),
-                "bench_trigger": _compared_trigger(campaign_config),
-            }
-        )
+        narrowed = _prompt_axes_only(session, campaign_config)
+        campaign_config = campaign_config.model_copy(update={"optimizer_narrowing": narrowed})
     return declare_run(
         campaign_config,
         root=session.store.root,
@@ -294,20 +282,21 @@ def _planned(
             dataset=session.measured_dataset,
         ),
         session=configured,
+        budget=cycle.config.optimization.budget,
     )
     refuse_unsendable(configured, plan.origin_point, partition.search)
     return plan
 
 
-def refuse_unstartable(plan: CyclePlan, budget: Budget, *, owed: str | None) -> None:
-    """What *plan* is refused under *budget*, its press's over its own: a route no rate prices under a dollar cap; and
-    a member the rounds walk stating the task in its call (`NodeMember.asks_task`) where *plan* holds no word of it: no
-    framing, none *owed* that its launch pays for, no reply form its origin asks. No round, none walks."""
+def refuse_unstartable(plan: CyclePlan, *, owed: str | None) -> None:
+    """What *plan* is refused under its budget: a route no rate prices under a dollar cap; and a member the rounds walk
+    stating the task in its call (`NodeMember.asks_task`) where *plan* holds no word of it: no framing, none *owed* that
+    its launch pays for, no reply form its origin asks. No round, none walks."""
     session, res = plan.session, plan.session.bound_resolution
-    if (refused := unpriced_refusal(res, budget)) is not None:
+    if (refused := unpriced_refusal(res, plan.budget)) is not None:
         raise refused
     asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
-    if owed or session.framing or not asking or plan.spec.whole_budget.over(budget).rounds == 0:
+    if owed or session.framing or not asking or plan.budget.rounds == 0:
         return
     if any(plan.origin.reply_asked(node) for node in res.chain.prompt_nodes()):
         return
@@ -379,24 +368,16 @@ def _rows_moved(session: Session) -> list[str]:
 
 
 def resolve_resume(
-    session: Session,
-    campaign: Campaign,
-    dataset: Sequence[Sample],
-    *,
-    raised: Budget | None = None,
-    forking: CycleConfig | None = None,
+    session: Session, campaign: Campaign, dataset: Sequence[Sample], *, forking: CycleConfig | None = None
 ) -> CyclePlan:
     """*session*'s cycle planned as it runs now, or, *forking*, the fork of it laid before its cut
-    (`bench/fork.py::fork_config`), refused where the campaign drifted alike; *raised* is the budget its press names."""
+    (`bench/fork.py::fork_config`), refused where the campaign drifted alike."""
     plan, drift = _resumed(session, campaign, dataset)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved:
         raise drift
-    campaigns, at = session.store.campaigns, CampaignCycle(campaign, session.cycle_id)
-    armed = campaigns.read_campaign_ceiling(campaign) if forking else campaigns.armed_budget(at)
-    if forking is not None:
-        plan = _planned(session, campaign.declaration.spec, campaign.declaration.purpose, dataset, forking)
-    refuse_unstartable(plan, armed.over(raised or Budget()), owed=None)
-    return plan
+    if forking is None:
+        return plan
+    return _planned(session, campaign.declaration.spec, campaign.declaration.purpose, dataset, forking)
 
 
 def _resumed(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> tuple[CyclePlan, ConfigDriftError]:
@@ -553,22 +534,30 @@ def _graded_on(res: Resolution, drawn: PartitionRecord, origin: str) -> tuple[Be
     return bench, drawn.cell_identity
 
 
+def _read_beside(plan: CyclePlan) -> list[Campaign]:
+    """The standing roots *plan* is read against in the campaign it joins: none whose place another takes."""
+    if (name := plan.campaign_name) is None:
+        return []
+    stores = plan.session.store
+    replaced = plan.places | set(stands_in(stores, name).values())
+    return [one for one in stores.campaigns.roots(name).held.values() if one.campaign_id not in replaced]
+
+
 def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     """Each plan's headline one quantity (`campaign.py::graded_apart`) with its campaign's, whose formula is the one most
-    live runs share, or the first plan's where none stands, under a name no standing root holds. A root whose place
-    another takes is not read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
-    controlled (`head_to_head.py::pair_guard`)."""
+    live runs share, or the first plan's where none stands, under a name no standing root holds. A copy stands where its
+    source does. What only searched apart mints: the read serves it as not controlled (`head_to_head.py::pair_guard`)."""
     first, stores, name = plans[0], plans[0].session.store, plans[0].campaign_name
     assert name is not None, "a root is asked alike of the campaign it joins"
     refuse_root_named(stores, name)
-    standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
+    standing = stores.campaigns.roots(name)
     graded = [_graded_on(plan.session.bound_resolution, plan.drawn, plan.origin_hash) for plan in plans]
 
     def stood(root: Campaign) -> tuple[BenchSet, CellIdentity]:
         res = resolved(stores, stores.campaigns.campaign_cycle(live := stores.campaigns.live_cycle(root.root_hop)))
         return _graded_on(res, drawn_partition(stores.campaigns, live), root.root_content_hash)
 
-    if read := [(stood(one), one) for one in standing.held.values() if one.campaign_id not in replaced]:
+    if read := [(stood(one), one) for one in _read_beside(first)]:
         declared = resolved(stores, read[0][1].root_cycle).grading_id(read[0][1].root_content_hash)
         shared = most_share([bench.evaluator_id for (bench, _), _ in read], declared)
         root, oldest = next((own, one) for own, one in read if own[0].evaluator_id == shared)
@@ -625,7 +614,7 @@ def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> Cyc
     return replace(again, copied=source, drawn=drawn, partition=drawn.restored(session.bank.samples))
 
 
-async def root_plans(
+def root_plans(
     session: Launch,
     layers: ConfigLayers,
     roots: Sequence[RootStart],
@@ -674,38 +663,18 @@ async def root_plans(
         if subject.candidate_id or (grades_origins and not root.lays and not elected(stores, source))
     )
     plans = [replace(plan, places=places) for plan in plans]
-    await refuse_unjoinable(plans)
-    return plans
-
-
-async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
-    """What the campaign *plans* join refuses of them, and of each comparison's: a budget that closes no round, and no
-    row held out to grade it on."""
+    if not copies and (beside := _read_beside(plans[0])):
+        # Its budget may pay for more or fewer: on other rows it would be read against none of them.
+        kept = len(drawn_partition(stores.campaigns, beside[0].root_hop).bench_ids)
+        plans = [plan.holding_out(kept) for plan in plans]
     _refuse_unalike(plans)
-    for plan in plans:
-        if not isinstance(plan.purpose, Compare):
-            continue
-        assert plan.campaign_name is not None
-        bound = await point_bound(plan.session, plan.origin_point, plan.partition.search)
-        measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.session.pipeline_params)
-        refuse_root_below_round(
-            f"{plan.label} of {plan.campaign_name}",
-            plan.session.bound_resolution,
-            search=len(plan.partition.search),
-            cell_usd=None if bound is None else bound.usd,
-            unpriced=() if bound is None else bound.unpriced,
-            measured_cell_usd=None if measured is None else measured.usd,
+    if any(isinstance(plan.purpose, Compare) and not plan.partition.bench for plan in plans):
+        raise OperatorInputError(
+            "A comparison grades on rows kept for the final check, which no root's search reads, and this start keeps none.",
+            code="roots_hold_out_none",
+            next_acts=(PlainAct(field="config.dataset_split.bench", value="N"),),
         )
-        if not plan.partition.bench:
-            raise OperatorInputError(
-                "A comparison grades on held-out rows and this start holds none out: add "
-                "--set config.dataset_split.bench=N. Those rows leave every root's search.",
-                code="roots_hold_out_none",
-            )
-
-
-def _compared_trigger(campaign_config: CampaignConfig) -> BenchTrigger:
-    return "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
+    return plans
 
 
 def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, dict[str, KeyLock]]:
@@ -837,17 +806,11 @@ class OriginIncompleteError(OperatorInputError):
 
     def __init__(self, gaps: tuple[FieldGap, ...]) -> None:
         self.gaps = gaps
-        fields = ", ".join(gap.field for gap in gaps) or "<none>"
+        fields = ", ".join(gap.typed for gap in gaps) or "<none>"
         super().__init__(
             f"origin incomplete, nothing minted — unresolved fields: {fields}",
             details={"gaps": [gap.model_dump() for gap in gaps]},
         )
-
-
-def assert_origin_ready(draft: DraftFile, pipeline: Resolution) -> None:
-    readiness = origin_readiness(draft, pipeline)
-    if not readiness.complete:
-        raise OriginIncompleteError(readiness.gaps)
 
 
 def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> DefinitionDocuments | None:
