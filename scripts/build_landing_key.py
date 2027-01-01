@@ -23,26 +23,13 @@ from promptpotter.domain.kinds import KindTable
 from promptpotter.domain.pipeline_params import CallPatch
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.landed import SHIPPED_KEY
-from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
+from promptpotter.infrastructure.store.file_kinds import Kind, Opaque, Shape
 from promptpotter.main import request_bodies
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.plugin_registry import BUILT_IN
 
-_DATA_ROOT_PATH = _REPO / "docs" / "specs" / "data-root.generated.json"
-
-_REGENERATE = "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`."
-
-_DATA_ROOT_DESCRIPTION = f"""\
-{_REGENERATE}
-
-Every SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns
-under the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops
-loading is dropped by the landing, which says so. Beside them, each shipped member's knob model
-(and a row-built one's data model), which a manifest shadow's row holds as open dicts, the
-report each shipped connector holds its rows to, which a cell row holds as an open dict, and
-every kind table's shapes, which a row reads by kind.
-"""
+_REGENERATE = "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`."
 
 
 def _schema(shape: Shape) -> object:
@@ -56,24 +43,10 @@ def row_schema(kind: Kind) -> dict[str, Any]:
     return {"fate": kind.fate.value, "patterns": list(kind.patterns), "shape": _schema(kind.shape)}
 
 
-def data_root() -> dict[str, Any]:
-    """The shapes a release must keep loading, or name a hand edit for."""
-    pinned = {k.name: row_schema(k) for k in KINDS if k.fate in (Fate.SURVIVOR, Fate.CACHE)}
-    return {
-        "description": _DATA_ROOT_DESCRIPTION,
-        "kinds": pinned,
-        "members": member_models(shipped_members()),
-        "reports": report_models(),
-        "panels": panel_models(),
-        "tables": kind_tables(rowless=True),
-    }
-
-
-def kind_tables(*, rowless: bool = False) -> dict[str, Any]:
+def kind_tables() -> dict[str, Any]:
     """Every kind table's shapes, by its name (`KindTable.every`): a load dispatches by kind through these alone,
-    a reply's or an optimizer state's as much as a ledger line's. *rowless*: only those no row's shape is."""
-    rows = {id(shape.model) for kind in KINDS if not isinstance(shape := kind.shape, TypeAdapter | Opaque)}
-    return {table._what: _hashed(table) for table in KindTable.every if not (rowless and id(table) in rows)}
+    a reply's or an optimizer state's as much as a ledger line's."""
+    return {table._what: _hashed(table) for table in KindTable.every}
 
 
 def member_models(registered: Iterable[tuple[str, object]]) -> dict[str, Any]:
@@ -179,37 +152,13 @@ def refuse_open_requests() -> None:
     assert opened <= {CallPatch.__name__}, f"request bodies keep unknown keys: {opened}"
 
 
-def _dumped(document: object, *, indent: int | None = None) -> str:
-    return json.dumps(document, indent=indent, ensure_ascii=False, sort_keys=True) + ("\n" if indent else "")
-
-
-def _by_row(document: dict[str, Any]) -> str:
-    """The data root at one line a row, so a diff of it names each row whose shape moved and nothing else."""
-    parts = [
-        f"  {json.dumps(part)}: "
-        + (
-            "{\n"
-            + ",\n".join(f"    {json.dumps(name)}: {_dumped(one)}" for name, one in sorted(rows.items()))
-            + "\n  }"
-            if isinstance(rows, dict)
-            else _dumped(rows)
-        )
-        for part, rows in sorted(document.items())
-    ]
-    return "{\n" + ",\n".join(parts) + "\n}\n"
-
-
 def main() -> int:
     refuse_open_requests()
-    for path, document in (
-        (_DATA_ROOT_PATH, data_root()),
-        # Shipped, so an entry reads the key its code lands under, never derives it.
-        (SHIPPED_KEY, {"description": _REGENERATE, **landing_key_table(shipped_members())}),
-    ):
-        # `sort_keys` so a registration reorder is not a diff.
-        content = _by_row(document) if path is _DATA_ROOT_PATH else _dumped(document, indent=2)
-        verb = "wrote" if replace_changed(path, content) else "unchanged"
-        print(f"{verb} {path.relative_to(_REPO)}")
+    # Shipped, so an entry reads the key its code lands under, never derives it.
+    document = {"description": _REGENERATE, **landing_key_table(shipped_members())}
+    # `sort_keys` so a registration reorder is not a diff.
+    content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    print(f"{'wrote' if replace_changed(SHIPPED_KEY, content) else 'unchanged'} {SHIPPED_KEY.relative_to(_REPO)}")
     return 0
 
 

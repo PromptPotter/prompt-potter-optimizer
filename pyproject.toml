@@ -63,7 +63,7 @@ api = [
     "uvicorn[standard]>=0.27.0",  # why kept: ASGI server for the API
     "sse-starlette>=2.4.1",    # why kept: EventSourceResponse owns the feed's SSE framing + heartbeat + teardown on client-disconnect/server-shutdown (patches uvicorn handle_exit, so one Ctrl+C shuts down clean)
     "cryptography>=50.0.0",    # why kept: RS256 / ES256 JWS verification for OIDC ID tokens (the identity foundation, docs/decisions.md § 0002). Floor past PYSEC-2026-35/36 + CVE-2026-26007, and now past GHSA-g6cj-pr64-35w5 (PKCS#7 Bleichenbacher oracle, fixed in 50.0.0).
-    "mcp>=2.3.0,<2.4",         # why kept: the API serves the host registry over Streamable HTTP at /mcp/ (`presentation/mcp/server.py::HttpDoor`); bounded as the `mcp` extra says.
+    "promptpotter[mcp]",       # why kept: the API serves the host registry over Streamable HTTP at /mcp/ (`presentation/mcp/server.py::HttpDoor`).
 ]
 excel = [
     # why kept: .xlsx ingest (`application/datasets/tabular_ingest.py::_xlsx_records`). Lazy behind `shared/extras.py::require_extra`,
@@ -148,17 +148,7 @@ all = [
     # what a developer installs by default, so anything listed becomes attack surface nobody
     # opted into. Reach for `.[all,dev,benchmarks]` when you actually fetch a public bank.
     # `harbor` is out for the same reason.
-    "fastapi>=0.119.0",
-    "opentelemetry-api!=1.46.0",
-    "starlette>=1.0.1",
-    "python-multipart>=0.0.27",
-    "scalar-fastapi>=1.0.0",
-    "uvicorn[standard]>=0.27.0",
-    "sse-starlette>=2.4.1",
-    "cryptography>=50.0.0",
-    "mcp>=2.3.0,<2.4",
-    "openpyxl>=3.1.0",
-    "xlrd>=2.0.1",
+    "promptpotter[api,excel]",
 ]
 dev = [
     "pytest>=8.0.0",          # why kept: test runner
@@ -210,12 +200,10 @@ promptpotter = [
     "connectors/resources/*.patch",  # + the patches it applies
     "assets/optimizers/*/*.yaml",   # one pipeline manifest per optimizer
     "assets/checkin/*.yaml",        # the bench's check-in node
-    "assets/checkin/*.json",        # + its generated schema registry
     "assets/free_tier.yaml",        # what a free account may run
     "assets/model_catalogue.yaml",  # the shipped model rows the host's catalogue lies over
     "assets/behaviour_keys.json",   # each built-in optimizer's fingerprint (offline_run.py)
-    "assets/estimator_corpus.json", # + the estimator's input its key names (optimizer_contract.py)
-    "infrastructure/landing_key.json",  # the key a data root lands under (build_specs.py)
+    "infrastructure/landing_key.json",  # the key a data root lands under (build_landing_key.py)
     "assets/datasets/**/*.yaml",    # dataset definitions, family and install defaults
     "assets/datasets/**/*.md",      # + task framing and READMEs
     "assets/panels/**/*",           # Harbor task templates a panel recipe lays per row

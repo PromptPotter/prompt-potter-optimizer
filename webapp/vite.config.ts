@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from "vite";
+import { SERVED_CONTRACT } from "./lib/api/types.generated.ts";
 import { brandOf, softwareApplicationLd, type Brand } from "./lib/brand-of.ts";
 import { STORAGE_KEYS } from "./lib/storage-keys.ts";
 
@@ -175,7 +176,8 @@ function shell(brand: Brand): Plugin {
         icons: [{ src: "/brand/app-icon-pot-512.png", sizes: "512x512", type: "image/png" }],
       };
       this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: JSON.stringify(manifest) });
-      this.emitFile({ type: "asset", fileName: BUILD_SOURCE, source: JSON.stringify({ webapp_tree: webappTree() }) });
+      const source = { webapp_tree: webappTree(), served_contract: SERVED_CONTRACT };
+      this.emitFile({ type: "asset", fileName: BUILD_SOURCE, source: JSON.stringify(source) });
     },
   };
 }
