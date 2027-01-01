@@ -332,8 +332,8 @@ class OpenForkDraftPayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Co
                 "names no candidate; fork without keep_rounds to start from one"
             )
         refuse_past("fork", self.start.config)
-        if self.start.came_from is not None:
-            raise ValueError("a fork is cut at its own `address`, `round` and `candidate_id`, never `came_from`")
+        if self.start.came_from is not None or self.start.written:
+            raise ValueError("a fork is cut at its own `address`, `round` and `candidate_id`: it names no other source")
         if self.keep_rounds and self.start.origin_prompts:
             raise ValueError(
                 "keep_rounds lifts the parent's round 0 as its origin, so the start must not "

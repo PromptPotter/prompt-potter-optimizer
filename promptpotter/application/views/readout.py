@@ -89,7 +89,7 @@ from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.infrastructure.store.io import append_lines
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.stores import Stores, press_words
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.terminal_text import strip_terminal
@@ -253,6 +253,7 @@ class ReadoutProjection(CheckinReadout):
                     proposer=self._proposing.node,
                     held=self._cycle.standing.through(record.round),
                     arms=[arm.state for arm in self._arms(record.round).values()],
+                    who=press_words(self._stores, named=False),
                 )
             case _:
                 rendered = to_text(record.phase, act)
@@ -396,12 +397,14 @@ class ReadoutProjection(CheckinReadout):
 
     def _handle_arm(self, record: ArmRecord) -> None:
         state = record.state
+        # A reference re-read is no arm the round proposed: its numbers print on the verdict line; a start says its writer.
+        if not state.role.is_proposal:
+            if isinstance(state, Measuring) and record.round == 0:
+                self._write("\n".join(change_lines(changed_from(state, {}, press_words(self._stores, named=False)))))
+            return
         # A proposal's line is its variation chain; one with none says nothing yet.
         if isinstance(state, Proposed) and state.individual.lineage.variations:
             self._say()
-            return
-        # A reference re-read is no arm the round proposed: its numbers print on the verdict line.
-        if not state.role.is_proposal:
             return
         match state:
             case Measuring():
@@ -409,7 +412,8 @@ class ReadoutProjection(CheckinReadout):
                 if (row := self.told.said) is not None and row.said.detail:
                     self._say()
                 assert state.position is not None
-                moved = changed_from(state, self._cycle.standing.through(record.round))
+                who = press_words(self._stores, named=False)
+                moved = changed_from(state, self._cycle.standing.through(record.round), who)
                 self._write(fmt_individual_header(state, state.position.total, moved))
             case Cut() | Measured():
                 self.on_arm_concluded(state, record.round, record.arm)
