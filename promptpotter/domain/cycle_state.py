@@ -515,9 +515,14 @@ class Hand(NamedTuple):
     since: int
 
     @classmethod
-    def of(cls, act: ArmActRecord, arm: StandingArm | None = None) -> Hand:
+    def of(cls, act: ArmActRecord, arm: StandingArm | None = None, gate: ArmsGate | None = None) -> Hand:
         cut = "a candidate" if arm is None or act.arm is None else arm_name(act.arm, arm.state, act.round or 0).label
         said = ARM_ACT_INFO[act.act].said
+        if act.changed and gate is not None:
+            wrote = f" and wrote {act.wrote} more" if act.wrote else ""
+            said = f"changed {act.changed} of {len(gate.drafts)} drafts{wrote} in round {{round}}"
+        elif gate is not None and gate.drafts and not act.wrote:
+            said = f"left out some of the {len(gate.drafts)} drafts of round {{round}}"
         return cls(act, said.format(round=act.round, arm=cut, moved=moved_words(act.was, act.now)), act.round or 0)
 
     @property
@@ -629,7 +634,7 @@ class CycleState:
             self._waiting = record.waiting if isinstance(record, FlightRecord) else None
         if isinstance(record, ArmActRecord) and record.round is not None:
             arm = None if record.arm is None else self.standing.at(record.round).arms.get(record.arm)
-            self.hands.append(Hand.of(record, arm))
+            self.hands.append(Hand.of(record, arm, self.narration.gate))
         if isinstance(record, _LIMITS):
             self._limits.feed(record)
         if isinstance(record, _AUDITED):

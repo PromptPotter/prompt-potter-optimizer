@@ -74,6 +74,17 @@ function Changed({ change: { kind, lines }, signed }: { change: Change; signed: 
   );
 }
 
+/** A text being typed, as the one run of sentences it moves: nothing is served of it until it is sent. */
+export function typedChange(at: string, was: string, now: string): Change {
+  const [a, b] = [was, now].map((text) => text.split(/\n+|(?<=[.!?])\s+/).filter(Boolean)) as [string[], string[]];
+  const alike = (x: string[], y: string[]) => [...x, null].findIndex((text, i) => text !== y[i]);
+  const head = alike(a, b);
+  const tail = alike(a.slice(head).reverse(), b.slice(head).reverse());
+  const run = (sign: Line["sign"], texts: string[]) => texts.map((text) => ({ sign, text, by: null }));
+  const moved = [...run("gone", a.slice(head, a.length - tail)), ...run("new", b.slice(head, b.length - tail))];
+  return { at, kind: "prompt", lines: [...run("same", a.slice(0, head)), ...moved, ...run("same", a.slice(a.length - tail))] };
+}
+
 const nodeOf = (at: string) => at.slice(0, at.lastIndexOf("."));
 
 // `written` is who wrote the whole of it, so of each block whose lines name nobody.
