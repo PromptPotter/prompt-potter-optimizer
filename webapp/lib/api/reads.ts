@@ -11,7 +11,6 @@ import {
   type ReadDescriptor,
   type ReadResult,
 } from "../read-cache";
-import type { StartCheckinOptions } from "./commands";
 import {
   type NestedPipelineRef,
   type ExportTier,
@@ -51,7 +50,6 @@ export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;
 // The body of each read whose subject exists nowhere on disk yet: a press asked as its form holds it, nothing started.
 interface ReadAsks {
   "cycle-fork-preview": ForkAsk;
-  "draft-start-preview": StartCheckinOptions;
   "start-preview": CommandPayloads["mint-campaign"];
 }
 
