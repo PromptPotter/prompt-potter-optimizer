@@ -30,7 +30,7 @@ from promptpotter.domain.campaign import (
     ListingLifecycle,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.checkin_draft import DraftFile
+from promptpotter.domain.checkin_draft import DraftFile, ForkBasis
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
@@ -478,19 +478,20 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
     """An open check-in as a campaign: its spend is what the check-in cost."""
     spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id))
     dataset, discard = draft.dataset_name, CommandKind.DISCARD_DRAFT
+    said = "unstarted fork" if isinstance(draft.basis, ForkBasis) else "unstarted"
     return UnstartedCampaign(
         address=draft.draft_id,
         parent=None,
         label=draft.slug,
         tags=[
             HierarchyTag(kind="dataset", value=dataset, label=dataset),
-            HierarchyTag(kind="lifecycle", value="unstarted", label="unstarted"),
+            HierarchyTag(kind="lifecycle", value="unstarted", label=said),
         ],
         figures=[_spend_figure(stores, "spend_lifetime", "Spent", spent)],
         lines=[],
         span=HierarchySpan(opened_at=draft.created_at, last_at=draft.updated_at),
         acts=[Act.deletes(discard, draft.slug, {"draft_id": draft.draft_id})]
-        if discard in filable(stores.identity)
+        if draft.acts_as(discard) in filable(stores.identity)
         else [],
     )
 
