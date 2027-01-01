@@ -259,7 +259,7 @@ export function Forest({
           {laneList.map((l) => {
             const cycle = l.cycle;
             const { spawn } = cycle.facts;
-            const selection = figureOf(cycle, "selection");
+            const result = figureOf(cycle, "result");
             const isEmpty = l.candidates.length === 0;
             const rounds = figureOf(cycle, "rounds");
             const verb = l.expanded ? "Collapse" : "Expand";
@@ -282,7 +282,7 @@ export function Forest({
                   {spawn?.said.value ? ` · ${spawn.said.value}` : ""}
                   {spawn?.said.detail ? `\n${spawn.said.detail}` : ""}
                   {` · ${cycle.state.status.label}`}
-                  {selection ? ` · ${selection.label}: ${selection.value}` : ""}
+                  {result ? ` · ${result.label}: ${result.value}${result.sub ? ` (${result.sub})` : ""}` : ""}
                   {isEmpty
                     ? "\nNo post-divergence rounds — use Clean up in the header to prune"
                     : `\n${rounds ? `${rounds.label}: ${rounds.value} · ` : ""}click row to ${l.expanded ? "collapse" : "expand"}`}

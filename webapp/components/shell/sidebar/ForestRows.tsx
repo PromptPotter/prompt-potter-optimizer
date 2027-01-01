@@ -347,7 +347,7 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
 function CycleRow({ node, row }: RowProps<"cycle">) {
   const { cycle, archived } = node;
   const selected = useIsViewed(cycle.address);
-  const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
+  const result = figureOf(cycle, "result");
   const press = archived ? undefined : () => navigate({ cycle: cycle.address }, { resume: true });
   return (
     <RowHoverCard card={cycle}>
@@ -357,7 +357,8 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
             <span className="sidebar-tree-name">{cycle.label}</span>
             <span className="sidebar-tree-meta sidebar-tree-meta-marked">
               <PhaseMark status={cycle.state.status} />
-              <span title={lift}>{lift}</span>
+              <span>{result?.value ?? PLACEHOLDER}</span>
+              {result?.sub && <span className="text-dim">{result.sub}</span>}
             </span>
           </span>
         </span>
