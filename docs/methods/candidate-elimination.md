@@ -60,8 +60,10 @@ right answers over the prompt in hand (right and within each limit the goal sets
 and the run's `goal` names the one thing that counts next, `then`: the price, or the time.
 
 - An arm is worth its `lead` less `n/100 · log2(factor)` (`RunGoal.charge`): *n* is the goal's `more_right`, 3 as
-  shipped and 0 where it is null, and *factor* what the arm takes over what the prompt in hand takes, on the rows both
-  answered (`RunGoal.taken`). A factor under 1 adds: half the price is worth what twice the price costs.
+  shipped and 0 where it is null, and *factor* what the arm takes over what the prompt in hand takes, each the middle
+  one of the rows both answered (`RunGoal.taken`): by the mean, a new text's first answers, billed before a host caches
+  it, charged it 2.6 right in 100 too much, over 106 winners' final tests (2027-01-01). A factor under 1 adds: half the
+  price is worth what twice the price costs.
 - The arm worth the most leads; of two level, the cheaper (or faster); level again, the one read on more cells, then the first walked.
 - It is crowned where it is worth more than the prompt in hand, or as much and cheaper (or faster). With fewer right
   it is `Election.traded`, in words. One with no fewer right that is worth less, or as much and dearer, is

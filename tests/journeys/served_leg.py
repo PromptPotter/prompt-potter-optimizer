@@ -10,7 +10,7 @@ from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from math import isclose, log2
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, median
 from typing import Any, NamedTuple
 
 from last_green import CONTROLLED, NESTED
@@ -871,8 +871,9 @@ def a_cut_reply_is_finished_from_its_notes(leg: ServedLeg) -> Iterator[str]:
 def the_winner_is_worth_its_price(leg: ServedLeg) -> Iterator[str]:
     """The loss: a round crowns a prompt that is no better than the one in hand, or a dear one. Of the rows a filed
     round's arm and the prompt in hand both answered, off their raw lines: an answer right counts 1, at twice the
-    goal's price limit 3/4 of it; of that lead twice the price costs `more_right` in 100, half pays as much back; the
-    most left leads, and is crowned exactly where anything is. Without a `more_right` price parts equals alone."""
+    goal's price limit 3/4 of it; of that lead twice the price, each side's the median of its bills on those rows,
+    costs `more_right` in 100, half pays as much back; the most left leads, and is crowned exactly where anything is.
+    Without a `more_right` price parts equals alone."""
     cases = set[str]()
     for cycle in leg.cycles:
         rows: defaultdict[tuple[int, str], dict[str, tuple[float, float | None]]] = defaultdict(dict)
@@ -896,7 +897,7 @@ def the_winner_is_worth_its_price(leg: ServedLeg) -> Iterator[str]:
                     continue
                 kept = [_kept(*own[k], goal["within_usd"]) - _kept(*held[k], goal["within_usd"]) for k in both]
                 prices = [(a, b) for k in both if (a := own[k][1]) is not None and (b := held[k][1]) is not None]
-                paid, other = (fmean(side) for side in zip(*prices, strict=True)) if prices else (0.0, 0.0)
+                paid, other = (median(side) for side in zip(*prices, strict=True)) if prices else (0.0, 0.0)
                 right[arm] = (round(fmean(kept), 9), fmean(own[k][0] - held[k][0] for k in both))
                 if (each := goal["more_right"]) is None:
                     read[arm] = (right[arm][0], round(other - paid, 12))

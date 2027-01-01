@@ -1,7 +1,7 @@
 import math
 from collections.abc import Collection, Mapping
 from enum import StrEnum
-from statistics import fmean
+from statistics import median
 from typing import Annotated, Literal, NamedTuple, assert_never, get_args
 
 from pydantic import Field
@@ -115,8 +115,9 @@ class RunGoal(FrozenModel):
         return fitness + "".join(kept)
 
     def taken(self, arm: CellSheet, in_hand: CellSheet) -> Taken | None:
-        """What *arm* took of what the goal names next beside the prompt in hand, a cell's mean over the rows both
-        answered; ``None`` where no such row reports it. A time under the answer time counts as that."""
+        """What *arm* took of what the goal names next beside the prompt in hand, the middle one of the rows both
+        answered: a new text's first answers are billed before a host holds it, which a mean would charge it for.
+        ``None`` where no such row reports it. A time under the answer time counts as that."""
         channel, floor = ("cost", 0.0) if self.then == "price" else ("latency", self.within_s or 0.0)
         own, other = (
             {
@@ -127,7 +128,7 @@ class RunGoal(FrozenModel):
             for sheet in (arm, in_hand)
         )
         both = own.keys() & other.keys()
-        return Taken(arm=fmean(own[k] for k in both), in_hand=fmean(other[k] for k in both)) if both else None
+        return Taken(arm=median(own[k] for k in both), in_hand=median(other[k] for k in both)) if both else None
 
     def charge(self, taken: Taken) -> float:
         """What *taken* costs an arm of its lead: `more_right` in 100 a doubling, handed back a halving, so many small
