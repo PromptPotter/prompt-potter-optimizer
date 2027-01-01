@@ -4,16 +4,25 @@ import base64
 import json
 import math
 from bisect import bisect_left
-from functools import partial
+from collections.abc import Callable
+from functools import lru_cache, partial
 
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import CycleState, RayRow
 from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
 from promptpotter.infrastructure.store.lineage_queries import Family, FamilyCycle
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.read_model import LedgerSpan, read_fold
 
 # The cycle's `Subject.address`, not the walk's rank: a rank is request-relative, so cursors would not compare.
 RayCursor = tuple[float, str, int]
+
+
+@lru_cache(maxsize=1024)
+def _paged(
+    inner: bool, below: tuple[float, float] | None, keep: int
+) -> Callable[[CycleState], tuple[list[RayRow], bool]]:
+    """One read a page, the same at every ask of it, so `read_fold` keeps its answer."""
+    return partial(CycleState.ray_page, inner=inner, below=below, keep=keep)
 
 
 def _page(cycle: FamilyCycle, key: str, keep: int, bound: RayCursor | None) -> tuple[list[RayRow], bool]:
@@ -23,8 +32,8 @@ def _page(cycle: FamilyCycle, key: str, keep: int, bound: RayCursor | None) -> t
     if bound is not None:
         epoch, path, offset = bound
         below = (epoch, math.inf if key < path else offset if key == path else -1)
-    read = partial(CycleState.ray_page, inner=cycle.depth > 0, below=below, keep=keep)
-    return LedgerIndex.of(cycle.store.campaigns.ledger(cycle.path[-1])).view(CycleState, read=read)
+    span = LedgerSpan(cycle.store.campaigns.ledger(cycle.path[-1]))
+    return read_fold(span, CycleState, _paged(cycle.depth > 0, below, keep))
 
 
 def _encode_ray_cursor(key: RayCursor) -> str:
@@ -87,17 +96,23 @@ def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) ->
     pool: list[tuple[RayCursor, FamilyCycle, RayRow]] = []
     truncated = False
 
-    for cycle in family.cycles:
+    # The latest first: once the window is full, a cycle silent since before its oldest row holds none of it, nor does any
+    # after, so no ledger past those is read.
+    for cycle in sorted(family.cycles, key=lambda cycle: cycle.last_at, reverse=True):
+        if before is not None and cycle.first_at > before[0]:
+            continue
+        if len(pool) == limit and cycle.last_at < pool[0][0][0]:
+            truncated = True
+            break
         key = Subject.of(cycle.path).address
         rows, dropped = _page(cycle, key, limit, before)
         truncated = truncated or dropped
         for row in rows:
             pool.append(((row.epoch, key, row.offset), cycle, row))
-
-    pool.sort(key=lambda entry: entry[0])
-    if len(pool) > limit:
-        pool = pool[-limit:]
-        truncated = True
+        pool.sort(key=lambda entry: entry[0])
+        if len(pool) > limit:
+            pool = pool[-limit:]
+            truncated = True
 
     # Family-wide: a cycle whose inner run beats is not silent.
     heard = sorted(
