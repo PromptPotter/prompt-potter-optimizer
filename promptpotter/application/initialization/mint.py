@@ -55,7 +55,7 @@ from promptpotter.application.scoring.sample_measurement import refuse_unsendabl
 from promptpotter.application.session import Launch, Session, read_before, root_source
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition, partition_bank
+from promptpotter.domain.bench import BankPartition, partition_bank, ranked
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -263,15 +263,18 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
     res, config = configured.bound_resolution, cycle.config
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, res.chain)
-    # A seat's bank less what the writers of its start read: no split of it asks one.
-    read = frozenset(session.seat.read or ()) if session.seat else frozenset[int]()
-    unread = [row for row in session.bank.samples if row.id not in read]
-    partition = partition_bank(unread, config.dataset_split, seed=config.run_seed)
     if isinstance(session, Session):
-        partition = replace(partition, shown_ids=session.drawn.shown_ids)
-    elif (shown := res.optimizer.questions_shown(len(partition.answered))) > 0:
-        came_from = cycle.own_start.came_from if cycle.own_start else None
-        partition = partition.showing(shown, read=read_before(session.store, came_from))
+        learnt = {row.key for row in session.drawn.training}
+        rows = [row for row in session.bank.asked if row.key in learnt]
+        partition = replace(session.drawn, training=ranked(rows, seed=config.run_seed))
+    else:
+        # A seat's bank less what the writers of its start read: no split of it asks one.
+        gone = frozenset(session.seat.read or ()) if session.seat else frozenset[int]()
+        rows = [row for row in session.bank.samples if row.id not in gone]
+        read = read_before(session.store, cycle.own_start.came_from if cycle.own_start else None)
+        partition = partition_bank(rows, config.dataset_split, seed=config.run_seed, read=read)
+        if (shown := res.optimizer.questions_shown(len(partition.answered))) > 0:
+            partition = partition.showing(shown, read=read)
     # A filed cut its races have used up ends its run between rounds (`round.py::rounds_end`).
     if not (isinstance(session, Session) and partition.shown):
         refuse_search_split_below_round(res, partition)
@@ -289,12 +292,12 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
         pipeline_params=configured.pipeline_params,
         schema=res.declared,
     )
-    shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    shots = {key for prompt in origin.prompts.values() for key in prompt.shots} - {row.key for row in partition.demo}
     # A row it quotes that was taken out since stays its example: no split asks it, so none grades it.
     kept = [row for row in session.bank.samples if row.taken_out and row.key in shots]
     partition = replace(partition, demo=(*partition.demo, *kept))
     # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
-    if strays := shots - {row.key for row in partition.demo}:
+    if strays := shots - {row.key for row in kept}:
         raise OperatorInputError(
             f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
             "where they may be graded: start it on the split it was found on",
