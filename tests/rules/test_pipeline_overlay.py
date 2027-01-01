@@ -29,15 +29,15 @@ def test_a_cycle_runs_each_start_over_its_parents() -> None:
 def test_a_steer_the_campaign_never_sanctioned_cannot_pass_as_a_clean_fork() -> None:
     sanctioning = {"l1_generate": ["openai/gpt-oss-120b"]}
     sanctioned = {"model": "openai/gpt-oss-120b"}
-    for steer, babysat, why in (
-        ({"l1_generate": sanctioned}, False, "a sanctioned responder was graded a babysit act"),
+    for steer, locked_out, why in (
+        ({"l1_generate": sanctioned}, False, "a sanctioned responder's answers were kept off the ruler"),
         ({"l1_generate": {"temperature": 0.9}}, False, "an axis edit read as a steer of WHO ANSWERS"),
         ({"l1_generate": {"model": "deepseek/deepseek-v4"}}, True, "an unsanctioned responder passed"),
         ({"l2_context": sanctioned}, True, "a node never narrowed sanctioned a model"),
         ({"l1_generate": {"route_order": ["a", "b"]}}, True, "a cost lever passed as clean"),
     ):
-        assert steers_disallowed_model(sanctioning, steer) is babysat, why
-    assert not steers_disallowed_model({}, {}), "an empty steer is not a babysit act"
+        assert steers_disallowed_model(sanctioning, steer) is locked_out, why
+    assert not steers_disallowed_model({}, {}), "an empty steer locks no model out"
     # A served row is bound by the one predicate the verdict reads.
     assert [pickable(k, steer_bound=True) for k in ("model", "provider", "temperature")] == [
         "permitted",

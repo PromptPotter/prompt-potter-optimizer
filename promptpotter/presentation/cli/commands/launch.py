@@ -525,7 +525,7 @@ async def _fork(
     args: argparse.Namespace, dispatcher: CommandDispatcher, payload: OpenForkDraftPayload
 ) -> CommandResult:
     """The fork *payload* opens as a draft, started here, or dropped where it does not start. C0 is INHERITED; a steer
-    to a non-PERMITTED model needs ``campaign.babysit``, else only warned. The cap is the authorization; the prompt is
+    to a non-PERMITTED model needs ``campaign.hands_on``, else only warned. The cap is the authorization; the prompt is
     a courtesy, and a non-TTY run (None) proceeds on it."""
     opened = await dispatcher.answer(campaign_acts.open_fork_draft, CommandCall(payload, door=Door.TERMINAL))
     draft_id, fork, config = opened.result.draft_id, opened.result.fork, payload.start.config
@@ -537,7 +537,7 @@ async def _fork(
             permitted = "; ".join(f"{n}: {', '.join(models) or 'none'}" for n, models in sorted(fork.permitted.items()))
             outside = STEER_OUTSIDE_INFO[fork.steer]
             print(f"\n⚠  {outside.title}\n   Asked: {steered}. Permitted models: {permitted}.\n   {outside.detail}\n")
-            if _confirmed("Proceed with the babysit steer?") is False:
+            if _confirmed("Proceed with the hands-on steer?") is False:
                 raise SystemExit("Cancelled. The active campaign is unchanged.")
         launched = await _launch(
             args, dispatcher, StartForkPayload(draft_id=draft_id, on_divergence=args.on_divergence)

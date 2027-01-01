@@ -1,11 +1,12 @@
 """A fork is a new CYCLE in the SAME campaign, flat under ``cycles/``, never nested under its parent."""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from promptpotter.application.jobs.launcher.opening import land_job
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import cycle_config, declared_config, drawn_partition, permitted_models
+from promptpotter.application.pipeline_resolve import cycle_config, declared_config, drawn_partition
 from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
@@ -15,12 +16,11 @@ from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
-from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
-from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.spend import CYCLE_AXES, Budget
@@ -98,9 +98,10 @@ def cut_fork(
     *,
     named: RoundArm | None = None,
     own: LaidSpan,
+    acts: Sequence[ArmActRecord] = (),
 ) -> CycleHop:
-    """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``; *ask* is filed as
-    given. Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
+    """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``; *ask* and the *acts*
+    of the person who asked it are filed as given. Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
     campaign_store = stores.campaigns
     direction = ask.direction
     # Only a superseding cut continues the parent's line, so only it lifts the parent's rounds.
@@ -123,16 +124,13 @@ def cut_fork(
     edge = fork_edge(standing, fork_from_round, named)
     campaign = campaign_store.campaign(parent.campaign_id)
     child = parent.model_copy(update={"cycle_id": _sibling_id(campaign.root_cycle_id, parent, ask)})
-    # Decided before anything is written: a refusal here leaves no minted, unstamped child.
-    # A line steered outside what its campaign permits, which every fork of it carries.
-    laid = fork_config(stores, CampaignCycle(campaign, parent.cycle_id), own)
-    babysat = laid.steers_outside(permitted_models(stores, campaign))
+    # Laid before anything is written: a refusal here leaves no minted child.
+    fork_config(stores, CampaignCycle(campaign, parent.cycle_id), own)
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
     if new_dir.exists():
         raise FileExistsError(f"forked cycle dir already exists: {new_dir}")
-    # The fork's first record: the cut, its edge, the start and the babysat stamp (decisions.md § 0005) land
-    # as one fact. It adopts its parent's lines as they stand; a parent still running appends past them.
+    # The fork's first record, one fact. It adopts its parent's lines as they stand; a parent still running appends past them.
     mint_cycle(
         stores,
         child,
@@ -145,7 +143,7 @@ def cut_fork(
             start=own.start,
             cut=own.cut,
             blocks=own.blocks,
-            babysat=babysat,
+            acts=tuple(acts),
         ),
     )
     return child
@@ -158,6 +156,7 @@ def cut_run_fork(
     *,
     named: RoundArm | None = None,
     rebased: ConfigPatch | None = None,
+    acts: Sequence[ArmActRecord] = (),
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job landed on the child
     and the parent's REBASED stop filed: no sweep or launch reads the parent unheld and unended. Its purse is its run's, so no money moves. A rebase's start is what the line has left under what it *rebased*;
@@ -175,7 +174,7 @@ def cut_run_fork(
             asked = [Layer("left", {"optimization": {"budget": left}}), Layer("rebased", rebased.stated)]
             laid_as_one = fold_layers(CAMPAIGN_RULE, asked, as_patch=True).document
             start = CycleStart(config=ConfigPatch.model_validate(laid_as_one))
-        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, own=LaidSpan(start=start))
+        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, own=LaidSpan(start=start), acts=acts)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
@@ -195,10 +194,11 @@ def cut_run_fork(
     return fork
 
 
-def cut_operator_fork(stores: Stores, payload: OpenForkDraftPayload, own: LaidSpan) -> CycleHop:
-    """The operator's cut, on its *own* span as `fork_draft.py::fork_lay` laid it."""
+def cut_operator_fork(stores: Stores, payload: OpenForkDraftPayload, own: LaidSpan, command_id: str) -> CycleHop:
+    """The operator's cut, on its *own* span as `fork_draft.py::fork_lay` laid it, asked by *command_id*."""
     hop = payload.hop
     keep, at = payload.keep_rounds, payload.round
+    cut = at if keep else 0
     ask = ForkSpec(
         trigger=ForkTrigger.OPERATOR_REWIND if keep else ForkTrigger.OPERATOR_STEERED,
         reason=payload.reason
@@ -208,7 +208,8 @@ def cut_operator_fork(stores: Stores, payload: OpenForkDraftPayload, own: LaidSp
             else f"operator-steered fork from {hop.cycle_id}"
         ),
     )
-    return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), own=own)
+    act = ArmActRecord(act=ArmAct.REWIND if keep else ArmAct.FORK, round=cut, command_id=command_id)
+    return cut_fork(stores, hop, cut, ask, named=named_candidate(payload), own=own, acts=[act])
 
 
 def named_candidate(payload: OpenForkDraftPayload) -> RoundArm | None:
@@ -219,25 +220,25 @@ def named_candidate(payload: OpenForkDraftPayload) -> RoundArm | None:
 
 def binding_run_limits(
     stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState
-) -> RunLimits | None:
+) -> Budget | None:
     """``None`` on a cycle that has declared no wiring yet."""
     limits = stores.campaigns.run_limits(at)
     return None if limits is None else next_launch_limits(stores, at, config, run, limits)
 
 
 def next_launch_limits(
-    stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState, limits: RunLimits
-) -> RunLimits:
-    """A next launch keeps the run's optimizer limits under the budget it would be admitted at."""
+    stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState, limits: Budget
+) -> Budget:
+    """The budget a next launch would be admitted at; a run in flight keeps its *limits*."""
     if config is not None and not run.producer.appending:
-        return limits.model_copy(update={"budget": config.optimization.budget.over(stores.campaigns.armed_budget(at))})
+        return config.optimization.budget.over(stores.campaigns.armed_budget(at))
     return limits
 
 
-def rounds_remainder(stores: Stores, hop: CycleHop, limits: RunLimits | None) -> ForkRemainder:
+def rounds_remainder(stores: Stores, hop: CycleHop, limits: Budget | None) -> ForkRemainder:
     return ForkRemainder.of(
         rounds_closed=closed_after_origin(list(stores.campaigns.standing_rounds(hop, moment=None).rounds)),
-        rounds=None if limits is None else limits.budget.rounds,
+        rounds=None if limits is None else limits.rounds,
     )
 
 

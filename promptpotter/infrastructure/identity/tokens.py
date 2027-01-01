@@ -157,5 +157,9 @@ def drop_account(path: Path, user_id: str) -> None:
             doc.save(_file(kept))
 
 
+def torn_rows(path: Path) -> int:
+    return len(_held(Doc(path, TokensFile).load()).torn)
+
+
 def token_of(path: Path, plaintext: str) -> ApiToken | None:
     return _held(Doc(path, TokensFile).load()).tokens.get(_digest(plaintext))

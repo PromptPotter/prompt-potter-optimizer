@@ -337,7 +337,7 @@ function lockReason(row: ConfigRow, readOnly: boolean): string {
       "Never a search axis — the gateway and the route are cost levers set against a measured capture.";
     return readOnly
       ? `${held} Locked on this fork.`
-      : `${held} You can still set it on this fork (a babysit edit).`;
+      : `${held} You can still set it on this fork (a hands-on edit).`;
   }
   if (row.held) {
     return "The dataset offers this as a search axis and it is locked here. Open its lock on a fork or a new campaign to search it.";

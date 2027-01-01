@@ -63,7 +63,7 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import BadRequestError, PotterError
-from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
+from promptpotter.shared.identity import CAMPAIGN_HANDS_ON_CAP, has_capability
 from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
@@ -147,16 +147,15 @@ class SteerOutsideInfo(NamedTuple):
 
 STEER_OUTSIDE_INFO: Worded[SteerOutside, SteerOutsideInfo] = Worded(
     {
-        "babysat": SteerOutsideInfo(
-            "This steer leaves what the campaign permits, so the branch is marked babysat.",
-            "Steering to it marks this branch — and every round after it — operator-babysat: a "
-            "head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. "
-            "Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.",
+        "hands_on": SteerOutsideInfo(
+            "This steer leaves what the campaign permits, so no difficulty ruler learns from its answers.",
+            "Its cells replay wherever the same configuration is measured. Pick a permitted model to have them teach "
+            "which questions are hard.",
             "warn",
         ),
         "refused": SteerOutsideInfo(
             "This steer leaves what the campaign permits.",
-            "Steering outside it is a babysit act this account may not take. Pick a permitted model.",
+            "Steering outside it is a hands-on act this account may not take. Pick a permitted model.",
             "danger",
         ),
     }
@@ -332,7 +331,7 @@ def _cycle_demo(stores: Stores, hop: CycleHop) -> Sequence[Sample] | None:
 
 def node_rows(stores: Stores, res: Resolution, *, steer_bound: bool = False) -> dict[str, list[NodeConfigParam]]:
     """*steer_bound*: whether a steer binds the reader to what `pickable` leaves it, a campaign
-    read by an account without `campaign.babysit`; a draft sets what it permits, so none binds."""
+    read by an account without `campaign.hands_on`; a draft sets what it permits, so none binds."""
     return res.schema.node_config_schema(
         steer_bound=steer_bound,
         laid=res.param_fold,
@@ -420,7 +419,7 @@ def resolve_pipeline_for_fork(
     return _response(
         stores,
         forked,
-        steer_bound=not has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP),
+        steer_bound=not has_capability(stores.identity, CAMPAIGN_HANDS_ON_CAP),
         campaign_id=draft_id,
         cycle_id="",
         dataset_name=at.campaign.dataset_name,
@@ -436,7 +435,7 @@ def resolve_pipeline_for_campaign(stores: Stores, campaign: Campaign, *, at: Sub
     return _response(
         stores,
         res,
-        steer_bound=not has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP),
+        steer_bound=not has_capability(stores.identity, CAMPAIGN_HANDS_ON_CAP),
         campaign_id=campaign.campaign_id,
         cycle_id=on.cycle_id,
         dataset_name=campaign.dataset_name,
