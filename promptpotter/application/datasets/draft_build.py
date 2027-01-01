@@ -446,10 +446,9 @@ def setup_rows(
     ]
     campaign: list[SetupRow | SetupGroup] = [paid_by]
     if isinstance(draft.basis, UploadBasis):
-        said = "The search never reads them. The run asks them of its start prompt and its winner, out of its budget."
+        said = "Questions no round reads. For the final result, the start prompt and the winner are asked them, out of the budget."
         at, split = "config.dataset_split.bench", config.dataset_split
-        title = "Rows kept for the final check"
-        campaign.append(_row(at, title, split.bench, off=type(split), required=True, description=said))
+        campaign.append(_row(at, "Test set", split.bench, off=type(split), required=True, description=said))
     caps: list[SetupRow | SetupGroup] = []
     for axis, cap in CAP_AXIS_INFO.items():
         stands = "none" if (held := getattr(bound, axis)) is None else f"{held / cap.scale:.10g}"

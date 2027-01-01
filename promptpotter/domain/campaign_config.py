@@ -253,8 +253,8 @@ class CampaignConfig(StrictModel):
         "the round's draw (`AdaptiveQueue.draw`). Client-overridable per session."
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
-        description="How run init partitions the bank into the search split every optimizer draw "
-        "reads, the held-out bench set the headline is scored on and a demo pool. The zero split holds out only the rows the bank declares `held_out`."
+        description="How run init splits the dataset: the training set every optimizer draw reads, the test set the "
+        "final result is read on, and a demo pool. At zero the test set is only the rows declared `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         description="The run's one seed. It seeds which rows fall where and the order the search pool reads in: each "
@@ -263,14 +263,14 @@ class CampaignConfig(StrictModel):
         "solver node from it too."
     )
     bench_trigger: Annotated[BenchTrigger, Knob(Estimand.SPEND)] = Field(
-        description="When the line's bench passes are sent — each a cell per bench row, the ranked "
-        "`dataset_split.bench` and every bench-only row the bank declares. Both are over as many of those rows as a quarter "
+        description="When the final test's passes are sent, one over the test set for the start prompt and one for the "
+        "winner: the ranked `dataset_split.bench` and every row the dataset declares `held_out`. Both are over as many of those rows as a quarter "
         "of the USD cap pays for in every pass. `manual` (default): a launch sends none, and sets the price of both aside "
         "under the ceiling once its origin is measured; as it ends it offers them at that price, and the operator asks "
-        "for them (`held-out`), raises the limit, or skips them. `at_end`: the origin's pass at launch, the next one's "
+        "for them (`final-test`), raises the limit, or skips them. `at_end`: the origin's pass at launch, the next one's "
         "price set aside, and the selection's once the run ends. "
         "`every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each. "
-        "No round is graded on the bench, so no selection reads the test set."
+        "No round is graded on the test set, so no selection reads it."
     )
     keys: Annotated[dict[str, str], Knob(Estimand.SPEND)] = Field(
         default_factory=dict,

@@ -45,8 +45,8 @@ function OptimizerPick({ optimizer }: { optimizer: string | null }) {
   return (
     <>
       <p className="bnode-role">
-        Which optimizer searches this campaign. Every one is scored, stopped and billed by the
-        same bench, so their results compare. Switching starts the new one at its own defaults.
+        Which optimizer searches this campaign. Every one is scored, stopped and billed the
+        same way, so their results compare. Switching starts the new one at its own defaults.
       </p>
 
       <ReadState read={rosterRead} subject="the optimizers this install runs" className="mech-empty">

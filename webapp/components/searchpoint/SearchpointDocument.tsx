@@ -155,11 +155,11 @@ function ArmFacts({
           }
         />
       )}
-      <CheckFact k="verify" check={line.verify} hint="On search cells its rounds never measured." />
+      <CheckFact k="verify" check={line.verify} hint="On training questions its rounds never measured." />
       <CheckFact
-        k="bench · held out"
+        k="test set"
         check={line.bench}
-        hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the adopted."
+        hint="This same searchpoint on the test set, which no round of the search ever read, so no candidate was chosen on it. Other questions than the level above, so the two are not differenced. Its lift is against the start, not the adopted."
       />
       {paired != null && overAdopted != null && (
         <Fact

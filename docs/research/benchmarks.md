@@ -141,7 +141,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   `hotpotqa-distractor__3b0221` (shortest-span arm) **40% vs 40%** on search, θ +0.075 ± 0.339; 55 of
   its 130 distinct misses are sentence or cut-off replies, which `answer_format` (never L1's) governs.
   `legalbench-fods__985e9c` (label-definition arm) **40% vs 30%** on search (θ +1.376 ± 0.458,
-  selected) but **49% vs 49%** on 100 held-out rows (`held-out`): 10 rows won exactly where aimed
+  selected) but **49% vs 49%** on a test set of 100: 10 rows won exactly where aimed
   (Decree/Conclusion 5, Facts/Procedural History 3), 10 lost elsewhere. The draw was blind
   (no crown had moved the line off its origin); the search split read harder
   (origin 39% on 164 rows, 30% on the arm's 100) than the bench (49%). The edit won ~20% of the
@@ -182,7 +182,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   The same seat on a reasoner (`logic-proverqa-oss__4e1652`, `gpt-oss-20b@low`, 8,000 tokens; the
   round-1 arm) lands every label (cut ≤ 1%): origin 40% on 40, arm **54% vs parent 44%** on 100
   paired search rows (+10.0 [+1.3, +18.7], θ +0.964 ± 0.624, selected), but **51% vs 49%** on 100
-  held-out rows (`held-out`), $0.050 with the bench pass. The arm gains false and uncertain on both
+  held-out rows (`final-test`), $0.050 with the bench pass. The arm gains false and uncertain on both
   splits (search 11 → 14 and 25 → 30, held-out 13 → 15 and 28 → 31) and loses true on held-out
   (8 → 5 of 26); the reasoner's weak class is true (~31% hit), not uncertain. Pooled over 200 rows
   ≈ +6: the same ~5-pt reach as legalbench-fods. `last-letters-8b__7c5213` (`last-letters` on

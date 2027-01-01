@@ -109,8 +109,8 @@ def refuse_search_split_below_round(res: Resolution, search: int) -> None:
     """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
     if res.optimizer.round_walk_cells_ceiling(search) <= 0:
         raise OperatorInputError(
-            f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's "
-            "panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in "
+            f"the training set holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's "
+            "panel from. Grow the dataset, make the test set smaller in `dataset_split`, or narrow the round in "
             "`optimization.nodes`.",
             code="search_split_below_round",
         )
@@ -125,7 +125,7 @@ def refuse_pass_too_large(session: Launch, partition: BankPartition) -> None:
     asked = {
         f"a round's {pipeline} walk": (optimizer.round_panel(search, pipeline).cells, most)
         for pipeline in optimizer.plan.round_walks
-    } | {"the bench pass": (len(partition.bench), benched)}
+    } | {"the final test": (len(partition.bench), benched)}
     if over := [f"{walk} asks {rows} rows of at most {cap}" for walk, (rows, cap) in asked.items() if rows > cap]:
         raise OperatorInputError(
             f"A pass is too large: {'; '.join(over)}. Cut the set "
