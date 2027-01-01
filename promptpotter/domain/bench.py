@@ -69,9 +69,8 @@ def upload_bench(distinct: int) -> int:
 HELD_OUT_SHARE = 0.25
 
 
-def bench_split(sample_keys: Iterable[str], dataset_hash: str) -> CellSet:
-    """The bench split of the bank *dataset_hash* names (`PartitionRecord.dataset_hash`, the one record of a bank)."""
-    return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=dataset_hash)
+def bench_split(sample_keys: Iterable[str]) -> CellSet:
+    return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys))
 
 
 @dataclass(frozen=True)
@@ -102,9 +101,11 @@ class BankPartition:
 
 def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:
     """Ranks DISTINCT samples by *seed* and content, never their pin (an L4 instrument re-keys a
-    cell, never its rank), so every copy lands on its sample's side. The demo pool ranks first: a larger bench holds
-    out no row a prompt found on the smaller one quotes."""
+    cell, never its rank), so every copy lands on its sample's side; a row a person added, or its source holds out, is
+    ranked nowhere, and one taken out, or kept from the bench (`held_out` false), leaves its place there empty. The demo
+    pool ranks first: a larger bench holds out no row a prompt found on the smaller one quotes."""
     declared = {s.key for s in bank if s.held_out}
+    asked = [s for s in bank if not s.taken_out]
     content = {s.key: s.model_dump(include={"query", "ground_truth", "question"}) for s in bank}
     rank = {k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()}
 
@@ -117,16 +118,17 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
             "both sides of the split.",
             code="pipeline_config_invalid",
         )
-    keys = sorted({s.key for s in bank} - declared, key=rank.__getitem__)
+    keys = sorted({s.key for s in bank if not s.added} - declared, key=rank.__getitem__)
     held = split.demo + split.bench
-    if held >= len(keys):
+    demo_keys = set(keys[: split.demo])
+    bench_keys = set(keys[split.demo : held]) - {s.key for s in bank if s.held_out is False} | declared
+    search = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
+    if held > len(keys) or not search:
         raise OperatorInputError(
             f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row "
             f"bank (bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
             code="pipeline_config_invalid",
         )
-    demo_keys = set(keys[: split.demo])
-    bench_keys = set(keys[split.demo : held]) | declared
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
         raise OperatorInputError(
             f"demo rows {unlabelled} carry no ground truth, so they cannot render as a shot: a "
@@ -135,9 +137,9 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         )
     return BankPartition(
         split=split,
-        search=ordered(s for s in bank if s.key not in bench_keys | demo_keys),
-        bench=tuple(s for s in bank if s.key in bench_keys),
-        demo=tuple(s for s in bank if s.key in demo_keys),
+        search=search,
+        bench=tuple(s for s in asked if s.key in bench_keys),
+        demo=tuple(s for s in asked if s.key in demo_keys),
     )
 
 

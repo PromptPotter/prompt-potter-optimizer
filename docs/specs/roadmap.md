@@ -670,6 +670,9 @@ routing before the library grows.
   product: Harbor's container already runs agent tasks, and a confined container is the path (no network, no
   capabilities, non-root, the paying key kept on the host); OpenShell is one Harbor `environment`. **Closes when**
   `gsm-hard-8b` runs under it and its origin is read on the same 100 held-out rows.
+- **Later: a third, sealed set** beside the training and the test set (asked for by the operator). **Starts when** a
+  dataset's test set has been read by so many campaigns that choosing between them has worn it out. Until then today's
+  two are enough, since each round already reads questions its prompts were not written on.
 - **The race's floor and its block, apart.** No arm is cut before `elimination_n_min` rows, so a clear loser that loses
   its share in 3–5 queries ([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § Two regimes)
   is paid to 6, and the same number gates ruler warmth. That floor is the race's cost lever, not the order its calls go

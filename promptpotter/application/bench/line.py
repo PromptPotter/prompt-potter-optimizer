@@ -61,6 +61,7 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     ReadPair,
     UnreadPair,
+    instrument_of,
 )
 from promptpotter.domain.pass_kinds import PASSES, individual_cells
 from promptpotter.domain.phase_acts import PassOpened
@@ -304,9 +305,8 @@ def _bench_member(hop: CycleHop, on: PartitionRecord, held: _GradedPass | None) 
         bought=sum(1 for *_, replayed in taken.cells if not replayed),
         cut=False,
         scope=RoleScope.BENCH,
-        instrument_id=on.instrument_id,
-        dataset_hash=on.dataset_hash,
-        cell_set_id=bench_split(taken.sample_keys, on.dataset_hash).id,
+        instrument_id=instrument_of(on.cell_identity),
+        cell_set_id=bench_split(taken.sample_keys).id,
     )
 
 
@@ -324,9 +324,7 @@ def pair_on_bench(a: MemberRows, b: MemberRows, evaluator: Evaluator, *, sample_
     """*b* over *a* on the bench split *a* was drawn on, under *evaluator*'s grades: a member graded under another
     formula is refused."""
     grades = tuple(grade_measurands(evaluator))
-    pairs = RoundPairs(
-        path=a.address.path, instrument_id=a.instrument_id, dataset_hash=a.dataset_hash, measurands=grades
-    )
+    pairs = RoundPairs(path=a.address.path, instrument_id=a.instrument_id, measurands=grades)
     return pairs.read(a, b, cell_set=CellSetName.BENCH_SPLIT, cells=sample_keys, measurands=grades)
 
 
@@ -390,8 +388,8 @@ def _read_bench(
         vs_origin = pair_on_bench(reference, member, evaluator, sample_keys=rows)
     else:
         assert state is not ReadingState.READ, "a bench reads only as a pair of passes that both read"
-        cell_set = None if rows is None else bench_split(rows, drawn.dataset_hash)
-        vs_origin = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH, instrument_id=drawn.instrument_id)
+        cell_set = None if rows is None else bench_split(rows)
+        vs_origin = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH)
     lift = vs_origin.headline.estimate.value if isinstance(vs_origin, ReadPair) else None
     return BenchScore(
         refusal=refusal,
@@ -695,8 +693,7 @@ def held_out_passes(config: CampaignConfig, rounds: int | None) -> int | None:
 def held_out_paid(session: Launch, budget: Budget, rows: int) -> int:
     """How many of its *rows* held out `HELD_OUT_SHARE` of *budget* pays for in every pass (`held_out_passes`, the two it
     is sure of where nothing bounds them), at the archive's price of a cell: all of them where it holds none."""
-    cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-    usd = budget.usd
+    usd, cell = budget.usd, measured_cell_price(session)
     if not rows or usd is None or cell is None:
         return rows
     paid = HELD_OUT_SHARE * usd / (held_out_passes(session.bound_resolution.cycle.config, budget.rounds) or 2)

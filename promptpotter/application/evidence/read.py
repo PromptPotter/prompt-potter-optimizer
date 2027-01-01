@@ -9,6 +9,7 @@ from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
 from promptpotter.application.command_reading import roots_read
+from promptpotter.application.datasets.loaders import sets_had
 from promptpotter.application.evidence.comparison import (
     ORDER_CONFOUND_RHO,
     ArmReplicate,
@@ -67,7 +68,7 @@ from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath, Subject
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, StandingRounds
 from promptpotter.domain.narration import StandingArm
 from promptpotter.domain.opt_search_point import loci_text
-from promptpotter.domain.paired_reading import ArmName, Measurand, PairedReading, ReadingState
+from promptpotter.domain.paired_reading import ArmName, Measurand, PairedReading, ReadingState, instrument_of
 from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
@@ -192,10 +193,10 @@ class _Accum:
 
 
 def campaigns_on_dataset(stores: Stores, walk: CampaignWalk, dataset_name: str) -> list[str]:
-    """The campaigns of *walk* measuring the bank *dataset_name* labels now, matched on the bank each drew; refused, naming
+    """The campaigns of *walk* that drew a set of rows *dataset_name* has had (`loaders.py::sets_had`); refused, naming
     which absence holds, where it answers none: no bank by that name, or a bank no campaign it reads measures."""
-    digest = stores.tenant_datasets.hash_of(dataset_name)
-    if digest is None:
+    bank = stores.tenant_datasets.labelled(dataset_name)
+    if bank is None:
         refusal = NotFoundError(f"No dataset is named {dataset_name!r} here.")
         if dataset_name in stores.campaigns.list_campaign_ids():
             refusal = NotFoundError(
@@ -203,11 +204,12 @@ def campaigns_on_dataset(stores: Stores, walk: CampaignWalk, dataset_name: str) 
                 next_acts=(NextAct(field="subject", value=dataset_name),),
             )
         raise refusal
+    banks = sets_had(stores, dataset_name, bank.dataset_hash)
     measured = [
         c.campaign_id
         for c in walk.foldable
         if (drawn := walk.read(c.campaign_id, partial(drawn_partition, stores.campaigns, c.root_hop))) is not None
-        and drawn.dataset_hash == digest
+        and drawn.dataset_hash in banks
     ]
     if not measured:
         unread = f" Could not be read: {', '.join(walk.unreadable)}." if walk.unreadable else ""
@@ -427,7 +429,7 @@ def subject_evidence(
         if r.kind == "candidate" and names[r.label] > 1:
             r.label = f"{answering[r.key].name} · {r.label}"
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
-    rows = stamp_comparable(rows)
+    rows = stamp_comparable(stores, rows)
     points = {k: found.head.point.arm.state.individual for k, found in reads.items()}
     levels = levels_by_subject(rows, {k: loci_text(point.loci()) for k, point in points.items()})
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
@@ -462,7 +464,7 @@ def subject_evidence(
         subjects=rows,
         subjects_read=sum(1 for r in rows if r.n_cells),
         branch_subjects=sum(1 for r in rows if r.kind != "campaign"),
-        comparability=comparability(rows),
+        comparability=comparability(stores, rows),
         head_to_head=head_to_head(arms, grader, walk, frozenset(campaign_at.values())),
         metric=reading,
         unread_subjects=sorted(asked_for - {r.key for r in rows if r.values}),
@@ -587,16 +589,13 @@ def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> SubjectMember:
     point, cycle = read.head.point, read.cycle
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
     return SubjectMember(
-        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id, cycle.dataset_hash),
-        masked=spec.samples is not None,
+        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id), masked=spec.samples is not None
     )
 
 
-def _member_rows(
-    path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id: str, dataset_hash: str | None
-) -> MemberRows:
-    """A read of what its campaigns already paid for, on the bank its cycle drew: a report member that bought nothing."""
-    pairs = RoundPairs(path=path, instrument_id=instrument_id, dataset_hash=dataset_hash, measurands=())
+def _member_rows(path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id: str) -> MemberRows:
+    """A read of what its campaigns already paid for: a report member that bought nothing."""
+    pairs = RoundPairs(path=path, instrument_id=instrument_id, measurands=())
     return pairs.member(arm.key, sheet, name=arm, role=None, cut=False, report=0)
 
 
@@ -768,7 +767,7 @@ def _cycle_basis(
         arm_id=campaign.treatment.digest,
         dataset_hash=drawn.dataset_hash,
         dataset_name=campaign.dataset_name,
-        instrument_id=drawn.instrument_id,
+        instrument_id=instrument_of(drawn.cell_identity),
         rounds_scored=closed_after_origin(list(standing)),
     )
     return cycle, scale, _spend_to_round(stores, hop, spent.by_round, rnd)
@@ -871,10 +870,7 @@ def _campaign_edits(
             provenance=acc.provenance,
             reading=pair_subjects(
                 origin,
-                SubjectMember(
-                    _member_rows(address.path, acc.arm, acc.sheet, origin.rows.instrument_id, origin.rows.dataset_hash),
-                    masked=False,
-                ),
+                SubjectMember(_member_rows(address.path, acc.arm, acc.sheet, origin.rows.instrument_id), masked=False),
                 measurand,
             ),
             rank=None,  # placed by `_ranked`, once every edit is read

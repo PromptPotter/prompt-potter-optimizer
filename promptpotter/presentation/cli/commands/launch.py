@@ -66,9 +66,8 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import said_text
 from promptpotter.domain.spend_rows import MeteredSpend
-from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
-from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
+from promptpotter.presentation.cli.main import bounded_read, budget_from_args, lookahead_from_args
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import DatasetAccessError, OperatorInputError, PotterError
 from promptpotter.shared.identity import acting_principal
@@ -182,7 +181,7 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
             ended,
             spend,
             pipeline_schema=session.bound_resolution.chain,
-            dataset_name=session.measured_dataset,
+            dataset_name=session.dataset_said,
             campaign_dir=session.store.campaigns.campaign_root_dir(session.campaign_id),
         ),
         exit_code=stop_reason_outcome(ended.end.reason).exit_code,
@@ -372,21 +371,16 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     return started
 
 
-def _bounded_read(path: Path) -> bytes:
-    with path.open("rb") as fh:
-        return fh.read(UPLOAD_READ_BYTES)
-
-
 def _files_beside(paths: Sequence[str]) -> list[dict[str, Any]]:
     try:
-        return [{"filename": Path(path).name, "blob": _bounded_read(Path(path))} for path in paths]
+        return [{"filename": Path(path).name, "blob": bounded_read(Path(path))} for path in paths]
     except OSError as unread:
         raise OperatorInputError(f"--file is not read: {unread}") from None
 
 
 async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> str:
     path = Path(args.dataset)
-    payload = campaign_acts.upload_payload([(path.name, await asyncio.to_thread(_bounded_read, path))], args.slug)
+    payload = campaign_acts.upload_payload([(path.name, await asyncio.to_thread(bounded_read, path))], args.slug)
     call = CommandCall(payload, door=Door.TERMINAL)
     return (await dispatcher.answer(campaign_acts.ingest_upload, call)).result.draft_id
 
