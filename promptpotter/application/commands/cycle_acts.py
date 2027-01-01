@@ -65,7 +65,6 @@ def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> 
     stores = dispatcher.stores
     changed = change_budget(
         change.budget,
-        overshoot=change.overshoot,
         stores=stores,
         job_registry=dispatcher.job_registry,
         at=at,

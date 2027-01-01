@@ -36,6 +36,7 @@ from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed
 from promptpotter.infrastructure.llm.send_pacing import (
     Backpressure,
     drawn_budget,
+    provider_words,
     raise_if_context_overflow,
     raise_if_request_too_large,
 )
@@ -419,16 +420,17 @@ class OpenAICompatibleClient:
                         try:
                             reply = await send()
                         except Exception as exc:
-                            outcome = failed_send(exc)
+                            outcome = failed_send(exc, self._key.secret)
                             admission.close(outcome)
                             booked = booked.plus(admission.booked)
                             refused = {
-                                ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit",
-                                ErrorCategory.KEY_REJECTED: f"rejected the {key_said(ask.paid_by)}",
+                                ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit on",
+                                ErrorCategory.KEY_REJECTED: "rejected",
                             }
                             if outcome.failure in refused:
                                 raise SendRefusedError(
-                                    f"{self._provider_name} {refused[outcome.failure]}: {outcome.detail[:300]}",
+                                    f"{self._provider_name} {refused[outcome.failure]} {key_said(ask.paid_by)}: "
+                                    f"HTTP {outcome.status}, {outcome.detail}",
                                     category=outcome.failure,
                                 ) from exc
                             if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
@@ -464,9 +466,8 @@ class OpenAICompatibleClient:
             raise httpx.ReadTimeout(f"no whole reply within {self._spec.timeout:.0f}s") from exc
         if not reply.is_success:
             # httpx's own message names the status alone; the provider's words are the diagnosis.
-            raise httpx.HTTPStatusError(
-                f"HTTP {reply.status_code} from {reply.url}: {reply.text[:500]}", request=reply.request, response=reply
-            )
+            said = provider_words(reply.text, self._key.secret)
+            raise httpx.HTTPStatusError(f"HTTP {reply.status_code}: {said}", request=reply.request, response=reply)
         return reply
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
@@ -603,8 +604,8 @@ class OpenAICompatibleClient:
             said = _REPLY.validate_json(reply.content)
             if not isinstance(said, ChatReply):
                 # The envelope's status, not the 200 it rode: the close reads the fault by it.
-                code = said["error"]["code"]
-                raise FailedSendError(replied(code, headers=reply.headers, said=reply.text))
+                fault = replied(said["error"]["code"], headers=reply.headers, said=reply.text)
+                raise FailedSendError(fault._replace(detail=provider_words(reply.text, self._key.secret)))
             return said
 
         model, bound = sent.body["model"], _sent_bound(self._spec, sent, ceiling)

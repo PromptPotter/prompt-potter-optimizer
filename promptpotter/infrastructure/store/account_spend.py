@@ -2,6 +2,7 @@
 whose spend is cumulative-from-seed and double-counts a fork; the account's is its charges'."""
 
 from datetime import datetime
+from math import inf
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
@@ -77,6 +78,16 @@ def workspace_bank(workspace: WorkspaceDir) -> WorkspaceBank:
 
 def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bill]:
     return LedgerIndex.of(charges.path).view(_Bills).window(since, until)
+
+
+def key_bills(charges: ChargeBook, key: KeySource, *, since: str) -> Bills:
+    """What the key held as *key* paid since it was added: one removed before it may have borne the name."""
+    prices, sent = (
+        charges.folded.prices,
+        account_usage(charges, since=datetime.fromisoformat(since).timestamp(), until=inf),
+    )
+    paid = (bill for bill in sent if bill.key_source == key)
+    return Bills.sum(bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound) for bill in paid)
 
 
 def account_bill(charges: ChargeBook) -> dict[KeySource, Bills]:

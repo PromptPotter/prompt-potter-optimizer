@@ -18,6 +18,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.scoring import PipelineData
+from promptpotter.domain.spend import HOST
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SendBound
@@ -93,6 +94,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
                     Sample(id=0, query="q", ground_truth="4"),
                     PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                     bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
+                    paid_by=HOST,
                     pairs=pairs,
                     billed=bill,
                 )

@@ -86,7 +86,8 @@ export interface IngestFlow {
   uploadAnswerTerms: (file: File) => void;
   buildAnswerTermsFromColumn: (column: string) => void;
   rerunCheckin: () => void;
-  startFromReady: () => void;
+  /** Refused where other keys would pay it now than *payers*, the ones its page showed. */
+  startFromReady: (payers: string[] | null) => void;
   useExistingFromCollision: () => void;
   saveAsNew: () => void;
   cancelCollision: () => void;
@@ -458,7 +459,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     void runCheckin(draftId, true);
   };
 
-  const startFromReady = async () => {
+  const startFromReady = async (payers: string[] | null) => {
     if (phase.stage !== "ready" || !served?.draft.readiness.complete) return;
     const id = served.draft.draft_id;
     const alive = begin();
@@ -475,7 +476,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     const draftKey = read("draft", { draft_id: id }).id;
     retireRead(draftKey);
     const start = served.draft.fork ? commands["start-fork"] : commands["start-checkin"];
-    const r = await starting.run("start", () => start({ draft_id: id }));
+    const r = await starting.run("start", () => start({ draft_id: id, payers }));
     setMinting(false);
     if (!r.ok) return reaskRead(draftKey);
     const made = r.value.launches[0]?.hop;
@@ -568,7 +569,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     uploadAnswerTerms: (file) => void uploadAnswerTerms(file),
     buildAnswerTermsFromColumn: (column) => void buildAnswerTermsFromColumn(column),
     rerunCheckin,
-    startFromReady: () => void startFromReady(),
+    startFromReady: (payers) => void startFromReady(payers),
     useExistingFromCollision,
     saveAsNew,
     cancelCollision,

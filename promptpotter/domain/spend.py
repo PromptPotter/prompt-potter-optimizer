@@ -1,12 +1,14 @@
 import math
 import operator
-from collections.abc import Callable, Iterable, Mapping
+import re
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import reduce
 from typing import Annotated, Literal, NamedTuple, get_args, overload
 
 from pydantic import (
+    BaseModel,
     BeforeValidator,
     Field,
     GetJsonSchemaHandler,
@@ -190,7 +192,8 @@ SPEND_KIND_LABELS: Worded[TokenUsageKind, str] = Worded(
 if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
     raise RuntimeError("SPEND_KIND_LABELS is out of step with TokenUsageKind (domain/spend.py)")
 
-# The key a send drew: `HOST`, the box's under the account's coupon, else the id of the account's own (`key_id`).
+# The key a send drew: `HOST`, the box's under the account's coupon, else the account's own as `CampaignConfig.keys`
+# names it.
 KeySource = str
 HOST: KeySource = "host"
 
@@ -200,8 +203,16 @@ def draws_coupon(paid_by: KeySource | None) -> bool:
     return paid_by == HOST
 
 
-def key_said(paid_by: KeySource) -> str:
-    return "host key" if draws_coupon(paid_by) else f"own key {paid_by}"
+def key_said(key: KeySource) -> str:
+    """*key* as a surface names it: a payer's (`KeySource`), or as `CampaignConfig.keys` names it."""
+    return "host key" if key.rpartition("/")[2] == HOST else f"own key {key}"
+
+
+def keys_unnamed[M: BaseModel](row: M) -> M:
+    """A served *row* as a follower of the account reads it: `key_said`'s own keys by no name."""
+    texts = {at: text for at in ("label", "sub", "detail") if (text := getattr(row, at, None))}
+    own = re.compile(r"\bown key [a-z]+(/[A-Za-z0-9._-]+)?")
+    return row.model_copy(update={at: own.sub("an own key", text) for at, text in texts.items()})
 
 
 def key_provider(key: str) -> str:
@@ -215,6 +226,13 @@ def seat_keys(laid: Mapping[str, str]) -> dict[str, str]:
     on_cells = {key_provider(key): key for place, key in laid.items() if place == "backend"}
     nodes = {place.replace("backend/", "optimizer/", 1): key for place, key in laid.items() if "backend/" in place}
     return {place: key for place, key in laid.items() if place == key_provider(key)} | on_cells | nodes
+
+
+def seat_place_outside(place: str) -> str:
+    """The place in an L4 outer's `CampaignConfig.keys` that pays its inner campaign's send at *place*, as `seat_keys`
+    maps it back."""
+    part, _, node = place.partition("/")
+    return f"backend/{node}" if part == "optimizer" else "backend"
 
 
 def key_named(laid: Mapping[str, str], place: str, provider: str) -> str | None:
@@ -318,6 +336,11 @@ class Budget(FrozenModel):
     def only(self, axes: Iterable[str]) -> Budget:
         kept = frozenset(axes)
         return Budget.model_validate({a: v for a, v in self.model_dump().items() if a in kept})
+
+    @property
+    def capping(self) -> Budget:
+        """The axes it caps, a lift none."""
+        return self.only(axis for axis in self.named if getattr(self, axis) is not None)
 
     # The two reads of a Budget carrying an amount (a reserve, a face), which names both money axes.
     @property
@@ -439,7 +462,8 @@ class SpendCount(FrozenModel):
 
     billed: MeterAmount = Field(description="Sent and billed, or priced off the rate table.")
     unreported: MeterAmount = Field(
-        description="Parts at no known price, each at its hold's or replay's bound; null where nothing bounds one."
+        description="Parts at no known price or token count, and the calls out past their run's end, each at its hold's "
+        "or replay's bound; null where nothing bounds one."
     )
     set_aside: MeterAmount = Field(description="Held back for the bench's passes.")
     out: MeterAmount = Field(description="What the calls and cells still out hold.")
@@ -449,7 +473,7 @@ class SpendCount(FrozenModel):
         cls, spent: Bills, set_aside: MeterAmount = NOTHING_METERED, out: MeterAmount = NOTHING_METERED
     ) -> SpendCount:
         billed = MeterAmount(usd=spent.usd, tokens=spent.tokens)
-        return cls(billed=billed, unreported=MeterAmount(usd=spent.held_usd, tokens=0), set_aside=set_aside, out=out)
+        return cls(billed=billed, unreported=spent.unreported, set_aside=set_aside, out=out)
 
     @property
     def counted(self) -> MeterAmount:
@@ -457,6 +481,11 @@ class SpendCount(FrozenModel):
 
     def plus(self, other: SpendCount) -> SpendCount:
         return SpendCount(**{part: mine.plus(getattr(other, part)) for part, mine in self})
+
+    def over(self, own: SpendCount, axes: Collection[str]) -> SpendCount:
+        """Each part as this counts it, but on *axes* as *own* does."""
+        parts = {part: dict(mine) | {a: getattr(getattr(own, part), a) for a in axes} for part, mine in self}
+        return SpendCount.model_validate(parts)
 
 
 #: The book a cap reads its used figure off: the campaign's ceiling its runs draw on, this
@@ -467,7 +496,7 @@ CAP_BOOK_WORDS: Worded[CapBook, str] = Worded(
     {"campaign": "campaign book", "cycle": "this cycle", "launch": "this launch"}
 )
 
-#: Why a cap is armed below what was asked: the account's allowance (`money_admit.py::clamped`).
+#: Why a cap is armed below what was asked: the account's allowance (`money_admit.py::moved_cap`).
 CapClamp = Literal["allowance"]
 
 CAP_CLAMP_WORDS: Worded[CapClamp, str] = Worded({"allowance": "allowance"})
@@ -558,7 +587,8 @@ class HeldBudget(FrozenModel):
 
 class Bills(NamedTuple):
     """THE sum of bills and metered replays, exact, so it reads the same however its parts were grouped. A part no price
-    read adds no dollar: it is counted, and *held* is the most its hold or its bound lets it have cost."""
+    read adds no dollar: it is counted, and *held* is the most its hold or its bound lets it have cost, *held_tokens*
+    the most it may have sent where it reported none."""
 
     # What providers reported, a replay's at what its first answer was billed.
     reported: Fraction = Fraction()
@@ -570,13 +600,15 @@ class Bills(NamedTuple):
     # The coupon's grace reads these, never the parts (`money_admit.py::Coupon.drew_unpriced_tokens`).
     unread_tokens: int = 0
     held: Fraction = Fraction()
+    held_tokens: int = 0
     # The unread parts nothing bounds, told apart in memory alone: no file says which of its parts were.
     unbounded: int = 0
+    unbounded_tokens: int = 0
     # How a ledger's lines say their tokens split; ``None`` off the account's book, which files totals.
     split: TokenAccount | None = TokenAccount()
 
     def __bool__(self) -> bool:
-        return any(self[:-2])
+        return any(self[:-3])
 
     @property
     def usd(self) -> float:
@@ -592,9 +624,11 @@ class Bills(NamedTuple):
         return float(self.rate_priced)
 
     @property
-    def held_usd(self) -> float | None:
-        """``None`` where nothing bounds an unread part."""
-        return None if self.unbounded else float(self.held)
+    def unreported(self) -> MeterAmount:
+        """What its unread parts may have cost; ``None`` on an axis nothing bounds one of them on."""
+        return MeterAmount(
+            usd=None if self.unbounded else float(self.held), tokens=None if self.unbounded_tokens else self.held_tokens
+        )
 
     @property
     def floor(self) -> bool:
@@ -605,7 +639,7 @@ class Bills(NamedTuple):
     def at_bound(self) -> Amount:
         """An unread part counted at its bound, one nothing bounds at none: what it may have cost is not anyone's to
         give again, and the run it admits refuses its send."""
-        return Amount(float(self.reported + self.rate_priced + self.held), self.tokens)
+        return Amount(float(self.reported + self.rate_priced + self.held), self.tokens + self.held_tokens)
 
     @property
     def account(self) -> TokenAccount:
@@ -726,20 +760,6 @@ class Spend[K: BookKey | LineKey | KindKey](dict[K, Bills]):
 
     def metered(self, meter: CeilingMeter) -> Bills:
         return self.where(lambda key: key.kind in METER_KINDS[meter]).priced(meter)
-
-
-class Overshoot(FrozenModel):
-    """The calls whose bills passed what their hold held, each drawn on every hold above it."""
-
-    calls: int = Field(description="Calls billed past their hold.")
-    usd: float = Field(description="What they billed past it, in USD.")
-
-    def past(self, before: float, after: float) -> Overshoot:
-        """A call's excess moved from *before* to *after*."""
-        return Overshoot(calls=self.calls + (before == 0 < after), usd=usd_sum(self.usd, after, -before))
-
-
-NO_OVERSHOOT = Overshoot(calls=0, usd=0.0)
 
 
 def spend_slot[K, M](held: dict[K, M], key: K, make: Callable[[], M]) -> M:

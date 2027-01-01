@@ -27,7 +27,6 @@ from promptpotter.domain.dashboard_rows import (
     CapReading,
     DashboardCandidate,
     RunLimits,
-    ServedOvershoot,
     run_said,
 )
 from promptpotter.domain.draft_edit import LookaheadAbreast, LookaheadCells
@@ -53,7 +52,6 @@ from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
     NO_BILLS,
-    NO_OVERSHOOT,
     PREFIX_STATE_TITLES,
     SPEND_KIND_LABELS,
     Budget,
@@ -67,7 +65,7 @@ from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
-from promptpotter.infrastructure.store.read_model import fork_line_owners, line_walks, money_on
+from promptpotter.infrastructure.store.read_model import fork_line_owners, line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.errors import OperatorInputError
@@ -295,7 +293,6 @@ class ServedDashboard(DashboardFacts):
         description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds."
     )
     caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
-    overshot: ServedOvershoot = Field(description="The cycle's calls and its inner runs' calls billed past their hold.")
     fork_remainder: ForkRemainder = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
@@ -406,8 +403,10 @@ def armed_caps(
     job = None if held is None else held.run
     started = None if job is None else epoch_seconds(job.started_at)
     cycle, count = spend_counts(stores.campaigns, stores.charges, hop, meter)
-    ceiling = stores.campaigns.read_ceiling(campaign.campaign_id)
-    asked = limits.budget.over(Budget() if ceiling is None else ceiling.asked)
+    given, armed = stores.campaigns.given_ceiling(campaign.campaign_id), limits.budget.as_amount
+    asked = Budget() if given is None else given.asked
+    # The allowance's clamp of it, until what a run brought lifts the cap past it.
+    asked = limits.budget.over(asked.only(axis for axis in asked.named if getattr(asked, axis) > getattr(armed, axis)))
     used: dict[CapAxis, float | None] = {
         "rounds": rounds_closed,
         "wall_clock_s": None if started is None else max(0.0, time.time() - started),
@@ -723,11 +722,6 @@ def served_dashboard(
             for line in cap.terminal_lines()
         ],
         caps=caps,
-        overshot=ServedOvershoot.of(
-            money_on(stores.charges.path).overshot.get(
-                stores.charges.held_on(stores.campaigns.ledger(hop)), NO_OVERSHOOT
-            )
-        ),
         fork_remainder=offshoot,
         live=live,
         active=state.active if live else None,

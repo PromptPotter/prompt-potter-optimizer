@@ -61,7 +61,7 @@ class MachineJob(StrictModel):
 
 
 class MachineQueueEntry(StrictModel):
-    """Always a launch: a scoring pass finding no slot is refused, never queued."""
+    """Always a launch: a scoring pass finding no slot waits in its own process, never queued."""
 
     job_id: str
     what: str = Field(description=_WHAT_DOC)
@@ -218,7 +218,7 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
             else [],
             created_at=job.created_at,
             position=index,
-            after=job.after if any(job.follows(other) for other in in_flight_jobs) else None,
+            after=job.hop.campaign_id if job.hop and any(one.job_id in job.after for one in in_flight_jobs) else None,
         )
         for index, job in enumerate(order, 1)
         if (mine := job.principal_id == principal_id) or sees_all

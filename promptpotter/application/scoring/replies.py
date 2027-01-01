@@ -93,7 +93,7 @@ async def _held(one: GraderAsk) -> str | None:
     while True:
         waited = await room(send, waited)
         with suppress(HeldOut):
-            return book.hold(book.expected(send), ledger=None, waited=waited)
+            return book.hold(send, ledger=None, waited=waited)
 
 
 async def ask_amount(one: GraderAsk) -> MeterAmount:

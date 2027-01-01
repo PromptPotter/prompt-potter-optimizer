@@ -181,13 +181,12 @@ def cut_run_fork(
         # and what its step has left, past the rounds the fork lifts.
         standing = stores.campaigns.read_standing_budget(parent)
         laid = frozenset[str]() if start is None else start.config.budget.named
-        cycle, overshoot, step = standing.budget.only(CYCLE_AXES - laid), standing.overshoot, standing.pause_at_round
+        cycle, step = standing.budget.only(CYCLE_AXES - laid), standing.pause_at_round
         if step is not None:
             closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0
             step += max(fork_from_round - 1, 0) - closed
-        if cycle.named or overshoot or step is not None:
-            stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
-            stores.campaigns.append(fork, stands)
+        if cycle.named or step is not None:
+            stores.campaigns.append(fork, StandingBudgetRecord(budget=cycle, pause_at_round=step))
         land_job(stores, job_registry, job.job_id, fork, claim.bound)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))

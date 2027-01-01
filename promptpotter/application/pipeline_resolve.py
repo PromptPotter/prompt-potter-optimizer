@@ -1,7 +1,7 @@
 import functools
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -103,7 +103,7 @@ from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_s
 from promptpotter.infrastructure.llm.model_catalogue import catalogue_files
 from promptpotter.infrastructure.llm.pricing import cache_path
 from promptpotter.infrastructure.llm.registry import default_routes, menu
-from promptpotter.infrastructure.llm.wallet import start_keys
+from promptpotter.infrastructure.llm.wallet import cell_places, start_keys
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE, declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
@@ -365,23 +365,24 @@ def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineS
 
 
 def laid_config(
-    stores: Stores, layers: ConfigLayers, *, connector: Connector, read: PipelineRead | None
+    stores: Stores, layers: ConfigLayers, *, connector: Connector, read: PipelineRead
 ) -> tuple[CampaignConfig, MintLaid]:
     """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, an L4 seat's arm,
-    then a free account's tier, bound to each node *read* declares (``None`` binds none), and what its mint lays of it."""
-    schema = None if read is None else read.declared_schema()
-    if layers.basis and (start := start_keys(stores)):
-        # The account's own defaults, under all a dataset or a door sets; a seat pays as its outer does.
-        layers = layers._replace(basis=(layers.basis[0], Layer("default", {"keys": start}), *layers.basis[1:]))
-    folded = layers.folded(None if read is None else laid_calls(read.dataset_overlay))
+    then a free account's tier, bound to each node *read* declares, and what its mint lays of it."""
+    schema = read.declared_schema()
+    folded = layers.folded(laid_calls(read.dataset_overlay))
+    if layers.basis:
+        # A provider no layer names a key for, or one cleared; a seat pays as its outer does.
+        unnamed = {p: key for p, key in start_keys(stores).items() if p not in folded.document.get("keys", {})}
+        folded = fold_layers(CAMPAIGN_RULE, [Layer("default", {"keys": unnamed})], under=folded)
     config, selected = selected_config(folded.document, stores.root)
     if (arm := layers.outer_arm) is not None:
         # The fold beneath it selected, so what the arm breaks is its author's.
         folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", arm.edit)], under=folded)
         config, selected = selected_config(folded.document, stores.root, author=arm.author)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
-    calls = None if schema is None else [(n.name, declared_call(config, n)) for n in schema.declared_nodes if n.is_llm]
-    fence = free_fence(stores, connector, config.keys, calls)
+    calls = [(n.name, declared_call(config, n)) for n in schema.declared_nodes if n.is_llm]
+    fence = free_fence(stores, config.keys, cell_places(connector, calls, stores.root.home))
     if fence is not None:
         folded = fold_layers(
             CAMPAIGN_RULE, free_tier_layers(config, folded, selected.manifest.nodes, schema, fence), under=folded
@@ -398,17 +399,12 @@ def laid_config(
         if path != NODES_PATH:
             stamps[path] = laid_by(CAMPAIGN_RULE, folded.stamps, path) or "default"
     laid = MintLaid(
-        free_tier_overlay={} if schema is None else free_tier_overlay(config, schema, fence),
+        free_tier_overlay=free_tier_overlay(config, schema, fence),
         stamps={".".join(path): layer for path, layer in stamps.items()},
         # Its mint's own to lay (`session.py::Launch.framed`).
         framing=TaskDecomposition(),
     )
     return config, laid
-
-
-def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
-    """The draft's config, bound to no node: what its Start sends reads no pipeline."""
-    return laid_config(stores, source.layers, connector=source.connector, read=None)[0]
 
 
 def defaults_drift(
@@ -744,7 +740,7 @@ class Resolution:
 
     def fence(self, stores: Stores) -> FreeFence | None:
         """The free tier's fence as the account stands now, asked of the nodes as laid."""
-        return free_fence(stores, self.connector, self.cycle.config.keys, self.params.nodes.items())
+        return free_fence(stores, self.cycle.config.keys, self.cell_places(self.params))
 
     @functools.cached_property
     def routes(self) -> tuple[Route, ...]:
@@ -756,16 +752,26 @@ class Resolution:
             routes[model, provider, tuple(call.route_order) if call.route_order else None] = None
         return tuple(routes)
 
+    def cell_places(self, *params: PipelineParams) -> list[tuple[str, str]]:
+        """Each place a cell of *params* is paid at and its provider (`wallet.py::cell_places`), an L4 cell's its inner
+        campaigns' and what its own nodes name beside."""
+        inner = self.read.inner_places
+        calls = ((node.name, each.node(node.name)) for each in params for node in self.chain.nodes)
+        own = cell_places(self.connector, calls, self.root.home)
+        return [*inner, *((at, on) for at, on in own if on or not inner)]
+
+    @functools.cached_property
+    def called_places(self) -> list[tuple[str, str]]:
+        """The place and provider of each of its `ManifestSelection.model_calls`."""
+        calls = self.optimizer.model_calls(self.cycle.config.evaluator)
+        return [(seat_place(seat), call.answered_by()[0]) for seat, call in calls]
+
     @functools.cached_property
     def paid_places(self) -> list[tuple[str, str]]:
-        """Each place a key pays a call (`CampaignConfig.keys`) and the provider it sends on, "" for an inner campaign's
-        own; none of a backend that answers on its own key."""
-        cells = self.chain.nodes if self.connector.holds_own_sends else ()
-        priced = ((n.name, self.connector.priced_as(self.params.node(n.name), self.root.home)[1]) for n in cells)
-        calls = [*self.optimizer.declared_node_configs(), *self.optimizer.model_calls(self.cycle.config.evaluator)]
-        return [(seat_place(seat), call.answered_by()[0]) for seat, call in calls] + [
-            (f"backend/{node}", provider or "") for node, provider in priced
-        ]
+        """Each place a key may pay (`CampaignConfig.keys`) and its provider: its optimizer's declared nodes', its
+        calls', its cells'."""
+        declared = ((seat_place(node), call.answered_by()[0]) for node, call in self.optimizer.declared_node_configs())
+        return [*declared, *self.called_places, *self.cell_places(self.params)]
 
     @functools.cached_property
     def runs_with(self) -> CampaignRunsWith:
@@ -879,7 +885,11 @@ def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
 
 
 def pipeline_read(
-    declaration: dict[str, Any], local: Mapping[str, Any], *, endpoint: str | None = None
+    declaration: dict[str, Any],
+    local: Mapping[str, Any],
+    *,
+    endpoint: str | None = None,
+    inner_places: Iterable[tuple[str, str]] = (),
 ) -> PipelineRead:
     """*declaration* as read over *local*, the definition's pipeline, no mint's layers on it yet: each node's
     ``config`` it sets is the read's dataset overlay, a mistyped one refused under its path, never a 500."""
@@ -895,7 +905,13 @@ def pipeline_read(
                 f"{path}: {reason}", code="pipeline_config_invalid", details={"path": path}
             ) from exc
     unlaid = MintLaid(framing=TaskDecomposition())
-    return PipelineRead(declaration=declaration, dataset_overlay=overlay, endpoint=endpoint, laid=unlaid)
+    return PipelineRead(
+        declaration=declaration,
+        dataset_overlay=overlay,
+        endpoint=endpoint,
+        laid=unlaid,
+        inner_places=tuple(inner_places),
+    )
 
 
 def merge_outside_run(

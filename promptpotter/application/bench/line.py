@@ -602,8 +602,7 @@ def reserve_selection_pass(cycle: Cycle) -> None:
     usd = selection_set_aside(passes, len(cycle.session.drawn.bench), costs)
     if usd is not None and usd > aside.usd:
         tokens = None if aside.tokens is None else round(aside.tokens * usd / aside.usd)
-        paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
-        book.set_aside(usd, tokens, paid_by=paid_by)
+        book.set_aside(usd, tokens, paid_by=cycle.session.cells_paid_by(cycle.session.pipeline_params))
 
 
 def selection_sends[M](

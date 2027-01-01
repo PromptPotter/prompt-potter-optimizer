@@ -35,7 +35,6 @@ from promptpotter.domain.spend import (
     CapAxis,
     CeilingMeter,
     LineKey,
-    Overshoot,
     Spend,
     SpendCount,
 )
@@ -217,9 +216,6 @@ class RunLimits(StrictModel):
 
     # Its money axes are the CAMPAIGN's ceiling.
     budget: Budget = Budget()
-    overshoot: bool = Field(
-        default=False, description="Whether a call holds its node's mean billed cost rather than its worst case."
-    )
     optimizer: list[OptimizerLimit] = Field(default_factory=list)
 
 
@@ -292,22 +288,6 @@ class ArmedCaps(FrozenModel):
     @classmethod
     def of(cls, caps: list[CapReading]) -> ArmedCaps:
         return cls(caps=caps, said="\n".join(line for cap in caps for line in cap.terminal_lines()))
-
-
-class ServedOvershoot(Overshoot):
-    """`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them."""
-
-    @classmethod
-    def of(cls, o: Overshoot) -> ServedOvershoot:
-        return cls(**dict(o))
-
-    @computed_field(description="Its calls billed past their hold, in words; null where none was.")  # type: ignore[prop-decorator]
-    @property
-    def said(self) -> Said | None:
-        if self.calls == 0:
-            return None
-        noun = "call" if self.calls == 1 else "calls"
-        return Said(key="overshot", tone="quiet", label=f"{self.calls} {noun} past their hold by {usd_text(self.usd)}")
 
 
 def _cap_words(axis: CapAxis, value: float) -> str:

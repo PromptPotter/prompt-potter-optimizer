@@ -20,6 +20,7 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.fork_draft import fork_ask, fork_lay, fork_press, held_cut
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
+from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.head_to_head_price import (
     UNPRICED,
     StartPreview,
@@ -47,6 +48,7 @@ from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
     Asked,
+    account_wallet,
     admitted_off_loop,
     claim_place,
     paid_call,
@@ -58,9 +60,10 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
+from promptpotter.application.pipeline_resolve import cycle_config, draft_pipeline, draft_source, source_served
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
+from promptpotter.application.scoring.sample_measurement import point_bound
 from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
@@ -73,6 +76,7 @@ from promptpotter.domain.command_payloads import (
     LaunchPayload,
     MintCampaignPayload,
     OpenForkDraftPayload,
+    PaidAsShown,
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     StartCheckinPayload,
@@ -85,12 +89,13 @@ from promptpotter.domain.cycle_state import ARM_ACTS
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
-from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
 from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.run_wiring import PayersRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import Budget, key_said
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.io import await_lock, make_dirs
@@ -106,6 +111,12 @@ class Planned(NamedTuple):
     plan: CyclePlan
     ask: LaunchAsk
     source: OpenedSource | None = None
+
+
+def _payers(planned: Sequence[Planned]) -> list[str]:
+    """The keys *planned* pays on, as `CampaignConfig.keys` names them."""
+    sends = (send for each in planned for send in each.ask.sends)
+    return sorted({send.named for send in sends if isinstance(send, ProviderSend) and send.named})
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,11 +149,21 @@ class _Start[P: CommandPayload]:
     @asynccontextmanager
     async def asked(self) -> AsyncIterator[list[Planned]]:
         """Planned as its press asks it, on the press's one wait for its backends (`RunScope.press`), then refused what
-        its money refuses: nothing billed, held or written. Its place is no part of what an offer says: it frees with no
-        line the offer is read again on."""
+        its money refuses, less than its first send may cost included (`LaunchAsk.first`), and other keys than its page showed
+        (`PaidAsShown`): nothing billed, held or written. Its
+        place is no part of what an offer says: it frees with no line the offer is read again on."""
         with scoped(press=PressWait()):
             async with self.planned() as planned:
+                for at, (plan, ask, source) in enumerate(planned):
+                    shortest = min(plan.partition.search, key=lambda sample: len(sample.query))
+                    if (least := await point_bound(plan.session, plan.origin_point, [shortest])) is not None:
+                        planned[at] = Planned(plan, ask._replace(least=least.budget), source)
                 await asyncio.to_thread(refuse_money, self.stores, [each.ask for each in planned])
+                shown = self.payload.payers if isinstance(self.payload, PaidAsShown) else None
+                if shown is not None and shown != (now := _payers(planned)):
+                    was, pays = (", ".join(map(key_said, keys)) or "no key" for keys in (shown, now))
+                    said = f"This start was shown paid on {was} and would now pay on {pays}, so nothing started."
+                    raise ConflictError(f"{said} Look at Paid by, then start again.", code="payers_moved")
                 yield planned
 
     def framed(self, planned: list[Planned]) -> AbstractAsyncContextManager[list[Planned]]:
@@ -173,9 +194,18 @@ class _Resume(_Start[StartRunPayload]):
             stores.campaigns.rewind_enters(at.hop, after)
         else:
             after = stores.campaigns.standing_rounds(at.hop, moment=None).last_closed
+        ask = resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step, payload.keys)
         async with _bound(stores, at, self.program) as session:
-            plan = resolve_resume(session, at.campaign, session.bank.samples, raised=payload.budget)
-            yield [Planned(plan, resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step))]
+            yield [Planned(resolve_resume(session, at.campaign, session.bank.samples, raised=payload.budget), ask)]
+
+    @contextmanager
+    def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
+        """The keys it names are its cycle's from here, where its job and every later read of it finds them."""
+        if named := self.payload.keys:
+            campaigns = self.stores.campaigns
+            filed = cycle_config(self.stores, campaigns.campaign_cycle(self.payload.hop)).config.keys
+            campaigns.append(self.payload.hop, PayersRecord(keys=filed | named))
+        yield [each.ask for each in planned]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -186,8 +216,8 @@ class _Fork(_Start[StartForkPayload]):
     def laid(self) -> tuple[CampaignCycle, CycleConfig, LaunchAsk]:
         """Its parent, the cycle its cut will mint and what that asks of money, off disk alone."""
         parent = self.stores.campaigns.campaign_cycle(self.cut.hop)
-        laid = fork_lay(self.stores, parent, self.cut).cycle
-        return parent, laid, fork_ask(self.stores, parent, laid.config, self.cut)
+        forked = fork_lay(self.stores, parent, self.cut)
+        return parent, forked.cycle, fork_ask(self.stores, parent, forked, self.cut)
 
     @asynccontextmanager
     async def planned(self) -> AsyncIterator[list[Planned]]:
@@ -267,11 +297,13 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             requested = Budget() if asked is not None and asked.fenced else self.asks.budget
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
             planned: list[Planned] = []
+            wallet, tier = account_wallet(self.stores), tier_ceiling(self.stores)
             for plan in plans:
                 refuse_unstartable(plan, self.asks.budget, owed=(owed := description_owed(plan, self.task_text)))
                 config = effective_config(plan.spec, self.stores.root)
                 declared, meter = config.optimization.budget, ceiling_meter(plan.purpose)
-                sends = sends_on(self.stores, config, plan.session.backend_client.connector)
+                sends = sends_on(self.stores, plan.session.bound_resolution)
+                plan = plan.held_out_within(wallet.capped(declared.over(requested), sends, tier))
                 ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps, meter=meter)
                 # One call frames each root that owes it.
                 if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
@@ -384,7 +416,8 @@ async def start_preview(
                     raise
                 unpriced = Refusal.of(unread)
             said = costs_text(plans, costs, await panel_estimate(plans, start.asks.budget))
-            return StartPreview(press=asked, costs=said, price=price, unpriced=unpriced)
+            press = asked.model_copy(update={"payers": _payers(planned)})
+            return StartPreview(press=press, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 

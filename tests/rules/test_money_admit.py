@@ -27,7 +27,10 @@ def _fed(*lines: MoneyRecord) -> Money:
 
 def _under(hold_id: str, parent: str | None, usd: float = 0.1, key_source: KeySource = "host") -> Hold:
     """A call's hold under *parent*."""
-    return Hold.account(hold_id, Budget(usd=usd), parent=parent, key_source=key_source, resource="optimizer", node="o")
+    bound = Budget(usd=usd, tokens=9)
+    return Hold.account(
+        hold_id, bound, parent=parent, key_source=key_source, resource="optimizer", node="o", ledger="l"
+    )
 
 
 def _nested(hold_id: str, parent: str | None, kind: TokenUsageKind | None, node: str | None) -> Hold:
@@ -58,7 +61,9 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
             continue
         lines, held = decide(drawn=Launching(terms, None))
         assert [line.hold_id for line in lines] == ["mine"], "a launch with no cycle filed more than its hold"
-        assert held.admitted.usd == pytest.approx(declared), "the launch was clamped, not admitted whole"
+        assert held is not None and held.admitted.usd == pytest.approx(declared), (
+            "the launch was clamped, not admitted whole"
+        )
         assert (lines[0].bound.usd or 0.0) <= 0.4 + 1e-9, "the reserve took more than the grant less the other hold"
 
     # A spawn draws on its spawner's job, refused where the book let that job go; a resume's campaign
@@ -104,17 +109,9 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
     )
     inner = job_hold("inner", Budget(usd=0.5), None).model_copy(update={"parent": "outer"})
     orphaned = (inner, Hold.claim("inner", ledger, Budget(usd=0.2)), Hold.claim("released", ledger, Budget(usd=0.3)))
-    # A set-limits raced by a job's end restates its released hold above a call opened before the release.
-    held = job_hold("job", Budget(usd=1.0), None)
-    restated = (
-        held,
-        Release(hold_id="job"),
-        _under("c1", "job"),
-        held.restated(Budget(usd=2.0)),
-        _under("c2", "job"),
-        Release(hold_id="c1"),
-        Release(hold_id="job"),
-    )
+    # A run ends with two calls out, and one more is filed as it does: past its end a call's provider bills it still.
+    ended = (job_hold("job", Budget(usd=1.0), None), _under("c1", "job"), _under("c2", "job"), Release(hold_id="job"))
+    late = (*ended, _under("c3", "job"), Release(hold_id="c1"))
     v0_8_21 = (
         _nested("outer", None, None, None),
         _nested("aside", "outer", "bench", None),
@@ -154,29 +151,22 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
             "a spawned job's claim read unheld",
         ),
         (
-            (_under("inner", "outer"), dead),
-            lambda m: "inner" in open_beside_dead(m),
-            True,
-            "a hold under a parent the book let go read ended beside an ended job",
+            late,
+            lambda m: (*m.spent.sent.at_bound, m.drawn["job"].sent.at_bound.usd, m.held_back(()).usd),
+            (0.2, 18, 0.2, 0.0),
+            "a call past its run's end counted other than its bound, once",
         ),
-        ((*restated, dead), lambda m: "c2" in open_beside_dead(m), True, "a call under a restated job read ended"),
         (
-            (*restated, bill_of("c2", 0.05)),
-            lambda m: m.drawn["job"].sent.at_bound.usd,
-            0.05,
-            "a restated job drew none of the bill of the call it held above",
+            (*late, bill_of("c2", 0.05), bill_of("c3", 0.0)),
+            lambda m: (m.spent.sent.at_bound.usd, m.drawn["job"].sent.at_bound.usd),
+            (0.05, 0.05),
+            "a bill past its run's end lay beside the bound it closed",
         ),
         (
             v0_8_21,
             lambda m: (m.spent.of("host").reported_usd, m.drawn["outer"].of("host").reported_usd),
             (0.1, 0.1),
             "a base book billed otherwise, or a bill skipped its job",
-        ),
-        (
-            v0_8_21,
-            lambda m: set(m.by_node) == {("inner", "l1_generate")},
-            True,
-            "a call of a base book's nested run filed its node under another job",
         ),
         (
             (_under("own", None, 1.0, key_source="user"), _under("host", "own", 0.3)),

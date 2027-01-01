@@ -7,7 +7,7 @@ None holds a balance: what the coupon has left is a fold of the charges
 
 import json
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from pydantic import Field, SecretStr
@@ -217,8 +217,9 @@ class TenantApiKeyStore:
 class ChargeBook:
     """Written at the send by `spend_book.py::Admission`, so no delete and no reshape of run data reads a ledger to keep
     it; its verbs build every line it holds. A verb's lines land in one locked write, so no crash or other writer lands
-    between them. A hold is fsynced before its send, since one lost under-charges; a bill or release is flushed: lost
-    to a crash, its hold is out while its job holds and costs nothing after, as a send with no bill does."""
+    between them, and room is read and taken in one (`take`). A hold is fsynced before its send, since one lost
+    under-charges; a bill or release is flushed: lost to a crash, its call counts at its bound, as one with no bill
+    does."""
 
     def __init__(self, account_dir: Path) -> None:
         self.account_dir = account_dir
@@ -238,8 +239,8 @@ class ChargeBook:
         return money_on(self.path)
 
     def money(self) -> Money:
-        """THE account's money now, every reader's that reads past its own job: its lines folded, each hold of a job no
-        longer in flight dropped with every hold under it, its end filed or not (`Money.leased`)."""
+        """THE account's money now, every reader's that reads past its own job: its lines folded, each job no longer in
+        flight ended with what stands under it, its end filed or not (`Money.leased`)."""
         jobs = jobs_dir(self.account_dir.parent)
         return self.folded.leased(lambda job_id: hold_released(jobs, job_id))
 
@@ -249,11 +250,32 @@ class ChargeBook:
         money_on(self.path)
         LedgerIndex.of(self.path).view(Claimants)
 
-    def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
-        """*lines* filed or restated in one write: an admission's hold and claim, a set-limits' every move of a
-        ceiling, a purse and its runs' holds, a call's hold, a replay's meter, a grant's face."""
-        if lines:
-            self._log.append(*lines)
+    def take[T](self, decide: Callable[[], tuple[Sequence[Hold], T]]) -> T:
+        """THE door through which room is taken: *decide* reads the book and answers what it takes, filed in the same
+        write, so no other process takes the room between; what it raises files nothing. A call's hold, an admission's
+        hold and claim, a set-limits' every move of a ceiling, a purse and its runs' holds."""
+        answers: list[T] = []
+
+        def taken() -> list[ChargeLine]:
+            lines, answer = decide()
+            answers.append(answer)
+            return [*lines]
+
+        self._log.append_made(taken, durable=True)
+        return answers[0]
+
+    def close_ended(self) -> None:
+        """Files the end of each job the box log alone ended (`JobRegistry.reap_orphans`, `cancel_queued`), under the
+        admission gate its caller holds, since a job's hold is filed before its first line."""
+        jobs = jobs_dir(self.account_dir.parent)
+        for job_id in self.folded.jobs:
+            if hold_released(jobs, job_id):
+                self.release(job_id)
+
+    def file(self, *lines: Hold | ReplayMetered) -> None:
+        """*lines* filed in one write, taking no room: a claim landed on a fork, the bench's set-aside, a replay's
+        meter."""
+        self._log.append(*lines)
 
     def file_claim(self, job_id: str, ledger: Path, purse: Budget) -> None:
         """*job_id*'s claim of the cycle *ledger* is, at the *purse* its run joined with, none naming none: it makes the
