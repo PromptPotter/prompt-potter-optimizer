@@ -24,7 +24,7 @@ from promptpotter.application.scoring.formula.matchers import refuse_gold_outsid
 from promptpotter.config.settings import settings
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, ForkBasis, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.domain.scoring import ScoringFormulaError
@@ -157,6 +157,8 @@ def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | No
             held = held_bank(stores, dataset)
             # What this check-in says of the answers lies over what the definition does.
             return held if held is None or draft.fixed_answers is None else held.stating(draft.fixed_answers)
+        case ForkBasis():
+            return None
         case _:
             assert_never(draft.basis)
 
@@ -168,6 +170,8 @@ def checkin_rows(stores: Stores, draft: DraftFile) -> list[dict[str, str]]:
         case DatasetBasis(dataset=name):
             read = runnable_definition(resolve_dataset(stores.dataset_roots, name))
             return labelled_rows(checkin_bank(stores, read).samples)
+        case ForkBasis():
+            return []
         case _:
             assert_never(draft.basis)
 

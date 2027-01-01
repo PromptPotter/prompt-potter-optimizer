@@ -21,9 +21,9 @@ from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, launches
-from promptpotter.application.commands.launching import fork_preview, job_act, start_preview
+from promptpotter.application.commands.launching import job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
-from promptpotter.application.datasets.draft_build import reopen_draft
+from promptpotter.application.datasets.fork_draft import reopen_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
 from promptpotter.application.hierarchy_listing import unstarted_entry
@@ -47,11 +47,13 @@ from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelPayload,
     CommandPayload,
+    DiscardDraftPayload,
     EditDraftCampaignPayload,
-    ForkCyclePayload,
     MintCampaignPayload,
+    OpenForkDraftPayload,
     ResolveOriginPayload,
     StartCheckinPayload,
+    StartForkPayload,
     StartRunPayload,
 )
 from promptpotter.domain.cycle_paths import CycleHop
@@ -62,7 +64,7 @@ from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import said_text
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
@@ -501,45 +503,51 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
     )
 
 
-def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkCyclePayload:
+def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | OpenForkDraftPayload:
     """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--set` cuts a fork."""
-    shared = {
-        "address": hop.address,
-        "budget": budget_from_args(args),
-        "mode": {"from_round": args.resume_from_round, "on_divergence": args.on_divergence},
-        "lookahead": lookahead_from_args(args),
-    }
+    shared = {"address": hop.address, "budget": budget_from_args(args), "lookahead": lookahead_from_args(args)}
     if args.step_rounds is not None:
         shared["step_rounds"] = args.step_rounds
     if args.rewind_to_round is None and not args.sets:
-        return OperatorInputError.validating(StartRunPayload, shared)
+        mode = {"from_round": args.resume_from_round, "on_divergence": args.on_divergence}
+        return OperatorInputError.validating(StartRunPayload, {**shared, "mode": mode})
+    if args.resume_from_round is not None:
+        raise OperatorInputError("--from rewinds this cycle in place, and --rewind or --set cuts a fork: one of them.")
     fork = {
         "round": args.rewind_to_round or 0,
         "keep_rounds": args.rewind_to_round is not None,
         "reason": args.rewind_reason.strip(),
         "start": {"config": _config_sets(args)},
     }
-    return OperatorInputError.validating(ForkCyclePayload, {**shared, **fork})
+    return OperatorInputError.validating(OpenForkDraftPayload, {**shared, **fork})
 
 
-def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, payload: ForkCyclePayload) -> ForkCyclePayload:
-    """The press the server cuts from *payload* (`launching.py::fork_preview`), the one body `cmd_resume` sends. C0 is
-    INHERITED; a steer to a non-PERMITTED model needs ``campaign.babysit``: refused as served where the press is null,
-    else only warned. The cap is the authorization; the prompt is a courtesy, and a non-TTY run (None) proceeds on it."""
-    preview = fork_preview(dispatcher.stores, hop, payload)
-    if preview.press is None:
-        assert preview.refusal is not None, "a null press is its steer's refusal"
-        raise RefusalError(preview.refusal)
-    if preview.steer == "clean":
-        return preview.press
-    overlay = preview.press.start.config.block("pipeline_overlay")
-    steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(overlay.items()) for p, v in sorted((cfg or {}).items()))
-    permitted = "; ".join(f"{n}: {', '.join(models) or 'none'}" for n, models in sorted(preview.permitted.items()))
-    outside = STEER_OUTSIDE_INFO[preview.steer]
-    print(f"\n⚠  {outside.title}\n   Asked: {steered}. Permitted models: {permitted or 'none'}.\n   {outside.detail}\n")
-    if _confirmed("Proceed with the babysit steer?") is False:
-        raise SystemExit("Cancelled. The active campaign is unchanged.")
-    return preview.press
+async def _fork(
+    args: argparse.Namespace, dispatcher: CommandDispatcher, payload: OpenForkDraftPayload
+) -> CommandResult:
+    """The fork *payload* opens as a draft, started here, or dropped where it does not start. C0 is INHERITED; a steer
+    to a non-PERMITTED model needs ``campaign.babysit``, else only warned. The cap is the authorization; the prompt is
+    a courtesy, and a non-TTY run (None) proceeds on it."""
+    opened = await dispatcher.answer(campaign_acts.open_fork_draft, CommandCall(payload, door=Door.TERMINAL))
+    draft_id, fork, config = opened.result.draft_id, opened.result.fork, payload.start.config
+    assert fork is not None, "a fork's draft names its cut"
+    try:
+        if fork.steer != "clean":
+            asked = config.block("pipeline_overlay").items()
+            steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(asked) for p, v in sorted((cfg or {}).items()))
+            permitted = "; ".join(f"{n}: {', '.join(models) or 'none'}" for n, models in sorted(fork.permitted.items()))
+            outside = STEER_OUTSIDE_INFO[fork.steer]
+            print(f"\n⚠  {outside.title}\n   Asked: {steered}. Permitted models: {permitted}.\n   {outside.detail}\n")
+            if _confirmed("Proceed with the babysit steer?") is False:
+                raise SystemExit("Cancelled. The active campaign is unchanged.")
+        launched = await _launch(
+            args, dispatcher, StartForkPayload(draft_id=draft_id, on_divergence=args.on_divergence)
+        )
+    except BaseException:
+        if dispatcher.stores.drafts.read_draft(draft_id) is not None:
+            await dispatcher.dispatch(CommandCall(DiscardDraftPayload(draft_id=draft_id), door=Door.TERMINAL))
+        raise
+    return await _watch(dispatcher, launched)
 
 
 def _fresh_mint(args: argparse.Namespace, drift: ConfigDriftError) -> MintCampaignPayload:
@@ -558,13 +566,12 @@ def _fresh_mint(args: argparse.Namespace, drift: ConfigDriftError) -> MintCampai
 async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     hop = cycle_target(dispatcher.stores, args.campaign, args.cycle)
     payload = _payload(args, hop)
-    if isinstance(payload, ForkCyclePayload):
-        payload = _confirm_steer(dispatcher, hop, payload)
     try:
+        if isinstance(payload, OpenForkDraftPayload):
+            return await _fork(args, dispatcher, payload)
         launched = await _launch(args, dispatcher, payload)
-        if isinstance(payload, StartRunPayload):
-            after = "" if args.resume_from_round is None else f" from after round {args.resume_from_round}"
-            logger.info("Resuming cycle %s%s", hop.cycle_id, after)
+        after = "" if args.resume_from_round is None else f" from after round {args.resume_from_round}"
+        logger.info("Resuming cycle %s%s", hop.cycle_id, after)
         # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
         return await _watch(dispatcher, launched)
     except ConfigDriftError as drift:

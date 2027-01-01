@@ -10,6 +10,7 @@ from promptpotter.application.datasets.checkin_files import rows_first
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, turn_refusal
 from promptpotter.application.datasets.draft_campaign import owned_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import patched_draft
+from promptpotter.application.datasets.fork_draft import edit_fork, open_fork
 from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
 from promptpotter.application.datasets.startability import offered_dataset
@@ -20,7 +21,7 @@ from promptpotter.application.maintenance.archive_maintenance import AnswersDele
 from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.checkin_draft import DatasetBasis, OriginResolution
+from promptpotter.domain.checkin_draft import DatasetBasis, ForkBasis, OriginResolution
 from promptpotter.domain.command_payloads import (
     ArchiveCampaignPayload,
     DeleteAnswersPayload,
@@ -31,10 +32,12 @@ from promptpotter.domain.command_payloads import (
     IngestUploadPayload,
     LifecyclePayload,
     OpenDatasetDraftPayload,
+    OpenForkDraftPayload,
     OpenOriginDraftPayload,
     ResolveOriginPayload,
     UnarchiveCampaignPayload,
 )
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.draft_edit import UploadedFile
 from promptpotter.domain.failures import ReplyParseError
 from promptpotter.domain.strict_model import StrictModel
@@ -61,6 +64,12 @@ def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> None:
         if isinstance(payload, ArchiveCampaignPayload):
             stores.campaigns.move_lifecycle(campaign_id, "archived")
             return
+        bases = [draft.basis for draft in owned_drafts(stores)]
+        parents = {Subject.parse_address(b.address).root_campaign_id for b in bases if isinstance(b, ForkBasis)}
+        if campaign_id in parents:
+            raise ConflictError(
+                "A fork of it is being set up. Start that fork or discard its setup first.", code="draft_held"
+            )
         stores.campaigns.delete_campaign(campaign_id, keep_results=payload.keep_results)
         if payload.keep_results:
             strip_to_keepsake(stores.campaigns.campaign_root_dir(campaign_id))
@@ -130,9 +139,15 @@ async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> D
     return await draft_from_origin(stores=dispatched.dispatcher.stores, origin_id=dispatched.payload.origin_id)
 
 
+def open_fork_draft(dispatched: Dispatched[OpenForkDraftPayload]) -> DraftCampaignWire:
+    return open_fork(dispatched.dispatcher.stores, dispatched.payload)
+
+
 async def edit_draft_campaign(dispatched: Dispatched[EditDraftCampaignPayload]) -> DraftCampaignWire:
     stores = dispatched.dispatcher.stores
     held = owned_draft(stores, dispatched.payload.draft_id)
+    if isinstance(held.basis, ForkBasis):
+        return await asyncio.to_thread(edit_fork, stores, held, dispatched.payload.patch)
     draft, served = await patched_draft(stores, held, dispatched.payload.patch)
     return await kept_draft_wire(stores, draft, served)
 
