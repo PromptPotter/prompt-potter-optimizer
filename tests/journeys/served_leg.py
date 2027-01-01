@@ -788,8 +788,8 @@ def walked_once(leg: ServedLeg) -> Iterator[str]:
 def read_within_draw(leg: ServedLeg) -> Iterator[str]:
     """A round's race reads no row past its draw, whoever answers it: its arms, the prompt in hand and what a proposer
     asked. Every arm walk opens on the whole draw (`sample_total`), so the rows they read together number no more than
-    it; the origin panel's and the bench's reads are the round's past its draw, by design. Nor do they buy more
-    cells, unreplayed, than its wiring's ceiling."""
+    it; the bench's reads are the round's past its draw, by design. Nor do they buy more cells, unreplayed, than its
+    wiring's ceiling."""
     for cycle in leg.cycles:
         read: defaultdict[int, set[str]] = defaultdict(set)
         drawn: dict[int, int] = {}

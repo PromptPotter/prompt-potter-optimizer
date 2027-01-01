@@ -258,7 +258,7 @@ class PoolParent:
 
 
 class RecombinationOffer(NamedTuple):
-    """What a host's `recombinations` field is closed on: the children it may name, the labels a main
+    """What L2's `recombinations` field is closed on: the children it may name, the labels a main
     and a donor may take, and the locus names a donor may give."""
 
     children: int

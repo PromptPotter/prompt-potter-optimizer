@@ -255,16 +255,10 @@ class PotterView:
         target = self.target
         return l1_target_schema(target.schema, target.nodes_ran())
 
-    def written(self, node: PipelineNode) -> tuple[str, ...]:
-        """The fields of prompt node *node* that `l1_generate`'s reply lands in: none, and the node is never its round's."""
-        rewrites = self.generate.rewrites
-        opened = node.open_prompt_fields
-        return tuple(opened) if rewrites == "prompt" else tuple(f for f in opened if f == rewrites)
-
     @functools.cached_property
     def written_node(self) -> PipelineNode | None:
         """The one prompt node this round writes, each in its turn; ``None`` where the writer moves settings alone."""
-        nodes = [node for node in self.pipeline_schema.prompt_nodes() if self.written(node)]
+        nodes = [node for node in self.pipeline_schema.prompt_nodes() if self.generate.lands_in(node)]
         return nodes[(self.round_num - 1) % len(nodes)] if nodes else None
 
     # -- the offers
@@ -315,13 +309,14 @@ class PotterView:
 
     def block_window(self) -> dict[str, list[PoolEntry]]:
         """By field the writer writes, the blocks the panel shows, as many as `BLOCK_POOL_CHARS` holds."""
-        opened = {n for node in self.pipeline_schema.prompt_nodes() for n in self.written(node)}
+        opened = {n for node in self.pipeline_schema.prompt_nodes() for n in self.generate.lands_in(node)}
         by_field: dict[str, list[PoolEntry]] = {}
         left = BLOCK_POOL_CHARS
         for entry in self.ctx.slice(BlockPool).entries:
             if (field := entry.field) in opened:
-                if (left := left - len(entry.text)) < 0:
-                    break
+                if len(entry.text) > left:
+                    continue
+                left -= len(entry.text)
                 by_field.setdefault(field, []).append(entry)
         return by_field
 

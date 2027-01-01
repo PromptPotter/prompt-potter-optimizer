@@ -87,7 +87,7 @@ def launch_header(session: Session) -> list[str]:
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
     chain, goal = session.bound_resolution.chain, session.bound_resolution.cycle.config.goal
-    prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
+    prompts, params = {n.name: session.optimizer.new_text_in(n) for n in chain.prompt_nodes()}, chain.node_param_keys()
     moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
     campaign, labels = session.campaign_id, session.bank.closed_labels

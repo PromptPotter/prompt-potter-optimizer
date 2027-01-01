@@ -223,7 +223,7 @@ class CampaignConfig(StrictModel):
         "disk carries. `model` and `reasoning_effort` are closed and every other key open where nothing is said; "
         "`provider`/`route_order` are always locked, and a key the dataset does not offer opens nowhere. `model`'s "
         "`allowed` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may "
-        "steer to without tainting the branch. A steer outside it is a `campaign.hands_on` act — warned + its cells "
+        "steer to without marking the branch hands-on. A steer outside it is a `campaign.hands_on` act — warned + its cells "
         "capped at B (`steer_verdict`, asked when a fork's start is parsed). No list for a node = nothing "
         "sanctioned there, the restrictive default.",
     )

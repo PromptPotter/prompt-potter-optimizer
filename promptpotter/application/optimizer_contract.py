@@ -106,6 +106,10 @@ class RewriteKnobs(StrictModel):
         "before it mints. `settings`, potter's alone: no text, a reply moves one setting of the pipeline or two.",
     )
 
+    def lands_in(self, node: PipelineNode) -> list[str]:
+        """The open prompt fields of *node* its reply replaces."""
+        return [field for field in node.open_prompt_fields if self.rewrites in ("prompt", field)]
+
 
 class ShotKnobs(StrictModel):
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
@@ -517,6 +521,11 @@ class NodeMember(Protocol):
     def consults(self) -> frozenset[type]:
         """The members whose knobs it reads (`NodeContext.knobs`) or whose row it addresses (`NodeContext.row`)."""
         return frozenset()
+
+    def new_text_in(self, selected: SelectedOptimizer, node: PipelineNode) -> list[str]:
+        """The prompt fields of *node* it may write new text into; a cross of what individuals hold writes none."""
+        knobs = selected.knobs(self.name)
+        return knobs.lands_in(node) if isinstance(knobs, RewriteKnobs) else []
 
     def round_facts(self, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
         """Read off the closing round and what its close read beside it; the close stamps the

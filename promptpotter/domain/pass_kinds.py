@@ -25,7 +25,7 @@ class Pass:
     # Re-measured whatever the archive holds: a replay would fabricate a zero spread.
     fresh: bool
     # A run stop ends it short on the cells it took and comes back with it; its caller unwinds the stops it
-    # cannot keep (a panel and a targets pass keep a budget cut alone).
+    # cannot keep (a panel keeps a budget cut alone).
     keeps: bool
     # The ledger bracket a held-out pass is entered, graded and exited under.
     phase: CampaignPhase | None

@@ -108,12 +108,12 @@ def kept_end(rounds: Sequence[Round], end: RunEnd) -> RunEnd:
     if not past or not (concluded or limited):
         return end
     kept = len(pick_line(rounds)) > 1
-    end = replace(end, next_step=_next_step(rounds[0], past, limited=limited, kept=kept))
+    end = replace(end, next_step=end.next_step or _next_step(rounds[0], past, limited=limited, kept=kept))
     if kept or not concluded:
         return end
     tested = sum(rr.candidates_scored for rr in past)
     said = f"{tested} candidate(s) tested over {len(past)} closed round(s) past the origin, none elected"
-    return replace(end, reason=StopReason.NOTHING_KEPT, detail=f"{said} ({info.label.lower()})")
+    return replace(end, reason=StopReason.NOTHING_KEPT, detail=f"{said} ({end.detail or info.label.lower()})")
 
 
 def _next_step(origin: Round, past: Sequence[Round], *, limited: bool, kept: bool) -> str:

@@ -64,7 +64,7 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
     # Field by field: as one blob a rewrite sweeps in neighbours, SPLICED it absorbs the framing.
     # A HELD field still renders: what is written must fit around it.
     turn = b.written_node
-    written = () if turn is None else b.written(turn)
+    written = [] if turn is None else b.generate.lands_in(turn)
     kept = "" if turn is None else braced(_names_here(b, turn, written))
     fields = [
         (Locus(node.name, f).name, text, _WRITTEN_MARK + (kept and f", keeping {kept}") if mine else _HELD_MARK)
@@ -109,7 +109,7 @@ def critique_axes(b: PotterView) -> tuple[str, ...]:
     schema, l1_reads = b.pipeline_schema, b.generate.panels
     out: list[str] = []
     for node in schema.prompt_nodes():
-        out.extend(Locus(node.name, f).name for f in b.written(node))
+        out.extend(Locus(node.name, f).name for f in b.generate.lands_in(node))
         if b.offers_shots and shows(l1_reads, Shown.SHOTS):
             out.append(Locus(node.name, SHOTS_KEY).name)
     for node in schema.running_nodes if shows(l1_reads, Shown.PARAMS) else ():

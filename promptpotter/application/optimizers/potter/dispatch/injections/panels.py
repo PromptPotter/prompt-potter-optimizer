@@ -169,7 +169,7 @@ def _evolution(b: PotterView) -> list[Item]:
 
 
 def _one_block(text: str) -> str:
-    """Blank lines collapsed: the façade truncates on them, so quoted content must never mint one."""
+    """Blank lines collapsed: one parts two blocks, so quoted content must never mint one."""
     return re.sub(r"\n\s*\n+", "\n", text.strip())
 
 
@@ -685,7 +685,7 @@ def writer_asks(b: PotterView) -> dict[str, str]:
     fields, most = b.lineage.parent.prompt(turn.name).fields, b.generate.length_budget
     # Two thirds of `length_budget` is asked, since a text runs past what it is asked and one past the budget is
     # refused unmeasured, either way: so the rewrite of a longer text has a least length too.
-    now, asked = sum(len(fields.get(f, "")) for f in b.written(turn)), most * 2 // 3
+    now, asked = sum(len(fields.get(f, "")) for f in b.generate.lands_in(turn)), most * 2 // 3
     length = f"At most {max(asked, now)} characters."
     if now > most:
         length = f"Between {now - asked} and {now + asked} characters."

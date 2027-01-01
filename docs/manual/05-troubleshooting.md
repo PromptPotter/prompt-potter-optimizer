@@ -53,7 +53,7 @@
 
 ## The run ended after one or two rounds
 
-**What you see:** `Optimizer out of moves: no unread question is left`, or `Nothing kept` with "optimizer out of moves" in brackets.
+**What you see:** `Optimizer out of moves: no unread question is left`, or `Nothing kept` with "no unread question is left" in brackets.
 
 **Why:** Your table has no more rows for a fair comparison ([which of your rows are read](03-first-campaign.md#which-of-your-rows-are-read)). A short run is no failed one.
 
