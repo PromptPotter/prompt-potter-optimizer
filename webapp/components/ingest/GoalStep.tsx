@@ -9,12 +9,12 @@ import { LOOK } from "./SetupFields";
 import { SetupStep } from "./SetupStep";
 
 const NEXT = [
-  { value: "price" as const, label: "cheaper" },
-  { value: "time" as const, label: "faster" },
+  { value: "price" as const, label: "price" },
+  { value: "time" as const, label: "time" },
 ];
-const NEXT_SAID = "Of two prompts as right, take the";
+const NEXT_SAID = "Beside right answers, count the";
 
-// Each number that is set, then what decides between prompts as right.
+// Each number that is set, then what counts beside right answers.
 function goalSaid(goal: RunGoal): string {
   const { right, within_s, within_usd, then, more_right } = goal;
   const typed = (axis: keyof typeof GOAL_AXIS_INFO) => settingText({ kind: "number", ...GOAL_AXIS_INFO[axis] }, goal[axis]);
@@ -24,7 +24,7 @@ function goalSaid(goal: RunGoal): string {
     within_usd === null ? "" : `at most $${typed("within_usd")} per 1,000 answers`,
     more_right === null
       ? `then the ${then === "price" ? "cheaper" : "faster"}`
-      : `twice the ${then} only for ${more_right} more right in 100`,
+      : `twice the ${then} for ${more_right} more right in 100, half for ${more_right} fewer`,
   ].filter(Boolean).join(", ");
 }
 

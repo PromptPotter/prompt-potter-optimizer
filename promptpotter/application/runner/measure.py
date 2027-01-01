@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.node_context import BenchContext, measure_reference
+from promptpotter.application.bench.node_context import measure_reference, node_context
 from promptpotter.application.optimizer_contract import DrawSize, MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, budget_cut
@@ -54,7 +54,7 @@ async def measure_population(
     arms, rows, cut = await _walk_population(ctx, population, race, races_adopted=races)
     # Clamped so a tiny dataset stays electable.
     coverage_floor = min(cycle.config.optimization.elimination_n_min, len(panel.cells))
-    seat = BenchContext(ctx, selector)
+    seat = node_context(ctx, selector)
 
     def readable(key: ArmKey, adopted: CellSheet) -> bool:
         answered = {cell.key for cell in adopted.scoreable}
@@ -115,8 +115,7 @@ async def measure_population(
 
     walked = _walked_arms(ctx)
     filed = {key: walked[key] for key in arms} | {key: read for key, read in walked.items() if key not in arms}
-    # An L4 cell is a whole inner run: its price is part of its score, never asked beside it.
-    goal = None if cycle.session.backend_client.connector.self_optimization else cycle.config.goal
+    goal = cycle.config.goal
     return MeasuredRound(
         arms=arms,
         rows=rows,
@@ -131,11 +130,7 @@ async def measure_population(
         electable=electable,
         elects_on=cycle.config.lead,
         goal=goal,
-        taken={
-            key: took
-            for key in electable
-            if goal is not None and (took := goal.taken(rows[key], adopted.rows)) is not None
-        },
+        taken={key: took for key in electable if (took := goal.taken(rows[key], adopted.rows)) is not None},
         coverage_floor=coverage_floor,
         cut=cut,
         pairs=pairs,

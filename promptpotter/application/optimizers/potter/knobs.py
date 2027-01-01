@@ -27,7 +27,7 @@ from promptpotter.shared.statistics import sign_posterior
 CellStrata = Literal["none", "dataset"]
 
 # What a round no arm is crowned in ends on, so what the next round mutates from: the line's parent (``crowned``,
-# plus selection), its leader where the adopted did not beat it (``not_lost``, a neutral move), or its leader
+# plus selection), its leader where it is worth no less than the adopted (``not_lost``, a neutral move), or its leader
 # whatever it read (``leading``, comma selection). The declared pick is always a crown.
 NextParent = Literal["crowned", "not_lost", "leading"]
 
@@ -239,8 +239,8 @@ class ElectionKnobs(StrictModel):
     next_parent: Annotated[NextParent, Knob(Estimand.SELECTION)] = Field(
         description=(
             "What a round that crowns no arm ends on, so what the next round mutates from; the "
-            "declared pick is always the last crown. ``not_lost``: its leader where the adopted "
-            "pick did not beat it (a neutral move; the line's own parent "
+            "declared pick is always the last crown. ``not_lost``: its leader where the run's goal reads it "
+            "worth no less than the adopted pick (a neutral move; the line's own parent "
             "is unread on the draw, so the line may step onto a child its parent beats). "
             "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
             "parent it held (plus selection). None moves to an arm the run's goal refused."

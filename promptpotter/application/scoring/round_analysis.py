@@ -26,7 +26,7 @@ def ended_on(
 ) -> Round:
     """A round ending on *election* (its health read off that arm,*permanent* its plan's
     `ReferenceRead`), stated once for its selector's close and a layer re-electing it
-    (`node_context.py::BenchLineage.reelected`)."""
+    (`optimizer_contract.py::Lineage.reelected`)."""
     head = arms[election.ended_on]
     assert isinstance(head, Concluded), "a round ends on an arm it concluded"
     sheet = rows.cells[election.ended_on]

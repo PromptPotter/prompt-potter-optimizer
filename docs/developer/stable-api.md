@@ -126,7 +126,7 @@ A program reaches the campaign surface as an account, on a token that account mi
 ```bash
 H='Authorization: Bearer pp_…'                       # one credential: never beside the session cookie
 curl -sH "$H" -H 'Idempotency-Key: k1' -H 'Content-Type: application/json' \
-  -d '{"dataset_name":"email-tagging"}' $BOX/api/v1/commands/mint-campaign   # submit: command_id, 202 while it still works
+  -d '{"dataset_name":"email-tagging"}' $BOX/api/v1/commands/mint-campaign   # submit: answers `command_id` and its `launches`
 curl -sH "$H" $BOX/api/v1/commands/$COMMAND_ID       # poll: the command's status, then its answer
 curl -sH "$H" "$BOX/api/v1/cycles/$CAMPAIGN::$CYCLE/export?tier=deploy"   # fetch export.json, once a round closed
 ```

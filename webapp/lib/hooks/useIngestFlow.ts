@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { commands, failurePasses } from "@/lib/api";
-import type {
-  DatasetIndexEntry,
-  DraftCampaignWire,
-  DraftPatch,
-  DraftReopenResponse,
-  RunGoal,
-  Tone,
+import {
+  DEFAULT_GOAL,
+  type DatasetIndexEntry,
+  type DraftCampaignWire,
+  type DraftPatch,
+  type DraftReopenResponse,
+  type RunGoal,
+  type Tone,
 } from "@/lib/api/types";
 import { read } from "@/lib/api/reads";
 import { hopAddress } from "@/lib/address";
@@ -47,8 +48,6 @@ export type CheckinSubject = string | null;
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
 
-// Shown before a draft holds one.
-const ANY_GOAL: RunGoal = { right: 1, within_s: null, within_usd: null, then: "price", more_right: null };
 type GoalEdit = Partial<RunGoal>;
 // What a person moved of the goal *held*: a number nobody set is nothing to clear.
 const goalPatch = (edit: GoalEdit, held: RunGoal | null): DraftPatch => ({
@@ -569,7 +568,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     served,
     inputText,
     setInputText,
-    goal: served ? served.draft.goal : { ...ANY_GOAL, ...typedGoal },
+    goal: served ? served.draft.goal : { ...DEFAULT_GOAL, ...typedGoal },
     setGoal,
     busy,
     saving: pendingPatches > 0,

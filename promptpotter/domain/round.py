@@ -61,8 +61,10 @@ class Election(FrozenModel):
     )
     # Each arm its selector chose `leading` over, by the rule that set it behind (`foremost`).
     behind: dict[ArmKey, ChoiceRule] = Field(default_factory=dict)
-    # Each arm no worse than the adopted that the run's goal refused, in words (`round_ending.py::chosen`).
+    # Each arm with no fewer right than the adopted that the run's goal refused, and each with fewer that what it takes
+    # makes up for, in words (`round_ending.py::chosen`).
     refused: dict[ArmKey, str] = Field(default_factory=dict)
+    traded: dict[ArmKey, str] = Field(default_factory=dict)
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
     crowned_at: float | None = Field(
@@ -139,7 +141,8 @@ class Election(FrozenModel):
         if pair.a.address.individual_id == key:
             return "the adopted itself, proposed again"
         read = f"{pair.headline.against(pair.a.label)} on {pair.headline.estimate.n} cells"
-        return f"{read}, {self.refused[key]}" if key in self.refused else read
+        priced = self.refused.get(key) or self.traded.get(key)
+        return f"{read}, {priced}" if priced else read
 
     def why(self, rnd: int, key: ArmKey, arms: RoundArms) -> str | None:
         """Why *key* won round *rnd* of *arms* or who did instead; ``None`` on the origin and a re-read reference."""

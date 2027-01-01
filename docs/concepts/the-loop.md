@@ -24,7 +24,7 @@ and ordering by information ([`../methods/verdict-resolution.md`](../methods/ver
 
 **`l1_critique → l1_generate` is
 performance-driven feedback, not failure-driven healing** (after [PromptWizard](https://arxiv.org/abs/2405.18369)).
-**It searches a tree, not a trail**: a spent branch rewinds to the round the L2/L3 layer's `fork_proposal` names (`stand_on`), else the one a UCB rule picks (`application/bench/node_context.py::BenchLineage.branch_round`) —
+**It searches a tree, not a trail**: a spent branch rewinds to the round the L2/L3 layer's `fork_proposal` names (`stand_on`), else the one a UCB rule picks (`application/optimizer_contract.py::Lineage.branch_round`) —
 [`../research/landscape.md`](../research/landscape.md) § Comparison to MCTS.
 
 ## One round, start to end
@@ -50,10 +50,11 @@ performance-driven feedback, not failure-driven healing** (after [PromptWizard](
 5. **What races.** The new version and the best so far answer the same 40 questions
    (`adaptive_queue.config.sp_budget_round`), none of them asked before in this run. A version whose chance of being
    the best falls too low stops early: [`../methods/candidate-elimination.md`](../methods/candidate-elimination.md).
-6. **Who wins.** The new version wins (it is *crowned*) where it got more of those questions right than the best so
-   far, or exactly as many for less money, or less time where the goal names time. The next round starts from the
-   winner. Without one it starts from the round's best new version, unless the best so far beat it or it was too
-   dear. Three rounds in a row without a clear gain (`l1_patience`) call L2.
+6. **Who wins.** Right answers are weighed against the price (or the time, where the goal names it): twice the price
+   must buy more than 3 more right in 100, and half the price may cost up to 3 (`config.goal.more_right`). The new
+   version wins (it is *crowned*) where it is worth more than the best so far, or as much and cheaper. The next round
+   starts from the winner. Without one it starts from the round's best new version, unless the best so far is worth
+   more. Three rounds in a row without a clear gain (`l1_patience`) call L2.
 7. **What the round leaves.** The critique groups the rows the next parent misses.
 
 The run ends on a stopping rule, or when fewer questions are left than one race takes

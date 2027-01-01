@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Self
 
-from promptpotter.application.optimizer_contract import Lineage, NodeContext
+from promptpotter.application.optimizer_contract import Bounds, Lineage, NodeContext
 from promptpotter.application.optimizers.potter.dispatch.bundle import StandOn
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     ForkProposal,
@@ -15,6 +15,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.records import Ladder, LayerCounters, Recombination
 from promptpotter.domain.arms import ArmState, is_leader_eligible
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fork import Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
@@ -22,7 +23,7 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import Reelection, StallEffect
+from promptpotter.domain.round_ending import Reelection, RunGoal, StallEffect, Taken, chosen
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.identity import Principal
@@ -193,16 +194,17 @@ class Fire:
         return " ".join(CAUSE_SAID[cause] for cause in self.causes)
 
 
-def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
-    """A re-election stands on an arm that may lead (`is_leader_eligible`) and reads, on the cells it shares with
-    the arm the line stands on, no lower than it."""
+def stand_decline(
+    key: ArmKey, arm: ArmState, reading: PairedReading, goal: RunGoal, taken: Taken | None
+) -> Declined | None:
+    """A re-election stands on an arm that may lead (`is_leader_eligible`) and that the election's own rule (`chosen`)
+    lets the line stand on, over the arm it stands on now, on the cells both hold."""
     if not is_leader_eligible(arm):
         return Declined(ForkDecline.CUT)
     if not isinstance(reading, ReadPair):
         return Declined(ForkDecline.UNPAIRED, reading.state.value)
-    if reading.headline.estimate.value < 0:
-        return Declined(ForkDecline.BELOW, reading.decided_text)
-    return None
+    won = chosen({key: reading.headline.estimate.value}, goal, {key: taken} if taken else {}, ranks="lift")
+    return None if won.stands else Declined(ForkDecline.BELOW, won.refused.get(key, reading.decided_text))
 
 
 def rebase_request(
@@ -221,7 +223,9 @@ def rebase_request(
         held = next(rr for rr in lineage.rounds if rr.round == at.round)
         # Standing on the arm its round ended on forks off it; any other arm is a re-election.
         if held.election.ended_on != at.arm:
-            if (declined := stand_decline(held.arms[at.arm], reading)) is not None:
+            goal = ctx.read(Bounds).goal
+            taken = goal.taken(*map(lineage.own_rows, (at.arm, lineage.parent.id)))
+            if (declined := stand_decline(at.arm, held.arms[at.arm], reading, goal, taken)) is not None:
                 return declined
             assert isinstance(reading, ReadPair), "a declined reading never re-elects"
             by = Principal(f"{layer_id}/round_{round_num}", layer_id)

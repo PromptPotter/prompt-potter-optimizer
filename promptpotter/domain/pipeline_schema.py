@@ -513,14 +513,6 @@ class ParamFacts(FrozenModel):
         arm = None if self.value_schema is None else param_arm(self.value_schema)
         return arm.words if arm is not None and arm.valued else []
 
-
-class NodeParam(ParamFacts):
-    """One key a node carries (`PipelineNode.param_row`): its facts, `open` on an unheld prompt field too."""
-
-    key: str
-    kind: ParamKind
-    knob: dict[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
-
     def read(self, value: Any) -> Any:
         """*value* as it is laid: a set (``uniqueItems``) in its schema's own order, so an order is no second value."""
         schema = self.value_schema or {}
@@ -554,8 +546,8 @@ class PipelineNode(FrozenModel):
     tunes_llm: bool
     # `None`: its backend bounds nothing. Rides the schema, never the identity.
     spend_bound: NodeSpendBound | None = None
-    # A member's knob model as JSON Schema, each property's `default` what its manifest declares.
-    knob_schema: dict[str, Any] | None = None
+    # Per knob of its member, the `NodeConfigParam` fields its model and its manifest state.
+    knobs: dict[str, dict[str, Any]] = Field(default_factory=dict)
     # The keys its backend's door reads (`config` ∪ `optimizer.param_keys` ∪ the served `accepts`);
     # `None`: the backend serves no `accepts`, a declared absence that bounds nothing.
     wire_keys: frozenset[str] | None = None
@@ -566,10 +558,6 @@ class PipelineNode(FrozenModel):
     @property
     def param_keys(self) -> set[str]:
         return {k for k, f in self.params.items() if f.open}
-
-    @property
-    def param_types(self) -> dict[str, str]:
-        return {k: f.json_type for k, f in self.params.items() if f.json_type is not None}
 
     @property
     def param_allowed_values(self) -> dict[str, list[str]]:
@@ -646,27 +634,22 @@ class PipelineNode(FrozenModel):
     def description_keys(self) -> list[str]:
         return [] if self.output_schema is None else self.output_schema.description_keys
 
-    def param_row(self, key: str) -> NodeParam:
-        """*key*'s row, derived on read: `narrow` and `model_copy` carry the fields, never a kept row."""
-        facts = self.params.get(key) or ParamFacts()
-        json_type, allowed = facts.json_type, facts.allowed
+    def facts(self, key: str) -> ParamFacts:
+        return self.params.get(key) or ParamFacts()
+
+    def opens(self, key: str) -> bool:
+        return self.facts(key).open or key in self.open_prompt_fields
+
+    def kind_of(self, key: str) -> ParamKind:
+        facts = self.facts(key)
         if description_path(key) is not None:
-            kind: ParamKind = "description"
-        elif key in self.prompt_fields:
-            kind = "prompt"
-        elif json_type in NESTED_PARAM_TYPES:
-            kind = "nested"
-        elif key == "model":
-            kind = "model"
-        elif allowed is not None:
-            kind = "enum"
-        else:
-            kind = JSON_TYPES.get(json_type or "string", ((), "string"))[1]
-        knob = self.knob_schema or {"properties": {}}
-        prop = knob["properties"].get(key)
-        stated = {} if prop is None else {"declared": prop["default"], **knob_row(prop, knob.get("$defs") or {})}
-        opened = facts.open or key in self.open_prompt_fields
-        return NodeParam(**{**vars(facts), "open": opened, "key": key, "kind": kind, "knob": stated})
+            return "description"
+        if key in self.prompt_fields:
+            return "prompt"
+        typed = JSON_TYPES.get(facts.json_type or "string", ((), "string"))[1]
+        if typed == "nested" or (key != "model" and facts.allowed is None):
+            return typed
+        return "model" if key == "model" else "enum"
 
 
 def runs_at(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
@@ -728,12 +711,6 @@ def never_axis(key: str) -> NeverAxis:
     return "cost_lever" if key in PARAM_FORBIDDEN_KEYS else "schema_owned" if key in SCHEMA_OWNED_FIELDS else ""
 
 
-class AxisValue(FrozenModel):
-    value: str
-    inert: bool = Field(description="The node's model answers this axis and refuses the value: listed, never run")
-    user_added: bool = Field(description="Neither the declaration nor the node's model offers it")
-
-
 class Setting(FrozenModel):
     """One value a person can change: what stands, its kind and what it takes. Every surface draws it by one row."""
 
@@ -764,9 +741,9 @@ class NodeConfigParam(Setting):
     permitted: list[str] = Field(default_factory=list)
     role: ParamRole = Field(default="", description="The call fact a surface keys this row's control on")
     pickable: Pickable = Field(description="What its reader may steer it to without the hands-on act")
-    axis: list[AxisValue] = Field(
-        default_factory=list, description="A `model`/`enum` row's values in drawing order, the running one first"
-    )
+    axis: list[str] = Field(default=[], description="A `model`/`enum` row's values as drawn, the running one first")
+    inert: list[str] = Field(default=[], description="Those of `axis` the node's model refuses: listed, never run")
+    user_added: list[str] = Field(default=[], description="Those neither the declaration nor the node's model offers")
 
     @computed_field(  # type: ignore[prop-decorator]
         description="SERVED: a lock holds it at what runs or opens it to tuning, one row at a time"
@@ -776,27 +753,24 @@ class NodeConfigParam(Setting):
         return self.role != "answer_format" and bool(self.movable_by or self.held)
 
 
-def _row_text(row: NodeConfigParam | None) -> str:
-    return "" if row is None or row.value is None else str(row.value)
-
-
-def _axis(row: NodeConfigParam, caps: ModelCapability | None, models: list[str]) -> list[AxisValue]:
-    """*models*: every one declared. A model row's `options` are those a price or a tier left, so they offer fewer."""
-    answered = row.role == "effort" and caps is not None and caps.reasoning_efforts is not None
-    ladder = list(caps.reasoning_efforts or []) if answered and caps else row.options
-    text = _row_text(row)
-    listed = [text] if text else []
-    listed += [v for v in dict.fromkeys([*ladder, *row.permitted, *row.options]) if v != text]
-    offered = {*(models if row.kind == "model" else row.options), *ladder}
-    return [AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered) for v in listed]
-
-
 def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu, models: list[str]) -> list[NodeConfigParam]:
-    """Each axis row's values, flagged against the model and provider its node's rows carry."""
-    model = next((p for p in params if p.kind == "model"), None)
-    provider = next((p for p in params if p.role == "provider"), None)
-    caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
-    return [p.model_copy(update={"axis": _axis(p, caps, models)}) if p.kind in ("model", "enum") else p for p in params]
+    """Each axis row's values, flagged against the model and provider its node's rows carry. *models*: every one
+    declared, where a model row's `options` are those a price or a tier left."""
+    runs = {p.role or p.kind: str(p.value) for p in params if p.value is not None}
+    caps = menu.get(runs.get("provider", ""), {}).get(runs.get("model", ""))
+    out = []
+    for p in params:
+        if p.kind in ("model", "enum"):
+            efforts = caps.reasoning_efforts if caps is not None and p.role == "effort" else None
+            ladder = p.options if efforts is None else efforts
+            text = [] if p.value in (None, "") else [str(p.value)]
+            axis = list(dict.fromkeys([*text, *ladder, *p.permitted, *p.options]))
+            offered = {*(models if p.kind == "model" else p.options), *ladder}
+            inert = [] if efforts is None else [v for v in axis if v not in efforts]
+            added = [v for v in axis if v not in offered]
+            p = p.model_copy(update={"axis": axis, "inert": inert, "user_added": added})
+        out.append(p)
+    return out
 
 
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
@@ -965,9 +939,6 @@ class ModelCapability(FrozenModel):
 # `provider -> model -> capability`; the key is `PipelineNode.provider`, so `""` holds the nodes naming none.
 CapabilityMenu = dict[str, dict[str, ModelCapability]]
 
-# One member per `ModelCapability` answer field: a param with no answer field empties its axis in silence.
-CAPABILITY_ANSWERED_PARAMS: frozenset[str] = frozenset({"reasoning_effort"})
-
 # NOMINAL rung order, never a measured cost. `default` omits the field, so it has no position.
 _EFFORT_LADDER_ORDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
@@ -998,10 +969,9 @@ class PipelineGraph(StrictModel):
         """*schema*'s graph, each axis row flagged against the model its node's rows carry and what *declared*, the
         schema before narrowing, offers."""
         models = declared.selectable_models()
-        axes = {n: _with_axis(p, menu, models) for n, p in rows.items()}
         return cls(
             view=schema.view,
-            node_config_schema=axes,
+            node_config_schema={n: _with_axis(p, menu, models) for n, p in rows.items()},
             model_capabilities=menu,
             is_single_node=schema.is_single_node,
             **fields,
@@ -1140,19 +1110,18 @@ class PipelineSchema(FrozenModel):
         if param == "model":
             return self.model_options(node)
         declared = list(node.param_allowed_values.get(param) or ()) or None
-        refused = self._refused(node, param, model)
+        caps = self._capability(node, model)
+        # A catalogue that said nothing refuses nothing.
+        refused = caps is not None and param in (caps.unsupported_params or ())
         if param == SCHEMA_TOGGLE_PARAM and declared is not None:
-            # Not left to :meth:`_refused`, which reads an unset toggle as no legal value.
-            if refused is not None or node.output_schema is None:
-                return [ANSWER_AS_TEXT]
+            return [ANSWER_AS_TEXT] if refused or node.output_schema is None else declared
+        if refused:
+            current = node.current_config.laid_keys().get(param)
+            return [str(current)] if isinstance(current, str | int | float | bool) else []
+        if caps is None or param != "reasoning_effort":
             return declared
-        if refused is not None:
-            return refused
-        answered = self._answering(node, param, model)
-        offered = answered.reasoning_efforts if answered else None
-        if offered is None:
-            struck = set(answered.refused_efforts) if answered else set()
-            return declared if declared is None else [r for r in declared if r not in struck]
+        if (offered := caps.reasoning_efforts) is None:
+            return declared and [rung for rung in declared if rung not in caps.refused_efforts]
         # The model strikes a rung the node declares, and adds none.
         return [rung for rung in offered if declared is None or rung in declared]
 
@@ -1168,32 +1137,15 @@ class PipelineSchema(FrozenModel):
 
     def param_indistinct(self, node: PipelineNode, param: str) -> list[str]:
         """Reported only: these values stay legal and offered."""
-        answered = self._answering(node, param, None)
-        if answered is None or not answered.indistinct_efforts:
-            return []
-        offered = set(self.param_options(node, param) or ())
-        return [v for v in answered.indistinct_efforts if v in offered]
-
-    def _refused(self, node: PipelineNode, param: str, model: str | None) -> list[str] | None:
-        """``None`` = not refused, or unknown: a catalogue that said nothing strikes no axis."""
-        caps = self._capability(node, model)
-        if caps is None or caps.unsupported_params is None:
-            return None
-        if param not in caps.unsupported_params:
-            return None
-        current = node.current_config.laid_keys().get(param)
-        return [str(current)] if isinstance(current, str | int | float | bool) else []
+        caps = self._capability(node, None) if param == "reasoning_effort" else None
+        offered = self.param_options(node, param) or ()
+        return [] if caps is None else [rung for rung in caps.indistinct_efforts or () if rung in offered]
 
     def _capability(self, node: PipelineNode, model: str | None) -> ModelCapability | None:
         picked = model if model is not None else node.current_config.model
         if not picked:
             return None
         return self.model_capabilities.get(node.provider, {}).get(picked)
-
-    def _answering(self, node: PipelineNode, param: str, model: str | None) -> ModelCapability | None:
-        if param not in CAPABILITY_ANSWERED_PARAMS:
-            return None
-        return self._capability(node, model)
 
     def selectable_models(self) -> list[str]:
         """A UNION where :meth:`model_options` PREFERS: an operator-typed model is in no catalogue."""
@@ -1230,24 +1182,24 @@ class PipelineSchema(FrozenModel):
             keys = {k for k, f in n.params.items() if f.open or f.held} | set(current) | set(n.prompt_fields)
             if n.name == carrier and self.available_models and not model_declared:
                 keys.add("model")
-            declared_node = declared.get_node(n.name) if declared else None
+            offering = (declared and declared.get_node(n.name)) or n
             # The prompt rows lead in the node's declared order: that roster is the editor's.
             ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
             for key in ordered:
-                row = n.param_row(key)
+                row, kind = n.facts(key), n.kind_of(key)
                 # What THIS CAMPAIGN states, as a steer's verdict reads it, never the model-resolved space nor
                 # `model_options`, a search's draw where no list is stated: the editor emits it back.
-                permitted = list((row.allowed if row.kind in ("model", "enum") else row.words) or ())
-                options = permitted
-                if row.kind == "model":
+                permitted = options = list((row.allowed if kind in ("model", "enum") else row.words) or ())
+                if kind == "model":
                     # The CATALOGUE, never the permitted set: narrowing must not shrink `options`.
                     options = list(self.available_models if model_menu is None else model_menu)
-                elif row.kind == "enum":
+                elif kind == "enum" and key == SCHEMA_TOGGLE_PARAM:
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
-                    toggles = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else None
-                    options = toggles or list((declared_node or n).param_row(key).allowed or ())
+                    options = [ANSWER_AS_TEXT, ANSWER_AS_JSON]
+                elif kind == "enum":
+                    options = list(offering.facts(key).allowed or ())
                 never = never_axis(key)
-                reach = {"proposer": row.open, "optimizer": key in (own_axes or {}).get(n.name, set())}
+                reach = {"proposer": n.opens(key), "optimizer": key in (own_axes or {}).get(n.name, set())}
                 movable: list[MovableAgent] = (
                     [] if never or self.pinned(n, key) else [a for a in MOVABLE_AGENTS if reach[a]]
                 )
@@ -1255,13 +1207,13 @@ class PipelineSchema(FrozenModel):
                     NodeConfigParam(
                         # What its member's knob declares stands over what the node declares.
                         **{
-                            "kind": row.kind,
+                            "kind": kind,
                             "integer": row.json_type == "integer",
                             "options": options,
                             "permitted": permitted,
                             "description": row.description or "",
                             **_CALL_NUMBERS.get(key, {}),
-                            **row.knob,
+                            **n.knobs.get(key, {}),
                         },
                         key=key,
                         # Who answers is named, never its backend's default (`refuse_unowned_models`).
@@ -1308,7 +1260,7 @@ class PipelineSchema(FrozenModel):
             listed = [k for k, lock in laid.items() if lock.allowed is not None]
             prompts = [k for k in laid if k in n.prompt_fields]
             for key in dict.fromkeys([*n.param_allowed_values, *listed, *n.params, *prompts]):
-                facts, lock = n.params.get(key) or ParamFacts(), laid.get(key, KeyLock())
+                facts, lock = n.facts(key), laid.get(key, KeyLock())
                 prompt, update = key in n.prompt_fields, dict[str, object]()
                 if lock.open is not None and (prompt or facts.open or facts.held):
                     update = {"open": lock.open and not prompt, "held": not lock.open}

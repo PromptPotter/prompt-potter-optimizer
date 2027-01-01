@@ -4,7 +4,7 @@ pipeline:
   # `assets/datasets/defaults.yaml::call_target` lays on every node, or every run
   # silently sits in the taints-the-branch case the gate exists to mark; the others are this
   # search's own space, beside the one menu (`assets/model_catalogue.yaml`), and lag behind it silently.
-  available_models: &pp_self_models
+  available_models:
     - deepseek/deepseek-v4.1-flash-1214
     - minimax/minimax-m3.1-flash
     - qwen/qwen3.7-flash
@@ -13,137 +13,64 @@ pipeline:
     - qwen/qwen3.8-27b:nitro
     - openai/gpt-oss-120b
   # No `nodes:` and no `pipelines:`: the graph is the inner optimizer's, which the connector serves
-  # (`inner/tasks.py::InnerCells.pipeline`) — every llm node the manifest the cells run
-  # declares, on that manifest's walks. A dataset here overlays it as any dataset overlays its backend.
+  # (`inner/tasks.py::InnerCells.pipeline`). A dataset here overlays it as any dataset overlays its backend.
 
 campaign:
-  # The list above rides `optimizer_narrowing`, which is the ONE permitted set — what the optimizer
-  # may pick where an axis is open, and what a human may steer to un-tainted where it is not. An
-  # `allowed` list REPLACES the node's own rather than intersecting with it
-  # (`PipelineSchema.narrow`), so this file may name a model the manifest predates. It is a
-  # permission, not an instrument: no cell's key (`domain/l4/cells.py::cell_key`) reads it.
-  optimizer_narrowing:
-    l1_generate: &pp_self_narrowing
-      model: {open: true, allowed: *pp_self_models}
-    # `l1_score` is absent on purpose, and is the only node here that is: it is the measurement
-    # node, so it runs no model and a permitted model set on it names nothing.
-    l1_critique: *pp_self_narrowing
-    l2_context: *pp_self_narrowing
-    l3_plan: *pp_self_narrowing
-  # ONE measurand: what the inner search DELIVERED on rows it never searched — `held_out_lift`, the
-  # headline fitness of the prompt it ENDED on over the origin's, on the cell's held-out bench,
-  # so exploring costs nothing and a promotion that fits its own rows buys nothing.
-  # Measured over a 39-cell panel, only a lift term discriminated between optimizer prompts; the
-  # quality factors of a four-factor composite carried more seed variance than arm variance while
-  # holding authority over the ordering. The search split's θ lift (`mean_round_delta`) is served beside it wherever the
-  # inner series differences, and scores nothing: read on the rows the search selected on, it
-  # is in-sample.
-  # The re-anchor is LINEAR and only exists because a role part reads [0,1]: one headline point of lift is one fitness point, so the paired
-  # estimator's reported effect IS the mean over cells of the lift each ended on — a number you can
-  # read, not merely order by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
-  # cell clips only past fifty rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
-  # Its price is in the same score, since an arm may choose the optimizer's model: up to the median price
-  # of the origin's searches a cell keeps its score, at twice that it loses a tenth of it, never more than
-  # a fifth. Cheaper earns back only what a seat dearer than that median loses.
-  # `search_usd_at_most` counts a replayed call at its first bill, so a rerun reads alike.
-  # Re-check here, not by intuition, once a banked corpus exists under this measurand.
+  # THE score: the level a run ended at on its held-out rows. A seat starts every arm at one prompt, so two arms'
+  # difference on it is the difference of their lifts, in points; a floored run counts 0. The share of the gap a lift
+  # closed weighs a seat by where it starts (docs/concepts/l4.md § The measurand), so it is a column beside.
   evaluator:
-    fitness: >-
-      clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5))
-      * keep(search_usd_at_most, 0.2, median(search_usd_at_most, rows=origin)))
+    fitness: "clamp(0.0 if floored else held_out_origin + held_out_lift)"
+    gap_share: "0.0 if floored else held_out_lift / (1.0 - held_out_origin)"
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.
   bench_trigger: every_adoption
   optimization:
-    # A stop, never a forecast: re-price it from a C0's cycle ledgers, never from arithmetic over
-    # the knobs.
-    #
-    # It must also be falsifiable: ONE optimizing round is a coin toss rather than a test of a
-    # challenger, whatever the outer SE reads under the held-out measurand.
+    # A stop, never a forecast. Two rounds, since one is a coin toss.
     budget: {usd: 2.5, rounds: 2}
-    # The seats an arm is first judged on: every dataset and one of them twice (`strata` below), since four
-    # seats alone stop no arm. One under a member's six, so a seat nobody could measure leaves an arm electable.
+    # The seats an arm is judged on before it may be cut: one under a member's six, so a seat nobody could measure
+    # leaves an arm electable.
     elimination_n_min: 5
-    # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
+    # Only what differs from potter's own defaults (assets/optimizers/potter/).
     nodes:
-      # A member names its `sp_budget_round`, all its search seats: every round reads each against
-      # the adopted. The draw interleaves the datasets (`members.py::AdaptiveQueue.draw`), so every
-      # one is read once before any is read twice, whatever order a member lists its seats in. A
-      # member of several datasets also lays `pobb.row_choice: random`, the draw's own order:
-      # `informative`, the manifest's, picks seats by the ruler and may read one dataset twice first.
-      adaptive_queue:
-        config:
-          strata: dataset
+      # The draw interleaves the datasets (`members.py::AdaptiveQueue.draw`); a member names its `sp_budget_round`.
+      adaptive_queue: {config: {strata: dataset}}
       l1_generate:
         config:
-          n_variants: 3
-          length_budget: 2000
-          # Up to two seats' inner runs, every round and arm, each cut past what two of them cost whole.
-          transcripts: 2
-          transcript_chars: 8000
-      # The critique reads every search seat's whole inner run.
-      l1_critique:
-        config:
+          # Every search seat's whole inner run: the rows hold no question and no right answer to show instead.
           transcripts: unbounded
           transcript_chars: unbounded
-      escalation:
-        config:
-          # No `optimization.lives`: over two rounds they run out no sooner than the round budget and
-          # only relabel the stop (`lives_no_headroom`).
-          # At 1 a stalled round 1 has L2 steer round 2, the last; at 2 no layer above L1 would fire.
-          l1_patience: 1
-      pobb:
-        config:
-          # Per-campaign, NOT the manifest's 0.05: one candidate-cell is a whole inner campaign, so a
-          # false survival (the rest of the panel spent on an arm already losing) costs more
-          # than a false cut (one arm of a 3-variant round). p_best is a share of the field, tied
-          # at 1/(k+1): 0.15 is 0.6 of the 0.25 a tied field of three holds (`epsilon_at_a_tied_share`).
-          epsilon: 0.15
-          epsilon_floor: 0.05
+      l1_critique:
+        config: {transcripts: unbounded, transcript_chars: unbounded}
+      # At 1 a stalled round 1 has L2 steer round 2, the last; at 2 no layer above L1 would fire.
+      escalation: {config: {l1_patience: 1}}
 
 panel:
-  # Each outer cell runs an inner campaign on a cheap proxy benchmark; docs/concepts/l4.md. A seat's
-  # split and draws follow its fixed `run_seed`, so an optimizer nobody changed replays its cells.
+  # Each outer cell is an inner campaign on one seat; docs/concepts/l4.md. A seat's split and draws follow its
+  # fixed `run_seed`, so an optimizer nobody changed replays its cells.
   inner_benchmark: justlogic/d234
-  # A panel searches more cells than the OUTER loop's elimination floor: at the floor or under it
-  # nothing is ever cut early, and a dud arm costs exactly as much as the winner.
-  #
-  # Laid over each seat dataset's own `campaign:` block, as any campaign block is, and only what a
-  # comparison needs: every size left out is the one a user's own run on that dataset has. Resolve
-  # refuses a seat whose origin and rounds draw past its search split (`tasks.py::overrun_split`),
-  # since a round past it reads rows its line was selected on.
-  #
-  # A seat is graded by its own dataset's `evaluator`; resolve refuses one named here. The scale two
-  # benchmarks share is the held-out lift of a fitness in 0 to 1. ONE stall ladder for every seat: a
-  # seat's own never reaches its inner run (`tasks.py::InnerTasks._laid`). It is the manifest's at the
-  # time of writing, pinned so tuning the manifest's moves no inner cell.
+  # Laid over each seat dataset's own `campaign:` block: every size left out is the one a user's own run on that
+  # dataset has. Resolve refuses a seat whose origin and rounds draw past its search split
+  # (`tasks.py::short_of_rows`), and an `evaluator` named here: a seat is graded by its own dataset's.
   inner_campaign:
-    # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. `tolerance` is one
-    # tenth of the bench: a lost row or two voids no seat.
+    # `demo: 0`: justlogic's own `demo: 50` would open shots. `tolerance`: a lost row or two voids no seat.
     dataset_split: {bench: 100, demo: 0, tolerance: 10}
-    # The origin's pass and that of the prompt the run ended on, the two `held_out_lift` reads.
+    # The origin's pass and that of the prompt the run ended on, the two the score reads.
     bench_trigger: at_end
     optimization:
-      # Inside every cell's key.
+      # Inside every cell's key. A run wins most of its points in its first two or three rounds.
       budget: {rounds: 3}
-  # Each optimizer's nodes over the seats it runs (`tasks.py::InnerTasks._laid`): a seat on another
-  # optimizer opens on its own manifest's, and its own controller is cleared all the same.
+  # Each optimizer's nodes over the seats it runs (`tasks.py::InnerTasks._laid`): one stall ladder for every seat,
+  # pinned so tuning the manifest's moves no inner cell.
   inner_nodes:
     potter:
+      # The race's size is an outer arm's to move, so every seat starts at one: justlogic's own is 34.
+      adaptive_queue: {config: {sp_budget_round: 40}}
       # justlogic's own `k_max: 5` would open shots over the `demo: 0` above.
       l1_generate: {config: {k_max: 0}}
       escalation:
         config: {l1_patience: 3, l2_patience: 2, l3_patience: 1, escalation_ladder: full}
-  #
-  # Each inner campaign reads its own benchmark's δ scale; an outer cell is filed under the outer
-  # run's ruler scope (`bench/difficulty.py::session_ruler_scope`) and tagged with the dataset its
-  # inner campaign measured (`Sample.measured_dataset`).
-  #
-  # THE LESSON THAT COST THE MOST: on a seat whose origin does not clear its constant-answer floor, a
-  # candidate that answers one label every time outscores the parent, every round. The floor is EXACT,
-  # the origin is MEASURED at ~0.08 SE per 40-row pass, and only the measured side decides. Compare
-  # seats on origin minus floor, never on either alone, and treat a thin positive margin as
-  # disqualifying. The thin-margin rule is written here and nowhere in code: an origin round's
-  # collapse verdict reads only floor > origin.
-  #
+  # On a seat whose origin does not clear its constant-answer floor, a candidate that answers one label every time
+  # outscores the parent, every round. The floor is exact and the origin measured, so a thin margin over it
+  # disqualifies a seat: no code checks it.
   # A swapped seat voids only its own banked cells; an `inner_campaign` edit voids every seat's.

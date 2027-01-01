@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import Calls, Children, Lineage, NodeContext, Proposals
 from promptpotter.application.optimizers.potter.behavior_checks import l2_checks
-from promptpotter.application.optimizers.potter.dispatch.bundle import MARKUP, WRITER_ON_CUT
+from promptpotter.application.optimizers.potter.dispatch.bundle import MARKUP, SETTINGS_MOST, WRITER_ON_CUT
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
     critique_axes,
@@ -97,6 +97,11 @@ def _written_settings(
     }
     schema, runs = view.pipeline_schema, view.lineage.parent.pipeline_params
     written, failures = offered_writes(moved_writes(runs, said, schema), param_offers(schema), schema)
+    moved = [f"{n}.{k}" for n, held in written.items() for k in held]
+    if view.written_node is None and len(moved) > SETTINGS_MOST:
+        over, most = ", ".join(moved)[:300], [f"at most {SETTINGS_MOST} settings"]
+        reason = ValidationReason.OVER_CEILING
+        failures.append(ValidationFailure(axis=f"{view.ctx.node}.settings", value=over, allowed=most, reason=reason))
     failures += l1_shots_in_demo_pool(shots, demo_ids=key_of.keys(), k_max=view.generate.k_max)
     loci = {Locus(node, SHOTS_KEY): [key_of[i] for i in ids if i in key_of] for node, ids in shots.items()}
     return written, loci, failures
@@ -111,7 +116,7 @@ async def _generated(view: PotterView, landed: Landed) -> tuple[list[Proposal], 
     population: list[Proposal] = []
     unread: list[ValidationReason] = []
     for raw in raws:
-        text, refused = landed(ctx, node, raw)
+        text, refused = ({}, []) if node is None else landed(ctx, node, raw)
         unread += [vf.reason for vf in refused]
         overlay, shots, failures = _written_settings(view, raw.said, key_of)
         # Later prompts quote it bare.
@@ -141,7 +146,7 @@ def _recombined(
     those the two differ on. A spec failing any of these is a refused child of its main (else the
     round's *parent*) saying which."""
     labels = walked_labels(lineage.rounds)
-    by_label = {labels[individual.id]: individual for individual in lineage.measured}
+    by_label = {labels[individual.id]: individual for individual in lineage.measured()}
     mains = {individual.id for individual in lineage.population}
     out: list[Proposal] = []
     for spec in specs:
@@ -182,7 +187,7 @@ def offered_writes(
     written: dict[str, dict[str, Any]] = {}
     withheld: list[ValidationFailure] = []
     for node, params in overlay.items():
-        offered = [o.row.key for o in offers.get(node, ())]
+        offered = [o.key for o in offers.get(node, ())]
         written[node] = {}
         for key, value in params.items():
             if schema.get_node(node) is None or never_axis(key) or key in offered:
