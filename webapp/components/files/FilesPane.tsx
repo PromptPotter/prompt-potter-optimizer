@@ -3,15 +3,15 @@ import { useViewed } from "@/lib/state/workspace";
 import { FileTree, useFilePick } from "./FileTree";
 import { FileViewer } from "./FileViewer";
 
-// The viewed cycle's record as a tree; the picked file reads in the detail.
+// The viewed cycle's record as a tree, an inner run's its own; the picked file reads in the detail.
 export function FilesPane() {
-  const root = useViewed()?.root ?? null;
+  const address = useViewed()?.address ?? null;
   const [selected, setSelected] = useFilePick();
-  const detail = root !== null && selected !== null ? {
+  const detail = address !== null && selected !== null ? {
     subject: selected,
     label: `${selected.scope}: ${selected.path}`,
     onClose: () => setSelected(null),
-    children: <FileViewer address={root} selected={selected} />,
+    children: <FileViewer address={address} selected={selected} />,
   } : null;
   return (
     <Pane detail={detail}>
