@@ -9,12 +9,13 @@ from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.cycle_reads import view_cycle
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
-from promptpotter.application.views.render.phase import final_result
+from promptpotter.application.views.render.phase import result_line
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import FinalTestPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.said import said_text
 from promptpotter.domain.verification import VerifyReading
@@ -72,7 +73,8 @@ async def cmd_final_test(args: argparse.Namespace) -> CommandResult:
         sent = await dispatcher.answer(measuring.final_test, call)
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("final test: %s -> %s", graded, score.state)
-    said = said_text(final_result(score, graded))
+    line = store.campaigns.live_cycle(store.campaigns.campaign(graded).root_hop)
+    said = said_text(result_line(score, store.campaigns.state(line, CycleState.run_standing), graded))
     # A pass that broke is refused above; one a pause cut answers, and exits as a paused run does.
     code = 0 if score.stop is None else StopOutcome.PAUSED.exit_code
     return CommandResult(data=score.model_dump(mode="json"), human=f"{graded}: {said}", exit_code=code)

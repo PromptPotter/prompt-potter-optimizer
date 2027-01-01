@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import assert_never
 
-from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.bench import FINAL_RESULT, BenchReading
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.dashboard_rows import Candidate
@@ -209,8 +209,7 @@ def _arm_lines(
 
     extras: list[str] = []
     if isinstance(bench := served.bench and served.bench.read_on(r.arm), BenchReading):
-        shown = "—" if bench.fitness is None else bench.fitness.text
-        extras.append(f"bench {shown} n={bench.n} held out")
+        extras.append(f"{FINAL_RESULT} {bench.said}")
     if isinstance(verify := served.verify and served.verify.reading, VerifyReading):
         fresh = level_said(verify.fresh.graded_parts.fitness, verify.fresh.fitness)
         extras.append(f"verify {fresh} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}")

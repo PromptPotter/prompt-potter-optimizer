@@ -14,7 +14,7 @@ from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.application.session import drawn_bank
-from promptpotter.domain.bench import BenchScore, BenchTrigger, bench_said
+from promptpotter.domain.bench import NOT_TESTED, BenchScore, BenchTrigger, unread_bench
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -67,10 +67,10 @@ GUARD_STATE_INFO: Worded[GuardState, Wording] = Worded(
         GuardState.UNCONTROLLED: Wording(
             "not controlled",
             "One quantity, so its verdict is served, but the searches ran apart on more than one origin or optimizer: "
-            "a gap between two headlines is not that one's alone.",
+            "a gap between two final results is not that one's alone.",
         ),
         GuardState.DIFFERS: Wording(
-            "differs", "Not one quantity: what graded these headlines differs, so no verdict is served."
+            "differs", "Not one quantity: what graded these final results differs, so no verdict is served."
         ),
     }
 )
@@ -362,7 +362,7 @@ class HeadToHeadRow(StrictModel):
     spend_metered: MeteredSpend | None
     status: RunStatus
     bench: BenchScore
-    bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
+    unread: Said | None = Field(description="SERVED: why `bench` reads no pair; null where it reads one.")
     calls: int | None
     worked_s: float | None
 
@@ -543,16 +543,16 @@ def head_to_head(
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         unheld = [_called(g) for g in read if not g.row.bench.bench_size and g.row.campaign_id not in replaced]
-        absent = f"No verdict: a head-to-head needs two campaigns with a graded bench set. {len(graded)} here."
-        absent += f" No rows were held out of {', '.join(unheld)}." if unheld else ""
+        absent = f"No verdict: a head-to-head needs two campaigns with a final result. {len(graded)} here."
+        absent += f" No test set: {', '.join(unheld)}." if unheld else ""
     elif alike and len({g.member.side for g in measured}) < 2:
         absent = "No verdict: every graded root here is a draw of one search. Add a root that differs to compare."
     elif alike and unread:
         absent = f"No verdict: {', '.join(unread)} could not be read, so the graded rows are not the whole comparison."
     elif alike and waited:
         absent = (
-            "No verdict yet: a root of this campaign has no bench headline, so the graded rows are not the whole "
-            f"comparison. Ungraded: {', '.join(waited)}."
+            "No verdict yet: a root of this campaign has no final result, so the graded rows are not the whole "
+            f"comparison. {NOT_TESTED.capitalize()}: {', '.join(waited)}."
         )
     verdict = alike if absent is None else None
     everywhere = frozenset.intersection(*(g.walks for g in read))
@@ -746,7 +746,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
             status=campaign_status(stores, campaign),
             bench=bench,
-            bench_said=bench_said(bench),
+            unread=None if bench.state is ReadingState.READ else unread_bench(bench),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
         ),
@@ -841,8 +841,8 @@ def _notes(
     ]
     if n_outside > 0:
         notes.append(
-            f"{n_outside} campaign(s) carry no bench headline — nothing held out, or the "
-            "line has not graded its selection — and sit outside the verdict."
+            f"{numbered(n_outside, 'campaign')} without a final result (no test set, or {NOT_TESTED}), outside the "
+            "verdict."
         )
     if concurrent:
         notes.append(

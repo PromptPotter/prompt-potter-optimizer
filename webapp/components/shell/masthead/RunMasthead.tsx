@@ -25,7 +25,6 @@ import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { useAuth } from "@/lib/state/auth";
-import { TERMS } from "@/lib/terms";
 import {
   navigate,
   openView,
@@ -148,14 +147,13 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
   const [whole, setWhole] = useState(false);
   // What the masthead adds to a served figure's Term, by its key.
   const details: Partial<Record<FigureKey, ReactNode>> = {
-    lift: TERMS.masthead_best,
     state: dash?.stop?.said,
     spend: dash && <SpendBuckets metered={dash.spend_metered} meterLines={dash} />,
   };
-  // The masthead draws no sub line, so a figure's sub leads its Term.
+  // The masthead draws the Result's sub line alone, so any other figure's sub leads its Term.
   const hover = (row: FigureType) => {
     const extra = details[row.key];
-    if (!row.sub) return extra;
+    if (!row.sub || row.key === "result") return extra;
     return extra ? <>{row.sub}. {extra}</> : row.sub;
   };
 

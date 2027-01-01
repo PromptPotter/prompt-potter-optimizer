@@ -55,12 +55,10 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
   );
 }
 
-// Each arm's selection on the bench: its level and lift over origin, and its spend in every meter, its tokens
-// the bill alone hides among them.
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
-  const { bench } = row;
+  const { bench, unread } = row;
   const s = bench.selected;
-  if (s === null) return <span title={row.bench_said.detail ?? undefined}>{row.bench_said.value ?? PLACEHOLDER}</span>;
+  if (s === null) return <span title={unread?.detail ?? undefined}>{unread?.value ?? PLACEHOLDER}</span>;
   return (
     <span>
       {s.fitness?.point ?? PLACEHOLDER}{" "}
@@ -74,8 +72,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
 }
 
 function BenchLift({ row }: { row: HeadToHeadRow }) {
-  const said = row.bench_said;
-  if (row.bench.state !== "read") return <span title={said.detail ?? undefined}>{said.value}</span>;
+  if (row.unread) return <span title={row.unread.detail ?? undefined}>{row.unread.value}</span>;
   const lift = readPaired(row.bench.vs_origin);
   if (!lift.read) return <span title={lift.sentence}>{lift.label}</span>;
   return <span className={sideTone(lift.lift.side)}>{lift.lift.estimate.point}</span>;
@@ -117,14 +114,14 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
       <span className="ev-badges">
         {r.root_name ?? r.optimizer}
         <GuardBadge guard={r.guard} />
-        {r.bench_set === null && <Badge>no headline</Badge>}
+        {r.bench_set === null && <Badge>no final result</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (
           <Badge tone="danger">{STOP_REASON_INFO[r.status.stop_reason].label}</Badge>
         )}
       </span>
     ),
   },
-  { id: "bench", label: "bench level", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
+  { id: "bench", label: "final result", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
   { id: "lift", label: "lift vs start", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
   {
     id: "swapped",
