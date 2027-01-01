@@ -25,7 +25,7 @@ from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells, Seat
 from promptpotter.domain.paired_reading import instrument_of
-from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason, stop_reason_outcome
+from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.partition import PartitionRecord
@@ -35,8 +35,8 @@ from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBou
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import MAX_PASS_ROWS, MAX_SEAT_BENCH_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import NOTHING_METERED, Budget, HeldBudget, KeySource, MeterAmount, MoneyAxis
-from promptpotter.domain.spend_rows import StopSpend
+from promptpotter.domain.spend import NOTHING_METERED, Budget, HeldBudget, KeySource, MeterAmount
+from promptpotter.domain.spend_rows import MONEY_STOPS, StopSpend
 from promptpotter.domain.stop import RunEnd
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.backend import BackendClient
@@ -271,8 +271,7 @@ def run_stop_record(
         purse=Budget() if held is None else held.bound.capping,
     )
     cause, detail = end.cause, end.detail
-    if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET):
-        axis: MoneyAxis = "usd" if end.reason is StopReason.SPEND_BUDGET else "tokens"
+    if (axis := MONEY_STOPS.get(end.reason)) is not None:
         detail = f"{detail or spend.counted_words(axis, kept)}; {spend.raise_words()}"
     if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
         asked = run_control().take_pause()
@@ -280,7 +279,7 @@ def run_stop_record(
             cause = SELF_PAUSE_CAUSE.get(end.reason, cause)
         else:
             cause, detail = asked
-    return RunPhaseRecord.stop(end.reason, cause=cause, detail=detail, spend=spend)
+    return RunPhaseRecord.stop(end.reason, cause=cause, detail=detail, next_step=end.next_step, spend=spend)
 
 
 @dataclass(frozen=True)

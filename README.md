@@ -78,7 +78,7 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 |---|---|---|
 | ☁️ **We run it** | Online, zero setup. Free to try, or bring your own key. | **[app.promptpotter.com](https://app.promptpotter.com)** |
 | 💻 **You run it** | Local, on your own keys. We never see your data. | `pip install promptpotter` |
-| 🤖 **Your AI runs it** | Claude Code launches and supervises the run; the browser app stays live. | `/potter-run` |
+| 🤖 **Your AI runs it** | Claude launches and supervises the run; the browser app stays live. | [Connect Claude](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/02-install.md#connect-claude) |
 | 👥 **Your team runs it** | Self-hosted, multi-user. We never see your data. | [`deploy-linux/`](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/deploy-linux/README.md) |
 
 **From Python** you need Python 3.14+ and an [OpenRouter key](https://openrouter.ai/keys) in `OPENROUTER_API_KEY`, for your prompt's calls and the optimizer's own ([other providers](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/02-install.md)).

@@ -12,7 +12,7 @@ from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench
-from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
+from promptpotter.application.scoring.sample_measurement import cell_bound
 from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.session import Session
 from promptpotter.config.paths import short_form
@@ -210,17 +210,9 @@ def _campaigns_on_origin(session: Session) -> list[str]:
     )
 
 
-async def _enter_init(origin: Concluded, session: Session) -> None:
-    dataset = list(session.drawn.search)
-    bound = await point_bound(session, session.points.job(origin.individual), dataset)
-    measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-    warnings = run_preflight_checks(
-        session,
-        dataset,
-        cell_usd=None if bound is None else bound.usd,
-        measured_cell_usd=None if measured is None else measured.usd,
-        origin_campaigns=_campaigns_on_origin(session),
-    )
+def _enter_init(origin: Concluded, session: Session) -> None:
+    params, others = session.points.job(origin.individual).pipeline_params, _campaigns_on_origin(session)
+    warnings = run_preflight_checks(session, session.drawn.search, params, origin_campaigns=others)
     append_record(
         PhaseRecord(
             phase=CampaignPhase.INIT,
@@ -233,7 +225,7 @@ async def _enter_init(origin: Concluded, session: Session) -> None:
 async def open_line_cycle(origin: Concluded, *, session: Session, mode: RunMode) -> tuple[Cycle, CycleHop | None]:
     """Beside the cycle, the fork a divergence cut, untaken; INIT stays open for `close_init`."""
     _init_cycle(session)
-    await _enter_init(origin, session)
+    _enter_init(origin, session)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed

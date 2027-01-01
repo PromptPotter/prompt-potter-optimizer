@@ -47,6 +47,7 @@ from promptpotter.domain.records.run_phase import ArmsGate, ErrorRecord, PhaseRe
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, SampleStatus, sample_status
 from promptpotter.domain.spend import prefix_reading
+from promptpotter.domain.spend_rows import MONEY_STOPS
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
@@ -522,7 +523,10 @@ class Narration:
                 return None
             tone = stop_mark(stop.stop_reason)[1]
             label = stop_said(stop.stop_reason, cause=stop.cause, detail="")
-            return _Line(tone, label, stop.detail or None, "run")
+            if (axis := MONEY_STOPS.get(stop.stop_reason)) is None or record.spend is None:
+                return _Line(tone, label, _joined((stop.detail, stop.next_step)), "run")
+            # Its sums are the run's state's (`dashboard_rows.py::run_said`).
+            return _Line(tone, f"{label} of {record.spend.limit_text(axis)}", stop.next_step, "run")
         if (gate := self.gate) is None:
             return None
         # The arms gate's row, said while it holds; its drafts are served beside it (`change.py::Draft`).

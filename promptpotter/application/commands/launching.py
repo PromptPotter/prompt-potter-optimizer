@@ -50,11 +50,16 @@ from promptpotter.application.jobs.launcher.admission import (
     refuse_place,
     request_jobs,
     resume_ask,
-    sends_on,
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.pipeline_resolve import cycle_config, draft_pipeline, draft_source, source_served
+from promptpotter.application.pipeline_resolve import (
+    cycle_config,
+    draft_pipeline,
+    draft_source,
+    sends_on,
+    source_served,
+)
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.scoring.sample_measurement import point_bound
@@ -194,6 +199,10 @@ class _Resume(_Start[StartRunPayload]):
             stores.campaigns.rewind_enters(at.hop, after)
         else:
             after = stores.campaigns.standing_rounds(at.hop, moment=None).last_closed
+        if (limit := payload.budget.rounds) is not None and limit < (after or 0):
+            raise OperatorInputError(
+                f"Rounds already run: {after}. A limit of {limit} leaves this run none; name more."
+            )
         ask = resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step, payload.keys)
         async with _bound(stores, at, self.program) as session:
             yield [Planned(resolve_resume(session, at.campaign, session.bank.samples), ask)]
@@ -416,16 +425,16 @@ async def start_preview(
                 plan.budget.usd is not None and (usd is None or usd > plan.budget.usd)
                 for plan, usd in zip(plans, named, strict=True)
             )
-            price = unpriced = None
+            price, unpriced, on = None, None, _priced_on(stores, asked)
             try:
-                price = price_roots(plans, on=_priced_on(stores, asked)) if start.asks.roots else None
+                price = price_roots(plans, on=on) if start.asks.roots else None
             except OperatorInputError as unread:
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            said = costs_text(plans, await panel_estimate(plans), tiered=cut)
+            about = costs_text(plans, await panel_estimate(plans), tiered=cut, uploaded=on is None)
             press = asked.model_copy(update={"payers": _payers(planned)})
-            return StartPreview(press=press, costs=said, price=price, unpriced=unpriced)
+            return StartPreview(press=press, about=about, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 

@@ -16,6 +16,7 @@ from promptpotter.domain.money_text import (
     replay_text,
     usd_text,
 )
+from promptpotter.domain.phases import StopReason
 from promptpotter.domain.spend import (
     NOTHING_METERED,
     SEARCH_KINDS,
@@ -169,6 +170,10 @@ class BilledSpend(FrozenModel):
         )
 
 
+#: Each stop on a sum of money, by the axis it is counted on.
+MONEY_STOPS: dict[StopReason, MoneyAxis] = {StopReason.SPEND_BUDGET: "usd", StopReason.TOKEN_BUDGET: "tokens"}
+
+
 class StopSpend(FrozenModel):
     """A stop's spend: the caps bound the CAMPAIGN, so they pair with its count; the cycle's beside."""
 
@@ -179,6 +184,11 @@ class StopSpend(FrozenModel):
     cap: Budget
     # What its run joined its campaign with; on any other axis it drew on the caps.
     purse: Budget
+
+    def limit_text(self, axis: MoneyAxis) -> str:
+        """The limit a stop on *axis* stood before: its run's own budget, else its campaign's cap."""
+        on = self.purse if axis in self.purse.named else self.cap
+        return budget_text(Budget(**{axis: getattr(on, axis)}))
 
     def counted_words(self, axis: MoneyAxis, kept: MeterAmount) -> str:
         """The stop of a purse spent on *axis*, in the count it files, by part, on every axis it bounds, and what of it the
