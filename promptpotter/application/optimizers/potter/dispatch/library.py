@@ -21,10 +21,9 @@ class Shown(StrEnum):
 
 
 class Names(NamedTuple):
-    """On a reply field: what it names, so a set shows it; an *optional* field unshown leaves the schema instead."""
+    """On a reply field: what it names, so a set shows it."""
 
     shown: Shown
-    optional: bool = False
 
 
 class Panel(NamedTuple):
@@ -98,7 +97,6 @@ def needed(call: str, reply: type[BaseModel] | None) -> dict[str, list[str]]:
     return paid | {
         f"its `{field}` names what that shows": [name for name, panel in PANELS.items() if panel.shows is mark.shown]
         for field, mark in (named(reply) if reply else ())
-        if not mark.optional
     }
 
 

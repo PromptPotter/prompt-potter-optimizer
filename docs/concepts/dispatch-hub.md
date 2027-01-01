@@ -22,7 +22,7 @@ What each panel makes is its row in `dispatch/library.py::PANELS`, one sentence;
 
 - **An edit gives the whole set**: a name left out is a panel taken away. Any panel may go to any call.
 - **Its place is the table's, never the edit's**: behind the call's own text (the task's framing, and for `l1_generate` every panel, behind its `task_intent`, so the writer reads the rows before it is told what to do; `Panel.behind`), in `PANELS`' order, which runs from what no round changes to what each does, so a provider's prefix cache holds what it can. The same set in another order is the same arm.
-- **What a reply must name is shown.** A panel says what it `shows`, a reply field what it names (`library.py::Names`); a set without a panel for a required field is refused by name (`library.py::panel_set`), and an optional field no panel serves leaves the schema. A paid reply stays with the call it was bought for (`Panel.bought_for`).
+- **What a reply must name is shown.** A panel says what it `shows`, a reply field what it names (`library.py::Names`); a set without a panel for a required field is refused by name (`library.py::panel_set`). A paid reply stays with the call it was bought for (`Panel.bought_for`).
 - **Refused before any spend**: at the selection for a campaign, at the arm's admission for L4, at L2's own parse for a steer, which asks the reply again.
 
 ## Reference
