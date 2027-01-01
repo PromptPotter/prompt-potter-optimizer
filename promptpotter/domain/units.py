@@ -19,22 +19,21 @@ class UnitFormat(NamedTuple):
     suffix: str
     lift_digits: int | None
     lift_word: str
-    lift_name: str
     compact: bool
 
 
 # A rate's lift reads in percentage points, never in percent.
 UNIT_FORMATS: Worded[MeasurandUnit, UnitFormat] = Worded(
     {
-        "rate": UnitFormat(100.0, 0, "", "%", 1, "pts", "point", False),
-        "score": UnitFormat(1.0, 3, "", "", 3, "score", "unit of score", False),
-        "theta": UnitFormat(1.0, 2, "θ ", "", 3, "logits", "logit", False),
-        "seconds": UnitFormat(1.0, 2, "", "s", 2, "s", "second", False),
-        "usd": UnitFormat(1.0, None, "$", "", None, "USD", "dollar", False),
-        "tokens": UnitFormat(1.0, 0, "", " tok", 0, "tok", "token", True),
-        "rank": UnitFormat(1.0, 2, "", "", 2, "ranks", "rank", False),
-        "rounds": UnitFormat(1.0, 1, "", "", 1, "rounds", "round", False),
-        "none": UnitFormat(1.0, 3, "", "", 3, "in no unit", "unit", False),
+        "rate": UnitFormat(100.0, 0, "", "%", 1, "pts", False),
+        "score": UnitFormat(1.0, 3, "", "", 3, "score", False),
+        "theta": UnitFormat(1.0, 2, "θ ", "", 3, "logits", False),
+        "seconds": UnitFormat(1.0, 2, "", "s", 2, "s", False),
+        "usd": UnitFormat(1.0, None, "$", "", None, "USD", False),
+        "tokens": UnitFormat(1.0, 0, "", " tok", 0, "tok", True),
+        "rank": UnitFormat(1.0, 2, "", "", 2, "ranks", False),
+        "rounds": UnitFormat(1.0, 1, "", "", 1, "rounds", False),
+        "none": UnitFormat(1.0, 3, "", "", 3, "in no unit", False),
     }
 )
 

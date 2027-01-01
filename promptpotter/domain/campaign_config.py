@@ -210,13 +210,6 @@ class CampaignConfig(StrictModel):
         "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
         "is a prefix slice) — not an error.",
     )
-    origin_panel_cells: Annotated[int, Knob(Estimand.SPEND)] = Field(
-        ge=0,
-        le=MAX_PASS_ROWS,
-        description="Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show "
-        "its lift on the same rows; the start's estimate shows the total. No decision reads it. An origin asked fewer "
-        "gives all of its rows. `0` asks none, and shows a lift only where the winner's rounds held every origin row.",
-    )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,
         ge=2,
