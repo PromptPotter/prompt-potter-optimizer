@@ -19,6 +19,8 @@ PROMPT_FIELDS: tuple[str, ...] = (
 """The six fields a check-in decomposes a task into, in the order a prompt node declares them."""
 # The field carrying a round's changing injection: rendered last, and no lever of an outer's.
 INJECTED_FIELD = "problem_description"
+# Where `FilledPrompt.on_cut` takes the cut reply's notes.
+NOTES_SLOT = "{notes}"
 
 
 class OptimizerPromptTemplate(StrictModel):
@@ -143,14 +145,13 @@ def wire_closed(schema: dict[str, Any], at: str = "a reply", unstated: bool = Fa
 
 def unbounded_arrays(node: object, at: str = "") -> list[str]:
     """Each array under a wire schema *node* declaring no `maxItems`, by path: a list with no bound is one a decoder
-    may run to `max_tokens`, re-asked at a full call's price. An `edits` list is exempt: it is bounded by its arm's
-    `length_budget`, stated in prose, since several edits may land on one field."""
+    may run to `max_tokens`, re-asked at a full call's price."""
     if isinstance(node, list):
         return [found for i, v in enumerate(node) for found in unbounded_arrays(v, f"{at}[{i}]")]
     if not isinstance(node, dict):
         return []
     here = [at] if node.get("type") == "array" and "maxItems" not in node else []
-    return here + [found for k, v in node.items() if k != "edits" for found in unbounded_arrays(v, f"{at}/{k}")]
+    return here + [found for k, v in node.items() for found in unbounded_arrays(v, f"{at}/{k}")]
 
 
 # The validation context a filed reply is read under (`records/llm_calls.py::ReplyKindTable`).
@@ -206,8 +207,8 @@ class FilledPrompt:
     # Its panels' text by the field it stands behind.
     panels: dict[str, str] = field(default_factory=dict)
     rendered: dict[str, str] = field(default_factory=dict)
-    # Each `[#id]` row's own placed text, by panel: what a grounding citing that row is read in.
-    rows: dict[int, dict[str, str]] = field(default_factory=dict)
+    # What a free-text reply cut at its token limit is asked once more (`llm/base.py::ChatRequest.on_cut`).
+    on_cut: str | None = None
 
     def compose(self, template: OptimizerPromptTemplate) -> OptimizerPromptTemplate:
         """Injected text is data: no slot inside a panel or a slot's value is ever filled."""

@@ -18,8 +18,6 @@ source:
 
 pipeline:
   # JustLogic (Chen 2025): a synthetic, knowledge-independent deductive benchmark.
-  available_models:
-    - openai/gpt-oss-20b
   description: >-
     Deductive reasoning: decide whether a claim follows from its premises — TRUE, FALSE or
     Uncertain.
@@ -32,7 +30,6 @@ pipeline:
       description: >-
         Reads the premises and the claim, reasons in a few short steps, and answers with one label.
       config:
-        model: openai/gpt-oss-20b
         output_schema:
           type: object
           properties:
@@ -73,5 +70,4 @@ campaign:
           sp_budget_round: 34
       l1_generate:
         config:
-          n_variants: 3
           k_max: 5

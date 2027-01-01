@@ -52,10 +52,10 @@ from promptpotter.application.preflight import (
     unpriced_refusal,
 )
 from promptpotter.application.scoring.sample_measurement import refuse_unsendable
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import Launch, Session, drawn_bank
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition, partition_bank
+from promptpotter.domain.bench import BankPartition, partition_bank, ranked
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -76,7 +76,7 @@ from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject, validate_path_component
-from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
+from promptpotter.domain.cycle_state import LAUNCH_WIRING, LINE_ASKED, RESOLVED_RUN
 from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import Author, OptSearchPoint, wrote
@@ -147,9 +147,10 @@ class CyclePlan:
 
     @functools.cached_property
     def origin_hash(self) -> str:
-        """What the origin SENDS over its search rows, which two declarations on one origin share; under what identity
-        its backend answers is no part of it."""
-        return self.origin_point.content_hash(list(self.partition.search), answer_terms=self.session.answer_terms)[:12]
+        """What the origin SENDS over its training rows, which two declarations on one origin share; under what identity
+        its backend answers, and which of them its writer reads, is no part of it."""
+        rows = list(self.partition.training)
+        return self.origin_point.content_hash(rows, answer_terms=self.session.answer_terms)[:12]
 
     @property
     def declaration(self) -> RunDeclaration:
@@ -256,6 +257,17 @@ def _pool_kept(plan: CyclePlan) -> CyclePlan:
     return replace(plan, session=session.on(replace(session.bound_resolution, cycle=cycle)))
 
 
+def _read_before(stores: Stores, start: CycleStart | None) -> frozenset[str]:
+    """The questions the run *start* came from showed its writer or asked in a race, by `Sample.question_key`: its prompt
+    was written from their answers."""
+    if start is None or start.came_from is None:
+        return frozenset()
+    hop = root_source(stores, start.came_from)[0].hop
+    drawn, asked = drawn_partition(stores.campaigns, hop), stores.campaigns.read(hop, LINE_ASKED)
+    shown = {*drawn.shown_ids}
+    return frozenset(s.question_key for s in drawn_bank(stores, drawn).samples if s.id in shown or s.key in asked)
+
+
 def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfig) -> CyclePlan:
     """*cycle* on *session*'s bank, a bound cycle's the one it drew, every refusal it owes on its connector asked before
     anything is paid or written."""
@@ -263,8 +275,18 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
     res, config = configured.bound_resolution, cycle.config
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, res.chain)
-    partition = partition_bank(session.bank.samples, config.dataset_split, seed=config.run_seed)
-    refuse_search_split_below_round(res, len(partition.search))
+    if isinstance(session, Session):
+        learnt = {row.key for row in session.drawn.training}
+        rows = [row for row in session.bank.asked if row.key in learnt]
+        partition = replace(session.drawn, training=ranked(rows, seed=config.run_seed))
+    else:
+        read = _read_before(session.store, cycle.own_start)
+        partition = partition_bank(session.bank.samples, config.dataset_split, seed=config.run_seed, read=read)
+        if (shown := res.optimizer.questions_shown(len(partition.answered))) > 0:
+            partition = partition.showing(shown, read=read)
+    # A filed cut its races have used up ends its run between rounds (`round.py::rounds_end`).
+    if not (isinstance(session, Session) and partition.shown):
+        refuse_search_split_below_round(res, partition)
     refuse_pass_too_large(configured, partition)
     # At load no demo row is known, so its paths are asked here.
     if strays := set(res.optimizer.in_play(DemoPool)) - {"*", *(row.key for row in partition.demo)}:
@@ -279,12 +301,12 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
         pipeline_params=configured.pipeline_params,
         schema=res.declared,
     )
-    shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    shots = {key for prompt in origin.prompts.values() for key in prompt.shots} - {row.key for row in partition.demo}
     # A row it quotes that was taken out since stays its example: no split asks it, so none grades it.
     kept = [row for row in session.bank.samples if row.taken_out and row.key in shots]
     partition = replace(partition, demo=(*partition.demo, *kept))
     # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
-    if strays := shots - {row.key for row in partition.demo}:
+    if strays := shots - {row.key for row in kept}:
         raise OperatorInputError(
             f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
             "where they may be graded: start it on the split it was found on",
@@ -304,7 +326,7 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
         session=configured,
         budget=cycle.config.optimization.budget,
     )
-    refuse_unsendable(configured, plan.origin_point, partition.search)
+    refuse_unsendable(configured, plan.origin_point, partition.training)
     return plan
 
 
@@ -600,7 +622,8 @@ def _copied(session: Launch, begun: RunStart) -> CyclePlan:
     (own,), declared = plan.cycle.spans, plan.declaration
     cycle = CycleConfig.laid(begun.declared, [LaidSpan(start=begun.start, blocks=own.blocks, payers=own.payers)])
     again = _planned(plan.session, declared.spec, declared.purpose, cycle)
-    drawn = begun.drawn.restored(plan.session.bank.samples)
+    # Its rows as ranked, which name its origin; a filed draw keeps each side's order alone.
+    drawn = replace(begun.drawn.restored(plan.session.bank.samples), training=again.partition.training)
     return replace(again, copied=begun, drawn=begun.drawn, partition=drawn)
 
 
@@ -776,7 +799,7 @@ def minting(
         yield minted
         for plan, session in zip(plans, minted, strict=True):
             left = numbered_rows(stores, session.dataset.source, "leaves_out")
-            read = [*plan.partition.search, *plan.partition.demo, *left]
+            read = [*plan.partition.training, *plan.partition.demo, *left]
             stores.tenant_datasets.file_questions(frozenset(row.question_key for row in read))
             if (draft_id := plan.adopting) is not None:
                 # What was billed and commanded on it reads as this cycle's, ahead of its own; roots compared start on one

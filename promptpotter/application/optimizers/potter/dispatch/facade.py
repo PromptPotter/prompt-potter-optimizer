@@ -7,7 +7,6 @@ from typing import Any, NamedTuple, cast
 from promptpotter.application.optimizer_contract import (
     Bounds,
     CycleRead,
-    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -41,7 +40,7 @@ from promptpotter.application.scoring.round_analysis import compute_round_diagno
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import Critique, CritiqueReadout, StatePart
 from promptpotter.domain.optimizer_template import FilledPrompt
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import BlockPool, DemoPool, PoolEntry
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import Round, walked_labels
@@ -85,10 +84,10 @@ class DispatchHub:
     @staticmethod
     def fill(view: PotterView, **slots: str) -> FilledPrompt:
         """The panels are the view's node's own set, so no caller hands a node another's; *slots* its template's."""
-        rendered, rows = joined({name: _rendered(name, view) for name in view.panels})
-        said = [(PANELS[name].behind, text) for name, text in rendered.items() if text]
+        rendered = joined({name: _rendered(name, view) for name in view.panels})
+        said = [(PANELS[name].behind or view.behind, text) for name, text in rendered.items() if text]
         placed = {at: SECTION_SEP.join(text for of, text in said if of == at) for at, _ in said}
-        return FilledPrompt(slots, placed, rendered, rows)
+        return FilledPrompt(slots, placed, rendered)
 
 
 def _sample_keys(round_result: Round) -> frozenset[str]:
@@ -97,7 +96,7 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
 VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique, BlockPool})
-VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Dropped, Parent, Ruler, Bounds, Target})
+VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
 
 
 def l1_overrides(steer: Steer, generate: str) -> dict[str, Any]:
@@ -117,9 +116,9 @@ def _recombination(lineage: Lineage, schema: PipelineSchema, generate: L1Generat
     one, and the loci a main can take from another entry; none where no pair can trade."""
     if not generate.recombine:
         return _Recombination((), ())
-    levels, labels = lineage.lift_levels, walked_labels(lineage.rounds)
+    levels, labels = lineage.lift_levels(), walked_labels(lineage.rounds)
     ranked = sorted(
-        ((i, levels.get(i.id)) for i in lineage.measured),
+        ((i, levels.get(i.id)) for i in lineage.measured()),
         key=lambda it: (it[1] is not None, it[1] or 0.0),
         reverse=True,
     )
@@ -147,7 +146,8 @@ class PotterView:
     def __init__(self, ctx: NodeContext, ladder: Ladder, generate_row: str) -> None:
         self.ctx = ctx
         # Its node's own set, as this round lays it.
-        self.panels = ctx.knobs(PanelKnobs).panels
+        knobs = ctx.knobs(PanelKnobs)
+        self.panels, self.behind = knobs.panels, knobs.behind
         # The controller's ladder as this fire reads it (`escalation.py::as_read_by`).
         self.ladder = ladder
         # The row of `l1_generate`, the member L2 steers, as the roster holds it (`NodeContext.row`).
@@ -172,7 +172,7 @@ class PotterView:
 
     @functools.cached_property
     def dropped(self) -> Sequence[Round]:
-        return self.ctx.read(Dropped).rounds()
+        return self.lineage.dropped()
 
     @functools.cached_property
     def closed_set(self) -> bool:
@@ -253,7 +253,18 @@ class PotterView:
     def pipeline_schema(self) -> PipelineSchema:
         """`l1_target_schema`'s: what any potter node may say L1 can write."""
         target = self.target
-        return l1_target_schema(target.schema, target.nodes_ran)
+        return l1_target_schema(target.schema, target.nodes_ran())
+
+    @functools.cached_property
+    def written_node(self) -> PipelineNode:
+        """The one prompt node this round writes, each in its turn."""
+        nodes = [node for node in self.pipeline_schema.prompt_nodes() if self.generate.lands_in(node)]
+        return nodes[(self.round_num - 1) % len(nodes)]
+
+    def open_elements(self, node: PipelineNode) -> list[str]:
+        """The parent's elements on *node* the writer may write, each in its turn."""
+        held = self.lineage.parent.prompt(node.name).fields
+        return node.open_elements(held) if self.generate.lands_in(node) else []
 
     # -- the offers
     @functools.cached_property
@@ -261,22 +272,13 @@ class PotterView:
         return _recombination(self.lineage, self.pipeline_schema, self.generate)
 
     @property
-    def recombine(self) -> int:
-        """The children a host call may name; 0 where no pair can trade."""
-        return self.generate.recombine if self.recombination.pool else 0
-
-    def recombines(self, host: str) -> bool:
-        """Whether *host*'s call, the view's own, is shown the pool and offered the field."""
-        hosted = self.generate.recombination_host == host and shows(self.panels, Shown.POOL)
-        return hosted and bool(self.recombination.pool)
-
-    def recombination_offer(self, host: str) -> RecombinationOffer | None:
-        """``None`` withdraws the field."""
-        if not self.recombines(host):
-            return None
+    def recombination_offer(self) -> RecombinationOffer | None:
+        """What the view's own call may cross; ``None`` withdraws the pool's panel and the field."""
         pool = self.recombination.pool
+        if not pool or not shows(self.panels, Shown.POOL):
+            return None
         return RecombinationOffer(
-            self.recombine,
+            self.generate.recombine,
             tuple(p.label for p in pool if p.main),
             tuple(p.label for p in pool),
             tuple(locus.name for locus in self.recombination.loci),
@@ -306,19 +308,20 @@ class PotterView:
 
     @property
     def offers_shots(self) -> bool:
-        """0 `k_max` silences the shot menu as an empty demo pool does, withdrawing the `shots` field."""
+        """0 `k_max` silences the shot menu as an empty demo pool does."""
         prompt_nodes = self.pipeline_schema.prompt_nodes()
         return bool(self.ctx.drawn(DemoPool) and prompt_nodes) and self.generate.k_max > 0
 
     def block_window(self) -> dict[str, list[PoolEntry]]:
-        """By field a prompt node opens, the blocks the panel shows, as many as `BLOCK_POOL_CHARS` holds."""
-        opened = {n for node in self.pipeline_schema.prompt_nodes() for n in node.open_prompt_fields}
+        """By field the writer writes, the blocks the panel shows, as many as `BLOCK_POOL_CHARS` holds."""
+        opened = {n for node in self.pipeline_schema.prompt_nodes() for n in self.generate.lands_in(node)}
         by_field: dict[str, list[PoolEntry]] = {}
         left = BLOCK_POOL_CHARS
         for entry in self.ctx.slice(BlockPool).entries:
             if (field := entry.field) in opened:
-                if (left := left - len(entry.text)) < 0:
-                    break
+                if len(entry.text) > left:
+                    continue
+                left -= len(entry.text)
                 by_field.setdefault(field, []).append(entry)
         return by_field
 

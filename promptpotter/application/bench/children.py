@@ -53,7 +53,7 @@ def carried_writes(
         assert node is not None
         takes = node.authored_prompt_fields if writer == "operator" else node.open_prompt_fields
         match schema.locus_kind(*locus):
-            case "prompt" if locus.key not in takes:
+            case "prompt" if locus.key in node.prompt_fields and locus.key not in takes:
                 failures.append(
                     ValidationFailure(
                         axis=locus.name,
@@ -89,7 +89,7 @@ def carried_writes(
         assert node is not None
         offered = movable.get(name, set())
         for key, value in params.items():
-            locus, row = Locus(name, key), node.param_row(key)
+            locus, row = Locus(name, key), node.facts(key)
             if never_axis(key):
                 failures.append(_off_carrier(locus, value, [], ValidationReason.FORBIDDEN_AXIS))
             elif key not in offered:
@@ -129,7 +129,7 @@ def overlay_failures(
                 ValidationReason.NOT_IN_AVAILABLE_MODELS
                 if param == "model"
                 else ValidationReason.NOT_ACCEPTED_BY_MODEL
-                if value in (node.param_row(param).allowed or ())
+                if value in (node.facts(param).allowed or ())
                 else ValidationReason.NOT_IN_PARAM_ALLOWED_VALUES
             )
             failures.append(

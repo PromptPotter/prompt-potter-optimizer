@@ -12,6 +12,8 @@ from promptpotter.shared.hashing import content_hash
 
 # A prompt node's shots locus; no field may take its name, nor the render's (`prompt`).
 SHOTS_KEY: str = "shots"
+# The rendered shots' key, last in a target render and in the wire's ``prompt_fields``.
+FEW_SHOT_BLOCK: str = "few_shot_block"
 
 
 # A `{{name}}` of a TARGET prompt, spaces inside allowed; the OPTIMIZER's slots are `optimizer_template.py`'s.

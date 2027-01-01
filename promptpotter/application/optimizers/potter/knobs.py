@@ -6,12 +6,11 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from promptpotter.application.optimizer_contract import LengthKnobs
+from promptpotter.application.optimizer_contract import LengthKnobs, RewriteKnobs
 from promptpotter.application.optimizers.potter.dispatch.library import PANELS, panel_set
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     PANEL_MENU,
     L1CritiqueOutput,
-    L1GenerateOutput,
     L2ContextOutput,
     L3PlanOutput,
 )
@@ -19,6 +18,7 @@ from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.layer_fold import Unbounded
+from promptpotter.domain.optimizer_template import INJECTED_FIELD
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.strict_model import StrictModel
@@ -96,7 +96,10 @@ class PanelKnobs(StrictModel):
     """What a call reads, checked at every selection against what its *reply* names (`library.py::panel_set`)."""
 
     call: ClassVar[str]
-    reply: ClassVar[type[BaseModel]]
+    # ``None``: free text, its form the template's own.
+    reply: ClassVar[type[BaseModel] | None]
+    # The field of the call's own text its panels stand behind (`library.py::Panel.behind`).
+    behind: ClassVar[str] = INJECTED_FIELD
 
     panels: Annotated[list[str], Knob(Estimand.SEARCH)] = Field(
         json_schema_extra=PANEL_MENU,
@@ -161,17 +164,28 @@ class L1CritiqueKnobs(TranscriptKnobs):
     )
 
 
-class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
+class L1GenerateKnobs(TranscriptKnobs, LengthKnobs, RewriteKnobs):
     call = "l1_generate"
-    reply = L1GenerateOutput
+    reply = None
+    # What it reads comes before the work it is asked, which is the last thing it reads.
+    behind = "task_intent"
 
+    rewrites: Annotated[Literal["elements"], Knob(Estimand.SEARCH)] = Field(
+        description="What a reply writes. `elements`: of one prompt node a round, in turn, each element it names, whole; "
+        "one it does not name stays the parent's, and it may add one or take an added one out."
+    )
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
+    questions_shown: Annotated[int, Knob(Estimand.SEARCH)] = Field(
+        ge=0,
+        description="The most training questions set aside for the writer to read with their right answers. No race "
+        "asks one, so it is never scored on what it read. Fewer where the dataset is small; 0 sets none aside.",
+    )
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,
         description=(
             "The most shots a variant may carry per prompt node in ``shots``, drawn by id from the "
             "demo pool's active subset — its access to that pool. ``0`` is ``off``: it withdraws "
-            "the ``shots`` field and its panel, as does a campaign declaring no demo pool."
+            "the pool's panel, as does a campaign declaring no demo pool."
         ),
     )
     pool_window: Annotated[int, Knob(Estimand.SEARCH)] = Field(
@@ -184,31 +198,13 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     recombine: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,
         description=(
-            "The children a host call may name per call by recombination, ``l1_generate`` adding "
-            "them beside its variants: from the RECOMBINATION POOL (the campaign's measured "
+            "The children one fire of ``l2_context`` may name by recombination, which join the next "
+            "round's arms: from the RECOMBINATION POOL (the campaign's measured "
             "individuals, highest lift first) a main of the population, the line the child continues, "
             "and a donor of any round giving it a minority of loci, every value a parent's. "
             "``0`` is off: it withdraws the panel and the reply field, so the prompt is bit-for-bit a "
             "no-recombination run."
         ),
-    )
-    recombination_host: Annotated[Literal["l1_generate", "l2_context"], Knob(Estimand.SEARCH)] = Field(
-        description=(
-            "Which call writes those children, the pool panel and the reply field moving with it. "
-            "``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, "
-            "its children joining the next round's arms."
-        )
-    )
-    schema_field_rename: Annotated[bool, Knob(Estimand.SEARCH)] = Field(
-        description=(
-            "Whether this campaign's L1 may PROPOSE renaming a field of the inner "
-            "``l1_generate``'s output schema. Off: its reply schema carries no "
-            "``output_schema_field_names``, so no rename can be emitted. It gates the proposal "
-            "only: an inner cycle honours a rename it is handed. The wire key is aliased back onto "
-            "the real field, so no reader downstream sees it, and a rename the model fails to "
-            "honour makes the round unparseable. Unlocking changes the search space, so it rides "
-            "a fork, never a resume."
-        )
     )
 
 

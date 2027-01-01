@@ -93,7 +93,7 @@ class Reword(Rewrite):
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         parent, node = ctx.read(Lineage).parent, ctx.read(Target).prompt_node
         reply = await ctx.read(Calls).answer(Reworded, prompts.reword_filled(ctx, instruction=shown(ctx, parent, node)))
-        written = rewritten(ctx, node, reply.said.prompt)
+        written = rewritten(ctx, node, parent, reply.said.prompt)
         child = ctx.read(Children).child(
             [parent], prompt_loci=written, changes_description="reworded", built_from=[reply.item("prompt")]
         )

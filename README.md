@@ -92,7 +92,7 @@ python -m promptpotter new tickets.csv --set raw_task_description="classify supp
 python -m promptpotter resume        # Ctrl+C pauses; resume picks up where it stopped
 ```
 
-A first run stops before it has spent $0.05 or after 10 rounds, whichever comes first. `--max-usd 0.50` on `new` or `resume` sets another limit.
+A first run stops before it has spent $0.04, after 10 rounds, or when no new rows are left to compare on, whichever comes first ([how many rounds your table gives](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/03-first-campaign.md#which-of-your-rows-are-read)). `--max-usd 0.50` on `new` or `resume` sets another limit.
 
 To watch locally, put `PROMPTPOTTER_AUTH=off` in the `.env` that holds your key and run `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`. It turns the sign-in off for whoever reaches the port: never on a server others reach.
 
@@ -119,19 +119,19 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 
 ## A round, in four steps
 
-1. **Generate.** An LLM reads the last round's misses and writes a new version of the prompt and its settings.
-2. **Score.** It runs on your examples beside the version in hand, and is cut as soon as it looks lost.
-3. **Critique.** It reads each miss to steer what the next round tries; the round's winner becomes the next starting point.
-4. **Escalate.** When progress stalls, it rewrites how it searches, or backs up the lineage tree and tries another branch. It stops on your goal, your budget or a plateau.
+1. **Generate.** A model reads up to 200 of your examples with their right answers and what the current prompt got wrong. It thinks them over and rewrites the elements of the prompt that need it (persona, instruction and the like; all of them in the first round), adds one or takes one out, and moves a setting where one must change. In a pipeline of several prompts it writes one of them a round.
+2. **Score.** The new version and the best so far answer the same 40 examples (20 in a small table). The model has read none of them: what it learned from never grades its work. A version that looks lost is cut early; the better one stays.
+3. **Critique.** Another request reads the misses and names what they have in common, for the next round.
+4. **Escalate.** When progress stalls, it rewrites how it searches, or backs up the lineage tree and tries another branch. It stops at your goal, your budget, a plateau, or when no new examples are left to compare on.
 
 <details>
 <summary><b>One real round, replayed from its log</b>: the third version is cut after 7 of 34 examples</summary>
 
 <p align="center">
-  <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-replay.svg" alt="Replay of one real round: three candidates measured, the third eliminated after 7 of 34 samples" width="880">
+  <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-replay.svg" alt="Replay of one real round of an earlier version: three candidates measured, the third eliminated after 7 of 34 samples" width="880">
 </p>
 
-<p align="center"><sub>Three versions race on 34 examples; the third is cut after 7, so its other 27 calls are never paid for (<a href="https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/methods/candidate-elimination.md">how the cut is decided</a>).</sub></p>
+<p align="center"><sub>Recorded when a round had several versions; it now writes one. Three versions race on 34 examples; the third is cut after 7, so its other 27 calls are never paid for (<a href="https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/methods/candidate-elimination.md">how the cut is decided</a>).</sub></p>
 
 </details>
 
@@ -147,7 +147,7 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 
 - **The cut** is Posterior-of-Being-Best: a version stops when its chance of being the best falls under a bar ([candidate elimination](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/methods/candidate-elimination.md)).
 - **The winner** is read on the examples it and the best so far both answered; each round says when its lift is noise ([what a winner's number may claim](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/methods/verdict-resolution.md)).
-- **The search** has three layers: L1 proposes versions, L2 steps in when L1 stalls or a round's versions all aim at one failure, and checks whether those versions still differ and still aim at the failures, L3 rewrites the plan when L2 stalls. When a branch is spent, a UCB rule picks the ancestor to re-expand: AlphaZero-shaped tree search over the lineage, with deterministic scoring in place of rollouts ([the loop](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/concepts/the-loop.md), [the mapping](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/research/landscape.md#comparison-to-mcts)).
+- **The search** has three layers: L1 reads training questions with their right answers and rewrites elements of the prompt, L2 steps in when L1 stalls and checks whether its versions still differ and still aim at the failures, L3 rewrites the plan when L2 stalls. When a branch is spent, a UCB rule picks the ancestor to re-expand: AlphaZero-shaped tree search over the lineage, with deterministic scoring in place of rollouts ([the loop](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/concepts/the-loop.md), [the mapping](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/research/landscape.md#comparison-to-mcts)).
 - **Self-optimization (L4):** the optimizer is itself a pipeline of nodes, so it can be pointed at its own optimizer prompts ([L4](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/concepts/l4.md)). Research, run from a checkout.
 - **A campaign is a folder on disk.** Each round is a JSON file the app renders as a scoreboard; pause, resume, rewind to any round, or fork a sibling and compare ([persistence and recovery](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/persistence-and-state.md)).
 

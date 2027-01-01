@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from pydantic import Field, field_validator
 
 from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import PassArm
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
-from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
+from promptpotter.domain.search_point import FEW_SHOT_BLOCK, SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
@@ -21,25 +22,8 @@ if TYPE_CHECKING:
     from promptpotter.domain.bank import Sample
 
 
-FEW_SHOT_BLOCK: str = "few_shot_block"
-"""The rendered shots' key — last in a target render, and in the wire's ``prompt_fields``."""
-
-
-def render_prompt(fields: Mapping[str, str], order: Sequence[str]) -> str:
-    """A field *order* omits renders nowhere, so the caller refuses one first."""
-    return "\n\n".join(v for f in order if (v := fields.get(f, "")))
-
-
-class EvidenceGrounding(FrozenModel):
-    """The citation L1 declares to justify a mutation, and the panel found holding it, citable or not."""
-
-    field: str = Field(
-        description="The first panel holding the citation, the citable ones read first; stall_exploration for an empty one."
-    )
-    citation: str = Field(description="The verbatim span L1 quoted.")
-    row: int | None = Field(
-        default=None, description="The `[#id]` row whose own entry holds the citation, where L1 named one."
-    )
+def render_prompt(fields: Mapping[str, str], node: PipelineNode) -> str:
+    return "\n\n".join(v for f in node.elements(fields) if (v := fields.get(f, "")))
 
 
 class PromptFieldInfo(NamedTuple):
@@ -145,11 +129,6 @@ class IndividualLineage(StrictModel):
         description="Every edit that wrote it, in the order they ran: an origin's are its start's layers "
         "(`CycleStart.written`). A later node appends its own and rewrites none.",
     )
-    evidence_grounding: EvidenceGrounding | None = None
-    targets_rows: list[int] = Field(
-        default_factory=list,
-        description="The rows its author wrote the change for, by their `[#id]`; empty where it named none.",
-    )
 
     @property
     def author(self) -> InputAuthor:
@@ -162,7 +141,9 @@ class NodePrompt(FrozenModel):
     """One prompt node's loci: its fields by name and its shots, both written only through ``derive`` / ``edited``."""
 
     fields: dict[str, str] = Field(
-        default_factory=dict, description="Each field it sets, by the name its node declares; an empty field is absent."
+        default_factory=dict,
+        description="Each field it sets, by the name its node declares, and each it adds under a name of its own, in "
+        "the order they were first added; an empty field is absent.",
     )
     shots: list[str] = Field(
         default_factory=list,
@@ -205,7 +186,10 @@ class OptSearchPoint(FrozenModel):
         """The individual IS its content, never stored: one configuration reached twice is one id.
         Cached, and a copy carries fields alone (`StrictModel.model_copy`), so a copy re-hashes."""
         prompts = {node: filed_dump(prompt) for node, prompt in self.prompts.items()}
-        return stable_hash([prompts, self.pipeline_params.dump()])
+        # The hash sorts its keys, and the order of elements added beside the named ones is their render's.
+        added = {node: [f for f in prompt.fields if f not in PROMPT_FIELDS] for node, prompt in self.prompts.items()}
+        ordered = {node: names for node, names in added.items() if len(names) > 1}
+        return stable_hash([prompts, self.pipeline_params.dump(), *([ordered] if ordered else [])])
 
     @property
     def pass_arm(self) -> PassArm:
@@ -216,8 +200,7 @@ class OptSearchPoint(FrozenModel):
         return self.prompts.get(node) or NodePrompt()
 
     def fields_of(self, node: PipelineNode) -> dict[str, str]:
-        """Its own text on *node*, refusing a field the node takes from no individual: one it does
-        not declare (it would render nowhere) or the one its reply form supplies."""
+        """Its own text on *node*, refusing a field the node takes from no individual (`PipelineNode.taking`)."""
         by, author = f"individual {self.id[:12]}", self.lineage.author
         return dict(node.taking(self.prompt(node.name).fields, by=by, author=author))
 
@@ -230,7 +213,7 @@ class OptSearchPoint(FrozenModel):
 
     def render(self, node: PipelineNode) -> str:
         """Its own fields on *node* — never the campaign's framing nor its shots, which ``scored_prompts`` adds."""
-        return render_prompt(self.fields_of(node), node.prompt_fields)
+        return render_prompt(self.fields_of(node), node)
 
     def _render_few_shot_block(self, node: str, demo: Sequence[Sample]) -> str:
         rows = {s.key: s for s in demo}
@@ -242,7 +225,7 @@ class OptSearchPoint(FrozenModel):
     def _target_fields(
         self, node: PipelineNode, framing: TaskDecomposition, *, demo: Sequence[Sample]
     ) -> list[tuple[str, str]]:
-        """What is SCORED on *node*, in its declared order; an EMPTY ``problem_description`` still
+        """What is SCORED on *node*, in render order; an EMPTY ``problem_description`` still
         renders the framing, and the node's reply form is spliced where it supplies one."""
         fields = self.fields_of(node)
 
@@ -257,7 +240,7 @@ class OptSearchPoint(FrozenModel):
             parts = (framing.upstream_context, v, framing.downstream_context)
             return "\n\n".join(part for part in parts if part)
 
-        pairs = [(f, v) for f in node.prompt_fields if (v := value_of(f))]
+        pairs = [(f, v) for f in node.elements(fields) if (v := value_of(f))]
         if block := self._render_few_shot_block(node.name, demo):
             pairs.append((FEW_SHOT_BLOCK, block))
         return pairs
@@ -347,8 +330,6 @@ class OptSearchPoint(FrozenModel):
         take: Mapping[Locus, int] | None = None,
         changes: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
-        evidence_grounding: EvidenceGrounding | None = None,
-        targets_rows: Iterable[int] = (),
     ) -> OptSearchPoint:
         """*take* maps a locus to its donor's position in *parents* (`taken`); a locus *changes*
         also writes is the change's, never donated."""
@@ -361,8 +342,6 @@ class OptSearchPoint(FrozenModel):
             parent_ids=[p.id for p in parents],
             changes_description=changes_description,
             variations=[variation.stepped(candidate_delta(child, base).names, donated)],
-            evidence_grounding=evidence_grounding,
-            targets_rows=list(targets_rows),
         )
         return child.model_copy(update={"lineage": lineage})
 

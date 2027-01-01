@@ -40,8 +40,9 @@ Each self-firing wake reads the newest outer round's audit plus the ledger's ren
 not supervision):
 
 1. **`l1_generate`**: panels populated (one its set names and no render shows is stop-and-diagnose)? Outer:
-   each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Variants: each citation quotes ONE panel line verbatim (the
-   round's `evidence_grounding_present` names each one no citable panel holds); hypotheses distinct; no hallucinated node/param.
+   each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Did it think
+   (its audit entry's `reasoning`), and is the rule it wrote one the shown questions bear out? Its `<change>`
+   line new to the run; no hallucinated node/param in `<settings>`.
 2. **`l1_critique`**: `priority_fix` / `failure_highlights` quote CONCRETE evidence and name a steer the
    generator may make, never the benchmark's vocabulary or labels.
 3. **Scoring**: per-arm `folds`, `election.vs_reference` (each arm over the adopted on shared cells, never the
@@ -49,7 +50,7 @@ not supervision):
 4. **`l2_context` / `l3_plan` when fired**; **≥1 inner campaign per outer sample batch**, same reads.
 
 **Stop-and-diagnose:** `raw_chars: 0` / no candidates · an outer sample back in ~0.0s (stale cache) ·
-off-enum grounding · an optimizer call > 2 min · a headline Δ disagreeing with `vs_reference` / `improved`.
+an instruction that copies the shown questions · an optimizer call > 5 min (`l1_generate` thinks; any other > 2) · a headline Δ disagreeing with `vs_reference` / `improved`.
 A quiet outer round is normal (the ledger heartbeats "inner rX/Y · best Z%"). Hang triage:
 [`persistence-and-state.md`](../../../docs/operations/persistence-and-state.md) § Diagnosing a live or stuck run.
 **Default the fix to the prompts**; code only on a structural cause the data shows.
@@ -88,28 +89,27 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 | Mode | Symptom | Edit |
 |---|---|---|
 | **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; no rule catches it, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
-| Off-task | Candidates contradict `task_context`. | Quote one phrase of `task_context` in the rationale. |
+| Off-task | Candidates contradict `task_context`. | Name the phrase of `task_context` to keep to. |
 | Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
 | Surface-only | Identical `pipeline_overlay`, cosmetic text, fitness ≈ parent. | Name the axis moved and the effect expected. |
-| Params overreach | `param_scope_discipline` fires. | Name the prompt-field evidence exhausted first. |
+| Params overreach | Settings move, the text does not. | Name the prompt-field evidence exhausted first. |
 | Critique-score divergence | Critique says A, fitness says B. | Not L1: `campaign.evaluator`. |
 
-Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there without `l1_yield` below 1.00.
+Replies out of their tags, no-ops, dropped placeholders and verbatim duplicates: no edit there without `l1_yield` below 1.00.
 
 3. **Round-trace checklist**, beyond what `validators.py` and `admission_failures()` enforce: `runtime_failures`
    empty in round 1 while sibling forks failed is broken inheritance; `l1_config_not_in_runtime_failures`
    catches exact `(param, value)` only (flag a near value); standing constraints (param axes last,
-   numeric envelopes) read off the prompt; Jaccard ≥ 0.5 over a pair's `changes_description` →
-   `intra_round_paraphrase`, a theme word in ≥ N/2 → `theme_mode_collapse`; `pipeline_overlay` keys are
+   numeric envelopes) read off the prompt; two rounds' `changes_description` that say one thing are a
+   paraphrase no rule catches; `pipeline_overlay` keys are
    real `param_keys`. Report violations at the TOP of the reply
-   (`⚠ intra_round_paraphrase (C1.2 ↔ C1.4 Jaccard 0.58)`).
+   (`⚠ paraphrase (C1.1 ↔ C2.1)`).
 4. **Propose, predict, re-run one round**: a unified diff against `l1_generate/1`, a one-line prediction,
    `resume` (`--on-divergence fork` keeps prior runs comparable). Held → lock it in; else reclassify —
    **never reword a failed edit**.
 
-**Edit etiquette.** One edit per pass; no hidden defaults. No new response field from the prompt side
-(`L1Variant` is `extra="forbid"`; `targets_rows` is the shipped answer to semantic restatement, not to be
-re-prescribed in prose). New evidence is a new panel
+**Edit etiquette.** One edit per pass; no hidden defaults. No new reply tag from the prompt side
+(`potter/l1.py` reads `<change>`, `<prompt>` and `<settings>` alone). New evidence is a new panel
 ([`dispatch-hub.md`](../../../docs/concepts/dispatch-hub.md)), never a summary at the prompt site.
 
 ## Authored mode — you are the proposer

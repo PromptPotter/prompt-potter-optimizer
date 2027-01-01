@@ -26,7 +26,7 @@ Three things no other file carries:
 
 ## Pinning
 
-The model, provider and the `output_schema` that carries the answer enum live in `../family.yaml::pipeline`;
-the pin rationale in
-[`docs/operations/datasets.md`](../../../../../docs/operations/datasets.md) § The model a dataset runs.
+The `output_schema` that carries the answer enum lives in `../family.yaml::pipeline`. No model is named there, so a
+start takes the default one: [`docs/operations/datasets.md`](../../../../../docs/operations/datasets.md) § The model a
+dataset runs. Readings dated before 2027 were taken on `openai/gpt-oss-20b`.
 `provider` is operator-locked engine-wide (a cost lever, never any dataset's to open).

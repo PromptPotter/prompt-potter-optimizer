@@ -10,9 +10,11 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
-from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
+from promptpotter.application.optimizers.potter.dispatch.param_offers import param_offers
 from promptpotter.application.optimizers.potter.records import L3Memory
-from promptpotter.domain.failures import NurseOwner, RuntimeFailure
+from promptpotter.domain.arms import arm_name
+from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
+from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamKind
 
@@ -31,39 +33,41 @@ def _rf_matches_current_config(rf: RuntimeFailure, pipeline_params: PipelinePara
     return all(observed.get(k) == getattr(current, k) for k in WHO_ANSWERS_KEYS if k in observed)
 
 
+def _refusal(label: str, vf: ValidationFailure) -> str:
+    allowed = ", ".join(vf.allowed[:5])
+    if vf.reason is ValidationReason.OVER_CEILING:
+        return f"  {label} was refused unmeasured for its length: {vf.value} at {vf.axis}, at most {allowed} allowed"
+    if vf.reason in (PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING):
+        came = "came back out of its tags" if vf.value.strip() else "came back empty"
+        return f"  {label} was refused unmeasured: its reply {came}, at {vf.axis}"
+    axis = f"axis={vf.axis} " if vf.axis is not None else ""
+    return f"  {axis}value={vf.value!r} reason={vf.reason}" + (f" allowed=[{allowed}]" if allowed else "")
+
+
 def _validation_block(b: PotterView) -> str:
     """One round deep, because a failure is answered in the round after it was made."""
     if not b.lineage.rounds:
         return ""
     last = b.lineage.rounds[-1]
-    lines: dict[str, None] = {}
-    for vf in (vf for arm in last.arms.values() for vf in arm.validation_failures):
-        allowed_str = ", ".join(vf.allowed[:5])
-        lines[
-            "  "
-            + (f"axis={vf.axis} " if vf.axis is not None else "")
-            + f"value={vf.value!r} reason={vf.reason}"
-            + (f" allowed=[{allowed_str}]" if allowed_str else "")
-        ] = None
-    if (parse := b.l1_readout.l1_parse_failure) is not None:
-        lines[f"  axis=l1_generate.output reason={parse}"] = None
+    lines = dict.fromkeys(
+        _refusal(arm_name(key, arm, last.round).label, vf)
+        for key, arm in last.arms.items()
+        for vf in arm.validation_failures
+    )
     if not lines:
         return ""
     shown = list(lines)[:VALIDATION_RENDER_CAP]
-    sec = ["L1 VALIDATION FAILURES (last round produced invalid variants):", *shown]
+    sec = ["L1 VALIDATION FAILURES (what the last round refused, and why):", *shown]
     if len(lines) > len(shown):
         sec.append(f"  … {len(lines) - len(shown)} more suppressed.")
     return "\n".join(sec)
 
 
 def _writable(b: PotterView) -> dict[str, set[str]]:
-    """Per running node, the plain keys the wire offers this run (`param_offers`), as the catalogue names them."""
-    schema = b.pipeline_schema
-    running = {n.name for n in schema.running_nodes}
+    """Per node, the plain keys this run offers (`param_offers`), as the catalogue names them."""
     return {
-        node: {o.row.key for o in offers if o.row.kind in _PLAIN_PARAM_KINDS}
-        for node, offers in param_offers(schema, schema_field_rename=b.generate.schema_field_rename).items()
-        if node in running
+        node: {o.key for o in offers if o.kind in _PLAIN_PARAM_KINDS}
+        for node, offers in param_offers(b.pipeline_schema).items()
     }
 
 

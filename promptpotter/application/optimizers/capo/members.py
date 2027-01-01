@@ -26,7 +26,7 @@ from promptpotter.application.optimizer_contract import (
     ranked_level,
 )
 from promptpotter.application.optimizers.race import OutscoredRace, Race
-from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, rewritten, task_description
+from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite, out_of_form, rewritten, task_description
 from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.domain.arms import Proposal, arm_end, is_leader_eligible
@@ -181,13 +181,13 @@ class CapoInit(Rewrite):
             (
                 []
                 if listed is not None
-                else [children.child([origin], failures=[self.refused(ctx, raw.said)], built_from=[raw.item()])]
+                else [children.child([origin], failures=[out_of_form(ctx, raw.said)], built_from=[raw.item()])]
             )
             + [
                 children.child(
                     [origin],
                     prompt_loci={
-                        **rewritten(ctx, node, instructions[index]),
+                        **rewritten(ctx, node, origin, instructions[index]),
                         shots: rng.sample(pool, min(rng.randint(0, knobs.k_max), len(pool))),
                     },
                     changes_description=f"initial instruction {n + 1}",

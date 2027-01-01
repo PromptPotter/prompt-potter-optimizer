@@ -194,13 +194,10 @@ class CampaignConfig(StrictModel):
     sp_budget_origin: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         ge=1,
         le=MAX_PASS_ROWS,
-        description="Origin eval budget — how many bank samples the origin (C0) is scored on at check-in. The bench's, "
-        "whatever the optimizer: a round's own panel is its sampler's knob. Wide because origin breadth is the one "
-        "breadth that is nearly free: θ_origin is the term EVERY delta subtracts, and its rows are content-addressed "
-        "cache replayed into every candidate arm, fork and resume — paid once per config. Candidate breadth is paid "
-        "per candidate, per round. Every comparison downstream is matched by sample key or θ-space, so an origin "
-        "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
-        "is a prefix slice) — not an error.",
+        description="How many rows the starting prompt (C0) is measured on before round 1, all of them where the "
+        "dataset holds fewer. Paid once: a fork or resume replays them. Where a writer reads rows set aside for it, "
+        "they are among those, so it spends none a round could compare on. How many rows a round compares on is its "
+        "sampler's knob.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,
@@ -226,7 +223,7 @@ class CampaignConfig(StrictModel):
         "disk carries. `model` and `reasoning_effort` are closed and every other key open where nothing is said; "
         "`provider`/`route_order` are always locked, and a key the dataset does not offer opens nowhere. `model`'s "
         "`allowed` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may "
-        "steer to without tainting the branch. A steer outside it is a `campaign.hands_on` act — warned + its cells "
+        "steer to without marking the branch hands-on. A steer outside it is a `campaign.hands_on` act — warned + its cells "
         "capped at B (`steer_verdict`, asked when a fork's start is parsed). No list for a node = nothing "
         "sanctioned there, the restrictive default.",
     )
@@ -415,7 +412,7 @@ class _Door(NamedTuple):
 
 
 # Who may set what: a mint, a definition's file, an embedded run and a teleprompter set any path.
-MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
+MAY_SET: dict[Literal["check-in", "root", "fork"], _Door] = {
     "check-in": _Door(
         (
             *(name for name in CampaignConfig.model_fields if name != "optimization"),
@@ -431,14 +428,10 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
         ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes", "keys"),
         "a fork's budget is its own `budget`, and any other knob a new campaign's",
     ),
-    "rebase": _Door(
-        ("evaluator", "optimization.nodes", "optimization.budget.rounds", "optimization.budget.wall_clock_s"),
-        "money bounds the campaign, and any other knob is a new campaign's",
-    ),
 }
 
 
-def refuse_past(door: Literal["check-in", "root", "fork", "rebase"], config: ConfigPatch) -> ConfigPatch:
+def refuse_past(door: Literal["check-in", "root", "fork"], config: ConfigPatch) -> ConfigPatch:
     """*config*, refused by the first path *door* does not set (`MAY_SET`)."""
     sets, elsewhere = MAY_SET[door]
 
