@@ -37,7 +37,6 @@ from promptpotter.application.initialization.mint import (
     resumed_session,
     root_plans,
     root_purpose,
-    root_source,
 )
 from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
@@ -66,7 +65,7 @@ from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.runner.round import out_of_questions
 from promptpotter.application.scoring.sample_measurement import point_bound
 from promptpotter.application.served_dashboard import current_caps
-from promptpotter.application.session import Session
+from promptpotter.application.session import Session, root_source
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample

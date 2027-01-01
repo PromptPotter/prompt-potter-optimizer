@@ -20,6 +20,23 @@ banked, name the result that would change the next decision, and check the instr
 
 **Never name a panel from memory**: the panels are `dispatch/library.py::PANELS`, a call's own set `panels` in its row.
 
+## A first outer round
+
+1. **Clone, then `python scripts/gate.py --only layering`**, which builds `.venv` with all a round needs.
+2. **Rehearse for free**: `python scripts/offline_run.py --l4` runs the `smoke/` panel against a faked provider: an origin, two
+   outer rounds, a held-out seat, every inner run whole. It spends nothing and measures nothing.
+3. **Pick the seats**: the six and two `run/dataset.yaml` ships, or a file of your own named as
+   `PROMPTPOTTER_SELF_SEATS` in `.env` ([the README](../../../research/datasets/promptpotter-self/README.md) § Your own seats).
+   A stuck seat's `start:` is the prompt a run of yours ended on, its `came_from:` that run.
+4. **Price it**: `OPENROUTER_API_KEY` in `.env`, then the start's own command with `--preview`; it starts nothing. The
+   shipped seats: `python -m promptpotter new promptpotter-self/run --preview`. A file asking for 24 searched seats, the
+   origin's pass and each round over all of them, under a cap raised to what the preview says:
+   `python -m promptpotter new promptpotter-self/run --set config.sp_budget_origin=24 --set config.optimization.nodes.adaptive_queue.config.sp_budget_round=24 --set config.optimization.elimination_n_min=8 --set config.optimization.budget.usd=<cap> --preview`
+5. **Start it** without `--preview`. One round alone: `--max-rounds 1`.
+
+A refusal names the seat and the line to change: a seats file short of a role, a `start:` naming a node or field
+its dataset has not or no run it came from, a seat with too few rows or too little room above its start.
+
 ## Where the evidence is
 
 `{cycle_dir}` is `.promptpotter/projects/{tenant}/campaigns/{campaign_id}/cycles/{cycle_id}/`; an L4 inner
@@ -41,7 +58,7 @@ not supervision):
 
 1. **`l1_generate`**: panels populated (one its set names and no render shows is stop-and-diagnose)? Outer:
    each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Did it think
-   (its audit entry's `reasoning`), and is the rule it wrote one the shown questions bear out? Its `<change>`
+   (its audit entry's `reasoning`), and is the move it wrote one the shown runs bear out? Its `<change>`
    line new to the run; no hallucinated node/param in `<settings>`.
 2. **`l1_critique`**: `priority_fix` / `failure_highlights` quote CONCRETE evidence and name a steer the
    generator may make, never the benchmark's vocabulary or labels.
@@ -67,9 +84,7 @@ never replayed each other's cells: count them before trusting a cross-campaign n
   one seed only when data shows a small arm×seed interaction.
 - **Read the SHAPE**: each cell's per-round `improved` over the adopted; a round 1 that lifts too rarely is
   an `l1_generate` problem.
-- Validate a cheap proxy at the ARM level, never per cell. Widen candidates semantically to raise arm SD.
-- A cell whose constant-answer floor exceeds its origin is disqualified (`floor_rewards_collapse`). An unchanged
-  prompt can take a step (the proxy reads the promoted parent): open the arm's `individual.lineage` in the cell's `rounds/round_NNNN.json` before crediting an arm.
+- A cell whose constant-answer floor exceeds its origin is disqualified (`floor_rewards_collapse`).
 - Compare arms on cells BOTH met; a win is a few rows. Price every panel in wall clock *and* dollars.
 
 **The cost ladder.** A decision point is one frozen inner round (less round 0) carrying a parsed
@@ -81,30 +96,20 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 
 ## The playbook
 
-1. **Read** the prompt, the rendered input, candidates and critique, the PoBB stream (all candidates to
-   `n_min` with near-identical intervals = flat stratification). A critique disagreeing with the
-   fitness is a scoring problem, not L1's.
+1. **Read** the prompt, the rendered input, the text it wrote and the critique, and the PoBB stream.
 2. **Classify** — the single closest mode; if two apply, the upstream one.
 
 | Mode | Symptom | Edit |
 |---|---|---|
-| **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; no rule catches it, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
-| Off-task | Candidates contradict `task_context`. | Name the phrase of `task_context` to keep to. |
-| Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
-| Surface-only | Identical `pipeline_overlay`, cosmetic text, fitness ≈ parent. | Name the axis moved and the effect expected. |
-| Params overreach | Settings move, the text does not. | Name the prompt-field evidence exhausted first. |
+| **★ Semantic restatement** (check first) | A round's text says what an earlier one did, +0.000; no rule catches it, so compare `changes_description` across rounds yourself. | Ask for what the shown answers bear out that no `mutation_memory` row tried. |
+| Off-task | The text contradicts `task_context`. | Put the task's own words before the questions. |
+| Ignoring critique | Round N+1 repeats round N's named failure. | Say where in the request the critique stands and what to do with it. |
+| Copying | The text quotes shown questions, and the held-out rows gain nothing. | Ask for the rule behind them. |
 | Critique-score divergence | Critique says A, fitness says B. | Not L1: `campaign.evaluator`. |
 
 Replies out of their tags, no-ops, dropped placeholders and verbatim duplicates: no edit there without `l1_yield` below 1.00.
 
-3. **Round-trace checklist**, beyond what `validators.py` and `admission_failures()` enforce: `runtime_failures`
-   empty in round 1 while sibling forks failed is broken inheritance; `l1_config_not_in_runtime_failures`
-   catches exact `(param, value)` only (flag a near value); standing constraints (param axes last,
-   numeric envelopes) read off the prompt; two rounds' `changes_description` that say one thing are a
-   paraphrase no rule catches; `pipeline_overlay` keys are
-   real `param_keys`. Report violations at the TOP of the reply
-   (`⚠ paraphrase (C1.1 ↔ C2.1)`).
-4. **Propose, predict, re-run one round**: a unified diff against `l1_generate/1`, a one-line prediction,
+3. **Propose, predict, re-run one round**: a unified diff against `l1_generate/1`, a one-line prediction,
    `resume` (`--on-divergence fork` keeps prior runs comparable). Held → lock it in; else reclassify —
    **never reword a failed edit**.
 

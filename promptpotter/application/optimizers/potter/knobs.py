@@ -170,9 +170,10 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs, RewriteKnobs):
     # What it reads comes before the work it is asked, which is the last thing it reads.
     behind = "task_intent"
 
-    rewrites: Annotated[Literal["elements"], Knob(Estimand.SEARCH)] = Field(
+    rewrites: Annotated[Literal["elements", "settings"], Knob(Estimand.SEARCH)] = Field(
         description="What a reply writes. `elements`: of one prompt node a round, in turn, each element it names, whole; "
-        "one it does not name stays the parent's, and it may add one or take an added one out."
+        "one it does not name stays the parent's, and it may add one or take an added one out. `settings`: no text, it "
+        "moves one setting of the pipeline or two."
     )
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
     questions_shown: Annotated[int, Knob(Estimand.SEARCH)] = Field(

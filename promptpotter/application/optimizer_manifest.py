@@ -561,12 +561,15 @@ class ManifestSelection:
 
     def lever_schemas(self, node: str) -> dict[str, dict[str, Any]]:
         """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema
-        (`_lever_fields`) under its row's menu. The one read: what is served is what `refuse_off_lever` holds an arm
-        to."""
+        (`_lever_fields`), a knob's under its row's menu. The one read: what is served is what `refuse_off_lever` holds
+        an arm to."""
         if not (levers := _levers(self.manifest, node)):
             return {}
         knobs, fields = self.knobs(node), _lever_fields(self, node)
-        return {k: fields[k] if menu is None else _on_menu(knobs, k, fields[k], menu) for k, menu in levers.items()}
+        return {
+            k: fields[k] if menu is None or k not in type(knobs).model_fields else _on_menu(knobs, k, fields[k], menu)
+            for k, menu in levers.items()
+        }
 
     def refuse_off_lever(self, edits: Mapping[str, Mapping[str, Any]], *, author: InputAuthor) -> None:
         """An outer arm's *edits* on this selection, *author*'s refusal where one writes a key its row declares no
@@ -732,7 +735,8 @@ def _knob_schema(knobs: type[StrictModel]) -> dict[str, Any]:
 
 def _lever_fields(selected: ManifestSelection, node: str) -> dict[str, dict[str, Any]]:
     """What can be a lever of *node*, by its schema, the `default` what this selection runs: a knob of one type
-    (`param_arm`), and the model an llm row calls, whose menu is the outer campaign's."""
+    (`param_arm`), the model an llm row calls, whose menu is the outer campaign's, and how long it thinks, whose menu is
+    the row's less what the model refuses."""
     runs = selected.knobs(node).model_dump(mode="json")
     fields = {
         key: {k: v for k, v in field.items() if k != "title"} | {"default": runs[key]}
@@ -740,8 +744,15 @@ def _lever_fields(selected: ManifestSelection, node: str) -> dict[str, dict[str,
         if param_arm(field) is not None
     }
     if (call := selected.node_configs.get(node)) is not None:
+        offered = resolve_menu(selected.root.home, [call.answered_by()])
+        answering = selected.schema.model_copy(update={"model_capabilities": offered})
+        row = next(n for n in answering.declared_nodes if n.name == node)
+        rungs = answering.param_options(row, "reasoning_effort", model=call.model)
         said = "The model this step of the optimizer runs on."
         fields["model"] = {"type": "string", "description": said, "default": call.model}
+        said = "How long this step thinks before it writes; a longer thought costs more."
+        effort = {"type": "string", "description": said, "default": call.reasoning_effort}
+        fields["reasoning_effort"] = effort | ({} if rungs is None else {"enum": rungs})
     return fields
 
 
@@ -773,7 +784,7 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
 
 
 def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
-    """A lever is a knob of its row's member or its model: never the measurement's, nor a pool's; a
+    """A lever is a knob of its row's member or its call's: never the measurement's, nor a pool's; a
     menu narrows a knob, so it is read here once (`lever_schemas`), an unusable value refused at load."""
     pools = {initializer.name for initializer in selected.plan.initializers}
     for node in selected.manifest.nodes:

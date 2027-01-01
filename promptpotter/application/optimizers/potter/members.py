@@ -201,7 +201,7 @@ class L1Generate(PanelNode, optimizer_contract.Proposer):
     """Writes elements of one prompt node, each whole, `n_variants` asks of one request."""
 
     name: str = "l1_generate"
-    prompt_arity: ClassVar[PromptArity] = "each"
+    prompt_arity: ClassVar[PromptArity] = "open"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "llm"
     knobs: ClassVar[type[StrictModel]] = L1GenerateKnobs
