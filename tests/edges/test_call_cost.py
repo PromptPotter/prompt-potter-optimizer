@@ -7,9 +7,11 @@ from typing import Any
 
 import pytest
 from factories import fact_root
-from offline_world import Router
+from offline_world import Router, completion
 
-from edges.spend_world import _priced
+from edges.factories import jumping_clock, spend_book
+from edges.spend_world import _billing_on, _owned_chat, _priced, _priced_wire, _token_bills
+from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 
 
@@ -75,3 +77,20 @@ def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> No
             fact_root().home, sent_model, sent, out, provider=host, cache_read_tokens=cache_read
         )
         assert priced == pytest.approx(usd), f"{route}/{key}: a send priced off another route or cache rate"
+
+
+@pytest.mark.usefixtures("run_bound")
+def test_a_reply_its_host_broke_off_is_asked_again_and_billed(tmp_path: Path, offline: Router) -> None:
+    _priced_wire(offline)
+    stops = iter(("error", "stop"))
+
+    def says(body: dict[str, Any]) -> dict[str, Any]:
+        stop = next(stops)
+        return completion(stop, model=body["model"], finish_reason=stop)
+
+    offline.llm.says = says
+    ledger = CycleEventLog(tmp_path / "sends.jsonl")
+    with _billing_on(ledger, spend_book()):
+        reply = jumping_clock(_owned_chat("n"))
+    assert reply.content == "stop", "what a host wrote before it broke off was taken for the answer"
+    assert len(_token_bills(ledger)) == 2, "the broken-off send left no bill"

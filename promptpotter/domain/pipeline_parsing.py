@@ -494,8 +494,7 @@ def _parsed(
         toggled = tunes_llm and SCHEMA_TOGGLE_PARAM in step_kwargs.get("wire_keys", {SCHEMA_TOGGLE_PARAM})
         if tunes_llm:
             # Types only: outside `param_keys`, so no layer's `narrow` can intersect the row away.
-            # `route_order` too: the resolve pins a routed node's host (`pin_default_routes`), so a
-            # seed copied off a run's resolved config names it.
+            # `route_order` too: a dataset names a node's host, and a seed copied off its config does.
             types |= {SCHEMA_TOGGLE_PARAM: "string"} if toggled else {}
             types |= {k: WELL_KNOWN_PARAM_TYPES[k] for k in (*OUTPUT_CONTRACT_KEYS, "route_order")}
         if toggled:
