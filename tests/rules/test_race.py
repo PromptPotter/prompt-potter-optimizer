@@ -14,6 +14,7 @@ from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.domain.arms import ArmPosition, Cut, Measured
 from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.failures import NurseOwner
 from promptpotter.domain.results_health import classify_result
 from promptpotter.domain.scoring import NO_CELLS, NO_RESULT, CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.shared.errors import ErrorCategory
@@ -220,7 +221,7 @@ def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does
 
     degradation = DegradationCheck(threshold=0.4, min_samples=3)
     sig = degradation.check([measurement(0, 1.0), measurement(1, 1.0, **warned("structural"))])
-    assert sig is not None and sig.check_result["fatal"] is True, "a structural row is fatal at once"
+    assert sig is not None and sig.owner is NurseOwner.OPERATOR, "a structural row is fatal at once"
     for kind in ("transient", None):
         advisory = [measurement(i, 1.0, **warned(kind)) for i in range(6)]
         assert degradation.check(advisory) is None, f"a {kind} warning is advisory, never a cut"
@@ -229,16 +230,14 @@ def test_a_fatal_row_ends_a_candidate_on_one_sighting_and_an_advisory_never_does
         assert degradation.check(one) is None, f"one {code} row cut an arm that answered 17"
         mostly = [measurement(i, 0.0, **said("", code=code)) for i in range(2)] + [measurement(2, 1.0)]
         rate_cut = degradation.check(mostly)
-        assert rate_cut is not None and rate_cut.check_result["fatal"] is not True, f"{code}: no rate cut"
+        assert rate_cut is not None and rate_cut.owner is NurseOwner.L1, f"{code}: no rate cut"
     assert degradation.check(sheet([measurement(0, 1.0), measurement(1, 0.0)]).cells) is None
     # The rate arm: the row just read is clean, so the threshold is what is under test.
     structural = [measurement(sid, 0.0, **warned("structural")) for sid in (0, 9)]
     clean = [measurement(i, 1.0) for i in range(1, 6)]
     assert degradation.check([structural[0], *clean[:4]]) is None, "1/5 = 0.2, under the bar"
     rate_cut = degradation.check([*structural, *clean[:2]])
-    assert rate_cut is not None and rate_cut.check_result["degraded_rate"] == pytest.approx(0.5)
+    assert rate_cut is not None and rate_cut.degraded_rate == pytest.approx(0.5)
     late = degradation.check([*(measurement(i, 1.0) for i in range(17)), structural[1]])
     assert late is not None
-    assert (late.check_result["degraded_count"], late.check_result["total_scored"]) == (1, 18), (
-        "a one-row cut read every row it scored as degraded"
-    )
+    assert (late.degraded_count, late.total_scored) == (1, 18), "a one-row cut read every row it scored as degraded"

@@ -4,8 +4,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
-from promptpotter.domain.arms import DegradationContext
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.failures import RunHealthStop
 from promptpotter.domain.scoring import GradedCell, MeasuredCell
 
 
@@ -17,29 +17,22 @@ class ValidatorOutcome:
     evidence: dict[str, Any] = field(default_factory=dict)
 
 
-#: How a stop ends the walk: cut against the arm, or locked in for it.
+#: How a stop ends the walk: cut against the arm, or locked in for it; ``broken`` is never an eliminator's.
 WalkStop = Literal["broken", "eliminated", "locked_in"]
 
 
 @dataclass(frozen=True)
 class StopSignal:
+    """An eliminator's stop; the bench's own is a `RunHealthStop`."""
+
     check_name: str
     outcome: WalkStop
     check_result: Mapping[str, Any]
 
 
-@dataclass(frozen=True)
-class BrokenSignal(StopSignal):
-    """A walk the BENCH stopped (run-health rule, gateway abort), never an eliminator's cut."""
-
-    check_result: DegradationContext
-
-
 @runtime_checkable
 class StopRule(Protocol):
-    name: str
-
-    def check(self, results: Sequence[GradedCell]) -> StopSignal | None: ...
+    def check(self, results: Sequence[GradedCell]) -> RunHealthStop | None: ...
 
     def earliest_stop(
         self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, MeasuredCell | None]]
