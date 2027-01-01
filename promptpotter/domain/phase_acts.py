@@ -42,7 +42,7 @@ class RoundOverBank(_Note):
     def detail(self) -> str:
         m = self.bank
         return (
-            f"The bank (full train split) has only {m} samples, so every round scores on all {m} and the sampler has "
+            f"The training set has only {m} samples, so every round scores on all {m} and the sampler has "
             f"nothing to select from. Lower its per-round budget to below {m}, or grow the dataset."
         )
 
@@ -155,8 +155,8 @@ class CapUnderRound(_Note):
             else f"a cell should cost about {usd_text(self.price)} at the listed prices, none having billed yet"
         )
         return (
-            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off the "
-            f"{self.search} search rows, and {priced}"
+            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off a "
+            f"training set of {self.search}, and {priced}"
         )
 
     @property

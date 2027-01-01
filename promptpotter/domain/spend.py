@@ -465,7 +465,7 @@ class SpendCount(FrozenModel):
         description="Parts at no known price or token count, and the calls out past their run's end, each at its hold's "
         "or replay's bound; null where nothing bounds one."
     )
-    set_aside: MeterAmount = Field(description="Held back for the bench's passes.")
+    set_aside: MeterAmount = Field(description="Held back for the final test.")
     out: MeterAmount = Field(description="What the calls and cells still out hold.")
 
     @classmethod

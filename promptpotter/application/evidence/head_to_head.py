@@ -110,14 +110,14 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
         GuardDifference.EVALUATOR_ID: "were graded by different evaluators",
         GuardDifference.MODELS: "ran different target models, from the start or in the prompt each elected",
         GuardDifference.ORIGIN_READING: (
-            "share one bench set and read one origin apart beyond its own noise under one formula, so the backend or a "
+            "share one test set and read one start apart beyond its own noise under one formula, so the backend or a "
             "judge moved between them, a change no stamp names"
         ),
         GuardDifference.DATASET_HASH: (
             "the searches drew on different rows, so one could learn from training questions another never had"
         ),
         GuardDifference.ORIGIN_AND_OPTIMIZER: "origin and optimizer both differ",
-        GuardDifference.BENCH_ROWS_SEEN: "held-out rows were seen by the search whose candidate a root started from",
+        GuardDifference.BENCH_ROWS_SEEN: "test questions were seen by the search whose candidate a root started from",
         GuardDifference.UNFENCED: (
             "a search not fenced in the campaign read against could read other searches' measurements"
         ),
@@ -125,7 +125,7 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
         GuardDifference.BUDGET: (
             "the campaigns ran under different budgets, each less what its other branches spent, or determinism clamps"
         ),
-        GuardDifference.BENCH_TRIGGER: "the campaigns graded their held-out rows at different moments",
+        GuardDifference.BENCH_TRIGGER: "the campaigns ran their final tests at different moments",
         GuardDifference.GOAL: "the campaigns ran for different goals, so they stopped or picked by different rules",
         GuardDifference.DEFAULTS: (
             "the campaigns were declared over different code defaults, so a key neither set ran at different values"
@@ -153,7 +153,7 @@ class OriginsRead(StrEnum):
 
 
 _ORIGINS_UNREAD = (
-    " Origins unread: two origins' bench passes here do not pair, so a backend or a judge that moved between them is "
+    " Starts unread: two starts' final tests here do not pair, so a backend or a judge that moved between them is "
     "unobserved."
 )
 
@@ -175,13 +175,13 @@ class PairGuard(FrozenModel):
         description="What the searches ran apart on, the first in `sentence`: the verdict stands, labelled."
     )
     origins: OriginsRead | None = Field(
-        description="Its campaigns' origins on one bench set, read against each other: `apart` beyond noise (a "
-        "difference), `alike`, or `unread` where any such pair does not read; null where no two share a bench set."
+        description="Its campaigns' origins on one test set, read against each other: `apart` beyond noise (a "
+        "difference), `alike`, or `unread` where any such pair does not read; null where no two share a test set."
     )
 
 
 class SeenRows(NamedTuple):
-    """How many of a root's *of* held-out rows the search it started from saw, by content off both filed draws, or why
+    """How many of a root's *of* test questions the search it started from saw, by content off both filed draws, or why
     that is unknown: their banks share no row, or its source's draw does not read."""
 
     by: str
@@ -190,10 +190,10 @@ class SeenRows(NamedTuple):
 
     def __str__(self) -> str:
         if self.rows == "another bank":
-            return f"{self.by}'s search ran on another bank, so how many held-out rows it saw is unknown"
+            return f"{self.by}'s search ran on another dataset, so how many test questions it saw is unknown"
         if self.rows == "unread":
-            return f"{self.by}'s draw could not be read, so how many held-out rows its search saw is unknown"
-        return f"{self.rows} of {self.of} held-out rows were seen by {self.by}'s search"
+            return f"{self.by}'s draw could not be read, so how many test questions its search saw is unknown"
+        return f"{self.rows} of {self.of} test questions were seen by {self.by}'s search"
 
 
 class GuardMember(FrozenModel):
@@ -376,7 +376,7 @@ class ContrastArm(StrictModel):
     treatment_digest: str
     origin: str
     version: int | None = Field(description="Its dataset's, once that has two: an arm runs on one.")
-    replicates: list[str] = Field(description="Bench-graded campaigns of this treatment, oldest first: the arm mean's.")
+    replicates: list[str] = Field(description="Tested campaigns of this treatment, oldest first: the arm mean's.")
 
 
 class ArmContrast(StrictModel):
@@ -404,7 +404,7 @@ class HeadToHead(StrictModel):
     guard: PairGuard
     headline: str = Field(description="The part every level and lift here reads, by name.")
     contrasts: list[ArmContrast] = Field(
-        description="Every two bench-graded arms, oldest as `a`: an origin and a treatment on one set of rows."
+        description="Every two tested arms, oldest as `a`: an origin and a treatment on one set of rows."
     )
     verdict_line: Said
     notes: list[str]
@@ -574,7 +574,7 @@ def head_to_head(
         verdict_line=Said(
             key="verdict",
             tone="success" if verdict else "warn",
-            label="Bench head-to-head" + ("" if guard.campaign_name is None else f" {guard.campaign_name}"),
+            label="Head-to-head on the test set" + ("" if guard.campaign_name is None else f" {guard.campaign_name}"),
             sub=absent or guard.sentence,
         ),
         notes=_notes(
@@ -840,7 +840,7 @@ def _notes(
     concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes: list[str] = []
     if guard.campaign_name is not None:
-        notes.append(f"Read against campaign {guard.campaign_name}'s declared bench set and budget.")
+        notes.append(f"Read against campaign {guard.campaign_name}'s declared test set and budget.")
     if guard.campaign_name is not None and uncontrolled:
         notes.append(
             f"NOT CONTROLLED: {', '.join(uncontrolled)}. Each one's guard names what it ran apart from campaign "
@@ -850,7 +850,7 @@ def _notes(
         notes.append("Every contrast below is read on the same rows.")
     if verdict is False:
         notes.append(
-            "A row off the declared or most shared bench set is marked, and a contrast across two "
+            "A row off the declared or most shared test set is marked, and a contrast across two "
             "is read and labelled, outside the correction."
         )
     notes += [f"{_called(g)}: same draw as {_called(older)}: no second measurement." for g, older in doubled]

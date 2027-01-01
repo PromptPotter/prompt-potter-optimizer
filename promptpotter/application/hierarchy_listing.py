@@ -42,7 +42,7 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, ForkBasis
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload, HeldOutPayload
+from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload, FinalTestPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
@@ -159,7 +159,7 @@ def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
         said = f"at full marks on {numbered(unchecked, 'question')}, not checked on fresh ones"
         return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
     if pair.state in (ReadingState.PENDING, ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-        said = "It asks the start prompt and the winner the held-out rows, which the search never saw."
+        said = "It asks the start prompt and the winner the test set, which no round read."
         return _figure("lift", f"Lift {versus}", "unknown until the final test", said)
     return _lift_row(pair, versus)
 
@@ -517,17 +517,17 @@ def _cycle_acts(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> list
     """Its bench's pass: offered where it is admitted, while it runs, and where its reading is waited on."""
     if bench is None or bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY):
         return []
-    acting = stores.commands.book().acting(stores.campaigns.subject(hop), HeldOutPayload)
+    acting = stores.commands.book().acting(stores.campaigns.subject(hop), FinalTestPayload)
     # Read under a pass's hold alone.
     by = acting[0][0] if acting and bench.refusal is PassRefusal.IN_FLIGHT else None
     if by is None and bench.refusal is not None and bench.state.kind is not ReadingStateKind.WAITING:
         return []
     return [
         Act(
-            kind=CommandKind.HELD_OUT,
+            kind=CommandKind.FINAL_TEST,
             sends={"campaign_id": hop.campaign_id},
-            label="Grade held-out",
-            doing="Grading…",
+            label="Run the final test",
+            doing="Testing…",
             running=by is not None,
             refusal=None if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal],
             stops=None if by is None else Act.cancels(by),
@@ -541,7 +541,7 @@ def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> Fina
     here: dict[str, JsonValue] = {"campaign_id": hop.campaign_id}
     leaves = " A root whose limit moves leaves its comparison." if offer.compared else ""
     acts = [
-        Act(kind=CommandKind.HELD_OUT, sends=here, label="Run the final test", doing="Testing…"),
+        Act(kind=CommandKind.FINAL_TEST, sends=here, label="Run the final test", doing="Testing…"),
         Act(
             kind=CommandKind.START_RUN,
             sends={"address": Subject(hop.campaign_id, hop.cycle_id).address, "budget": {}},
@@ -559,7 +559,7 @@ def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> Fina
             ],
             button="Raise and search on",
         ),
-        Act(kind=CommandKind.HELD_OUT, sends={**here, "skip": True}, label="Skip the test"),
+        Act(kind=CommandKind.FINAL_TEST, sends={**here, "skip": True}, label="Skip the test"),
     ]
     files = filable(stores.identity)
     said = Said(key="offer", tone="quiet", label="Not tested on unseen rows.", sub=offer.said)

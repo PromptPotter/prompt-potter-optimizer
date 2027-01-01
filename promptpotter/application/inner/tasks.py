@@ -255,9 +255,9 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     if not (rounds := laid.optimization.budget.rounds):
         return f"lays `optimization.budget.rounds: {rounds}`: a seat searches a bounded round or more"
     if not laid.dataset_split.bench:
-        return "lays no `dataset_split.bench`: its lift is read on held-out rows alone"
+        return "lays no `dataset_split.bench`: its lift is read on the test set alone"
     if laid.bench_trigger == "manual":
-        return "lays `bench_trigger: manual`, which reads no held-out row"
+        return "lays `bench_trigger: manual`, which runs no final test"
     return None
 
 
@@ -272,7 +272,7 @@ def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int
     if (draws := laid.sp_budget_origin + rounds * cells) <= search:
         return None
     return (
-        f"draws {laid.sp_budget_origin} + {rounds} x {cells} = {draws} rows past its {search}-row search split: "
+        f"draws {laid.sp_budget_origin} + {rounds} x {cells} = {draws} rows past its {search}-row training set: "
         "a round would read rows its line was selected on"
     )
 

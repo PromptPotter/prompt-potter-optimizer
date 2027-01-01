@@ -21,7 +21,7 @@ from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
-from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
+from promptpotter.domain.command_payloads import FinalTestPayload, VerifyCandidatePayload
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import STOP_REASON_INFO, StopReason, stop_refused
@@ -71,7 +71,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     return answered
 
 
-async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
+async def final_test(dispatched: DispatchedToCycle[FinalTestPayload]) -> BenchScore:
     """Answers the line's headline, which its end keeps."""
     stores, at = dispatched.dispatcher.stores, dispatched.at
     if dispatched.payload.skip:
@@ -140,5 +140,5 @@ def _refuse_unread(score: BenchScore) -> None:
         raise stop_refused(score.stop.cause, unmeasured=score.expected - score.scored)
     warned = f" Its backend said: {score.stop.warning}" if score.stop is not None and score.stop.warning else ""
     raise DiagnosticError(
-        f"The held-out pass of the {score.subject} graded {score.scored} of {score.expected} rows. {info.sentence}{warned}"
+        f"The final test of the {score.subject} graded {score.scored} of {score.expected}. {info.sentence}{warned}"
     )

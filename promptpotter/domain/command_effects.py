@@ -63,6 +63,6 @@ class VerifySaturated(FrozenModel):
     @property
     def said(self) -> str:
         return (
-            f"Every sample in the {self.dataset_name} search split is already measured for this config "
+            f"Every sample in the {self.dataset_name} training set is already measured for this config "
             f"({self.already_measured} total). Nothing to add."
         )

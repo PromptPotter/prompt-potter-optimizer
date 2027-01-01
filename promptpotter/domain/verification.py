@@ -115,7 +115,7 @@ class VerifyReading(FrozenModel):
 
     label: str
     evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
-    strategy: VerifyStrategy = Field(description="`random` from the unmeasured split, or `hard`: highest-δ first.")
+    strategy: VerifyStrategy = Field(description="`random` from the unmeasured rows, or `hard`: highest-δ first.")
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
     recorded: OwnLevel = Field(description="The level on every cell a round's decision read it on, re-read here.")
     fitness_difference: Estimate | None = Field(description="`fresh` minus `recorded`, hit rate; unpaired cells.")

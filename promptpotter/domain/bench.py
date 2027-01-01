@@ -42,9 +42,9 @@ if TYPE_CHECKING:
 class DatasetSplit(StrictModel):
     bench: int = Field(
         ge=0,
-        description="Distinct samples the split ranks away from the search as the bench set, with "
-        "every row that repeats one: no optimizer node ever reads one, and the headline is scored "
-        "on them. A row the bank declares `held_out` is held out beside them, never counted here.",
+        description="The test set: how many distinct questions are ranked into it, with every row that repeats "
+        "one. No optimizer node ever reads one, and the final result is read on them. A row the dataset "
+        "declares `held_out` joins them, never counted here.",
     )
     demo: int = Field(
         ge=0,
@@ -53,9 +53,9 @@ class DatasetSplit(StrictModel):
     )
     tolerance: int = Field(
         ge=0,
-        description="Bench rows a pass may end with no verdict on — a provider fault, or a cell "
+        description="Test questions a pass may end with no verdict on — a provider fault, or a cell "
         "the formula cannot grade — and still be a reading. Past it the pass reads nothing: a "
-        "headline over a population other than the one sent is not the bench score.",
+        "result over other questions than those sent is not the final one.",
     )
 
 
@@ -114,8 +114,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
 
     if repeats := sorted(s.id for s in bank if not s.held_out and s.key in declared):
         raise OperatorInputError(
-            f"rows {repeats} repeat the content of a bench-only row, so one sample would sit on "
-            "both sides of the split.",
+            f"rows {repeats} repeat a row the dataset keeps for the test set, so one question would sit in "
+            "both the training set and the test set.",
             code="pipeline_config_invalid",
         )
     keys = sorted({s.key for s in bank if not s.added} - declared, key=rank.__getitem__)
@@ -125,8 +125,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
     search = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
     if held > len(keys) or not search:
         raise OperatorInputError(
-            f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row "
-            f"bank (bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
+            f"`dataset_split` takes {held} of the {len(keys)} distinct questions of a {len(bank)}-row dataset "
+            f"(test set {split.bench}, demo {split.demo}), which leaves the training set none.",
             code="pipeline_config_invalid",
         )
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
@@ -145,7 +145,7 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
 
 BenchSubject = Literal["origin", "selected"]
 
-# `manual`: both passes set aside, neither sent until asked (`held-out`); `at_end`: the origin at launch, the
+# `manual`: both passes set aside, neither sent until asked (`final-test`); `at_end`: the origin at launch, the
 # selection at the end; `every_adoption`: as `at_end`, the end grading every selection the line adopted.
 BenchTrigger = Literal["manual", "at_end", "every_adoption"]
 
@@ -227,7 +227,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
     {
         PassRefusal.INNER: "An inner run is one cell of its outer campaign; no command grades its line.",
         PassRefusal.HELD_ELSEWHERE: (
-            "Another cycle (`held_by`) holds this campaign's line, and the bench grades the "
+            "Another cycle (`held_by`) holds this campaign's line, and the final test grades the "
             "campaign's result. Ask for that cycle."
         ),
         PassRefusal.NOT_ACTIVE: (
@@ -272,7 +272,9 @@ COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
 class LiftCost(FrozenModel):
     """The headline lift per USD its SEARCH incurred, or why there is none."""
 
-    lift_per_usd: float | None = Field(description="Priced on INCURRED search spend, never the bill nor the bench's.")
+    lift_per_usd: float | None = Field(
+        description="Priced on INCURRED search spend, never the bill nor the final test's."
+    )
     absent: CostAbsence | None
 
     @model_validator(mode="after")
@@ -351,7 +353,7 @@ class BenchScore(FrozenModel):
     scored: int | None
     expected: int | None
     reads_before: int | None = Field(description="Individuals graded on these rows before the selection's pass.")
-    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the bench rows both scored.")
+    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the test questions both scored.")
     cost: LiftCost
     state: ReadingState = Field(description="`read` exactly where both passes read, else why they do not.")
     origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")

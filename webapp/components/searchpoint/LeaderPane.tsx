@@ -52,7 +52,7 @@ export function LeaderPane() {
       toolbar={
         <>
           <span className="bench-grade">
-            <ActButton act={cycle?.acts.find((act) => act.kind === "held-out")} subject={viewed?.address ?? null} />
+            <ActButton act={cycle?.acts.find((act) => act.kind === "final-test")} subject={viewed?.address ?? null} />
           </span>
           <Button
             aria-expanded={open === "evidence"}

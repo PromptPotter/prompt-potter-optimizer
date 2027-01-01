@@ -197,7 +197,7 @@ async def _run_line(
                 cycle, entered = await open_line(origin, session=session, entered=entered, mode=mode)
                 close_init(cycle)
                 session = cycle.session
-                book = require_spend_book("the bench's set-aside")
+                book = require_spend_book("the final test's set-aside")
                 end = await run_round_loop(cycle)
             except RUN_ENDS as exc:
                 end = run_end(exc)
@@ -220,7 +220,7 @@ async def _run_line(
                     and STOP_REASON_INFO[end.reason].grades_selection
                 ):
                     book.release_aside()
-                    # Under the last round, as the `held-out` verb grades it (`commands/measuring.py::grade_line_bench`).
+                    # Under the last round, as the `final-test` verb grades it (`commands/measuring.py::grade_line_bench`).
                     with scoped(round=cycle.rounds[-1].round):
                         cycle.bench_passes = await bench_selection(
                             session, cycle.rounds, banked=cycle.bench_passes, trigger=cycle.config.bench_trigger
