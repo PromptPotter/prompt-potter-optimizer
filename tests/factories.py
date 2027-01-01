@@ -42,6 +42,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchCurve, BenchScore, LiftCost, OwnLevel, PassRefusal
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, one_table
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
@@ -50,7 +51,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, Estimate, ReadingState, RoundArm, UnreadPair
+from promptpotter.domain.paired_reading import Estimate, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
 from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema

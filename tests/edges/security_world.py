@@ -13,7 +13,6 @@ from factories import fact_root, workspace
 from fastapi.testclient import TestClient
 
 from edges.factories import box_workspace, placed
-from promptpotter.application import account
 from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.jobs.registry import JobRegistry
@@ -31,7 +30,14 @@ from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
-from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, IdentityContext, Principal, TenantId, UserId
+from promptpotter.shared.identity import (
+    OWNER_COMMAND_CAPABILITIES,
+    IdentityContext,
+    Principal,
+    TenantId,
+    UserId,
+    default_identity,
+)
 
 
 def _uploader(user_id: str) -> Stores:
@@ -153,7 +159,7 @@ class _HostTenant(NamedTuple):
 
 
 def _host_tenant(tenant: str) -> _HostTenant:
-    caller = Caller.holding(workspace(account.registered_or_default_identity(fact_root(), tenant)))
+    caller = Caller.holding(workspace(default_identity(tenant)))
     session = HostSession(caller)
 
     async def answered(name: str, arguments: dict[str, Any]) -> dict[str, Any]:

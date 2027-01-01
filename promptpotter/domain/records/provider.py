@@ -5,9 +5,9 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, computed_field
 
 from promptpotter.domain.backend import BackpressureReading
-from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import level_text
 
 
 class BackendWarningRecord(CycleRecord):

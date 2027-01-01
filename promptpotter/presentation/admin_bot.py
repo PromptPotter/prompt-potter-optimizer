@@ -12,17 +12,18 @@ from typing import Any
 import httpx
 
 from promptpotter.application import health, notices
-from promptpotter.application.account import blocked_emails, grants, registered_or_default_identity
+from promptpotter.application.account import blocked_emails, grants
 from promptpotter.application.jobs.install_spend import read_install_spend
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.infrastructure.outbound import notify_operator
+from promptpotter.infrastructure.identity.outbound import notify_operator
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.cli.main import VERBS, Verb, build_parser, verb_handler
+from promptpotter.shared.identity import default_identity
 from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)
@@ -92,7 +93,7 @@ def _relayed(root: Root, verb: str, argument: str) -> str:
             args = _PARSER.parse_args([verb, *shlex.split(argument)])
     except SystemExit:
         return said.getvalue().strip()
-    args.stores = build_stores(registered_or_default_identity(root, args.tenant), root=root)
+    args.stores = build_stores(default_identity(args.tenant), root=root)
     result = asyncio.run(verb_handler(verb)(args))
     if args.json_output or result.human is None:
         return json.dumps(result.data, indent=2, default=str)

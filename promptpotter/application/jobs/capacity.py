@@ -1,15 +1,15 @@
 from enum import StrEnum
 
 from promptpotter.config.settings import settings
-from promptpotter.infrastructure.identity.accounts import is_host_account
-from promptpotter.infrastructure.store.user_store import OPENING_RUN_LIMIT, User
+from promptpotter.infrastructure.identity.user_store import OPENING_RUN_LIMIT, User
+from promptpotter.shared.identity import HOST_ACCOUNT_ID
 from promptpotter.shared.worded import Worded
 
 
 def run_limit(user_id: str, user: User | None) -> int:
     """The launches one account runs at once, a launch past them waiting in line: the host's the machine's ceiling,
     read live and never stored; another's its row's (*user*), one not opened yet what it opens with."""
-    if is_host_account(user_id, None if user is None else user.email):
+    if user_id == HOST_ACCOUNT_ID:
         return settings.MACHINE_RUN_CAPACITY
     return OPENING_RUN_LIMIT if user is None else user.max_concurrent_cycles
 

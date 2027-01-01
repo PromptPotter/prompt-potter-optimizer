@@ -7,13 +7,12 @@ from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Propose
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.change import change_text, changed_from
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.draft_edit import LookaheadAbreast
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, role_level
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.money_text import budget_text
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
 from promptpotter.domain.phases import (

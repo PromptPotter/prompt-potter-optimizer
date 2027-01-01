@@ -1,4 +1,4 @@
-"""What a ledger says was done, as trail lines (`application/account.py::_workspace_lines` reads a whole workspace);
+"""What a ledger says was done, as trail lines (`account_holdings.py::_workspace_lines` reads a whole workspace);
 `account_spend.py` reads what it cost."""
 
 from pathlib import Path
@@ -9,7 +9,7 @@ from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord, declared_stop
 from promptpotter.domain.records.workspace import AccountEventRecord, BankedStop, TombstoneRecord
-from promptpotter.domain.visit_device import Device
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR

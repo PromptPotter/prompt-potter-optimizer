@@ -5,15 +5,16 @@ import math
 from collections.abc import Collection, Mapping
 from enum import StrEnum
 from statistics import NormalDist
-from typing import Annotated, Literal, NamedTuple, NewType, Self, assert_never, get_args
+from typing import Annotated, Literal, NamedTuple, Self, assert_never, get_args
 
 from pydantic import Field, computed_field, model_validator
 
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import NBSP, MeasurandUnit, level_text, lift_number, lift_text
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
@@ -196,10 +197,6 @@ def interval_side(value: float, p_value: float, alpha: float) -> LiftSide:
     return "spans" if p_value >= alpha else "above" if value > 0.0 else "below"
 
 
-# An individual's content id; a proposal rejected before it cost a cell is keyed by its slot.
-ArmKey = NewType("ArmKey", str)
-
-
 class PassArm(FrozenModel):
     """The arm a pass measures: its key, and who wrote it last."""
 
@@ -321,11 +318,6 @@ class MeasurandKind(StrEnum):
     EXPR = "expr"
 
 
-# Every unit a read number is in: θ is a fit's logit, which a seed cell carries off its inner run.
-# `none` is a formula's whose text says none.
-type MeasurandUnit = Literal["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds", "none"]
-
-
 class Measurand(FrozenModel):
     """What is read off each cell, and under which parts."""
 
@@ -343,80 +335,6 @@ class Measurand(FrozenModel):
     def name(self) -> str:
         """A grade's part, never its role; else the channel or the text read."""
         return " ".join(self.parts) if self.kind is MeasurandKind.GRADE else self.key
-
-
-class UnitFormat(NamedTuple):
-    """A level reads ``prefix``, value times ``scale`` at ``digits`` (``None``: `money_places`), ``suffix``."""
-
-    scale: float
-    digits: int | None
-    prefix: str
-    suffix: str
-    lift_digits: int | None
-    lift_word: str
-    lift_name: str
-    compact: bool
-
-
-# A rate's lift reads in percentage points, never in percent.
-UNIT_FORMATS: Worded[MeasurandUnit, UnitFormat] = Worded(
-    {
-        "rate": UnitFormat(100.0, 0, "", "%", 1, "pts", "point", False),
-        "score": UnitFormat(1.0, 3, "", "", 3, "score", "unit of score", False),
-        "theta": UnitFormat(1.0, 2, "θ ", "", 3, "logits", "logit", False),
-        "seconds": UnitFormat(1.0, 2, "", "s", 2, "s", "second", False),
-        "usd": UnitFormat(1.0, None, "$", "", None, "USD", "dollar", False),
-        "tokens": UnitFormat(1.0, 0, "", " tok", 0, "tok", "token", True),
-        "rank": UnitFormat(1.0, 2, "", "", 2, "ranks", "rank", False),
-        "rounds": UnitFormat(1.0, 1, "", "", 1, "rounds", "round", False),
-        "none": UnitFormat(1.0, 3, "", "", 3, "in no unit", "unit", False),
-    }
-)
-
-_COMPACT_STEPS = ((1_000_000.0, "M"), (1_000.0, "k"))
-
-
-def money_places(value: float) -> int:
-    """THE money rule: three significant digits under a dollar, so a cheap model's cent reads,
-    else two places."""
-    if value == 0 or abs(value) >= 1:
-        return 2
-    places = 2 - math.floor(math.log10(abs(value)))
-    return places if abs(round(value, places)) < 1 else 2
-
-
-def _places(scaled: float, digits: int | None) -> int:
-    return money_places(scaled) if digits is None else digits
-
-
-def _number(value: float, fmt: UnitFormat, digits: int | None, sign: str) -> str:
-    scaled = fmt.scale * value
-    for step, mark in _COMPACT_STEPS if fmt.compact else ():
-        if abs(scaled) >= step:
-            return f"{scaled / step:{sign}.1f}{mark}"
-    return f"{scaled:{sign}.{_places(scaled, digits)}f}"
-
-
-def level_text(value: float | None, unit: MeasurandUnit) -> str:
-    """A level as a person reads it in its unit; `—` where it is absent."""
-    if value is None:
-        return "—"
-    fmt = UNIT_FORMATS[unit]
-    return f"{fmt.prefix}{_number(value, fmt, fmt.digits, '')}{fmt.suffix}"
-
-
-def _signed(value: float, fmt: UnitFormat) -> str:
-    return _number(value, fmt, fmt.lift_digits, "+")
-
-
-# Ties a value to its word and a bound to its pair, so a narrow line breaks only between them.
-_NBSP = "\N{NO-BREAK SPACE}"
-
-
-def lift_text(value: float, unit: MeasurandUnit) -> str:
-    """A lift as a person reads it in its unit: every surface that prints one prints this."""
-    fmt = UNIT_FORMATS[unit]
-    return f"{_signed(value, fmt)}{_NBSP}{fmt.lift_word}"
 
 
 #: A level of one individual, or a lift of one over another: a lift prints signed in its unit's word.
@@ -467,8 +385,7 @@ class Estimate(FrozenModel):
             return None
         if self.form == "level":
             return f"[{level_text(self.ci_lo, self.unit)}, {level_text(self.ci_hi, self.unit)}]"
-        fmt = UNIT_FORMATS[self.unit]
-        return f"[{_signed(self.ci_lo, fmt)},{_NBSP}{_signed(self.ci_hi, fmt)}]"
+        return f"[{lift_number(self.ci_lo, self.unit)},{NBSP}{lift_number(self.ci_hi, self.unit)}]"
 
     @computed_field(description="SERVED: the value alone, as a person reads it in its unit.")  # type: ignore[prop-decorator]
     @property
@@ -493,8 +410,7 @@ class Estimate(FrozenModel):
         """The standard error alone, unsigned in the lift's digits and word; `None` where none was taken."""
         if self.se is None:
             return None
-        fmt = UNIT_FORMATS[self.unit]
-        return f"se{_NBSP}{_number(self.se, fmt, fmt.lift_digits, '')}{_NBSP}{fmt.lift_word}"
+        return f"se{NBSP}{lift_text(self.se, self.unit, sign='')}"
 
 
 def level_said(name: str, held: Estimate | Mapping[str, Estimate] | None) -> str:

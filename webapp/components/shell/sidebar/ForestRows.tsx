@@ -3,6 +3,7 @@ import { cx } from "@/lib/cx";
 import { PHONE, useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import {
   candidatesOf,
+  CROWN,
   figureOf,
   groupByRoot,
   hasTag,
@@ -23,18 +24,17 @@ import type {
 } from "@/lib/api/types";
 import { CANDIDATES_EMPTY_WORDS } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
-import { useDevice } from "@/lib/state/view-state";
+import { flipRow, useDevice, useEveryFlipped } from "@/lib/state/view-state";
 import { navigate, openView, pressCandidate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { CROWN, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
+import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
 import { CampaignRowLabel, PhaseMark } from "./CampaignRowLabel";
 import { PinToggle } from "./PinToggle";
 import { RowHoverCard } from "./RowHoverCard";
 
-// Every row starts closed; only the operator's press opens one (`view-state.ts::flipRow`), kept
-// under its campaign.
-type SidebarNode = TreeNode<SidebarNode> &
+// Every row starts closed; only the operator's press opens one, kept under its *subject*, its campaign.
+type SidebarNode = TreeNode<SidebarNode> & { subject: string | null } &
   (
     | { kind: "campaign_name"; campaignName: string; roots: StartedCampaign[] }
     | { kind: "origin"; group: RootGroup }
@@ -164,10 +164,12 @@ function campaignNodes(body: HierarchyCampaign, top: string, innermostExpands: b
   }));
 }
 
+const flip = (node: SidebarNode) => flipRow(node.subject, node.key);
+
 export function ForestRows({ entries }: { entries: ListedCampaign[] }) {
   const innermostExpands = useDevice("innermostExpands");
   const nodes = useMemo(() => forestNodes(entries, innermostExpands), [entries, innermostExpands]);
-  return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} />;
+  return <Tree ariaLabel="Campaigns" nodes={nodes} Row={SidebarRow} flipped={useEveryFlipped()} flip={flip} />;
 }
 
 function RunSubtree({ address, top }: { address: string; top: string }) {

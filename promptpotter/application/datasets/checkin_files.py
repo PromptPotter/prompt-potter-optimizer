@@ -3,7 +3,7 @@
 import re
 from collections.abc import Sequence
 
-from promptpotter.application.account import record_upload
+from promptpotter.application.account_holdings import record_upload
 from promptpotter.application.datasets.startability import checkin_rows
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, file_text, reads_as_table
 from promptpotter.domain.checkin_draft import DraftFile, DroppedFile

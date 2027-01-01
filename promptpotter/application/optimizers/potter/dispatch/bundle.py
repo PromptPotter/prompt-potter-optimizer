@@ -7,8 +7,9 @@ from typing import NamedTuple
 
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, TrustedText, UntrustedText
 from promptpotter.domain.arms import arm_name, leaves_reading
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
+from promptpotter.domain.paired_reading import PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema, closing
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding

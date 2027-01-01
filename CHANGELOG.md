@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### ⚠️ Breaking
+
+- **`grant.json` is no longer read**: an account's coupon stands on its `money_book.jsonl` alone. Where an upgrade refuses a `grant.json`, run `promptpotter set-coupon` for that account on the release you have, then upgrade.
+- **The host is one account, `default`**, at the terminal and in the browser: `HOST_ADMIN_EMAIL`'s sign-in opens it, and nothing is claimed or renamed any more. Where the host has signed in before, the upgrade refuses `projects/ID/user.json` and names `ID`. With the server stopped, move a `projects/default` that stands aside, then type once in the data root: `ID=…; mv projects/$ID projects/default; for d in .inner/*/$ID; do [ -d "$d" ] && mv "$d" "${d%/*}/default"; done; grep -rlIZ "$ID" . | xargs -0r sed -i "s/$ID/default/g"`. Keys the host saved in its account are sealed to the old name: delete `projects/default/api_keys.json` and add them again.
+
 ### Added
 
 - **The check-in reads every file you drop**: your rows, and a guide, the prompt you use today or notes beside them. It sets the start up from all of them and asks only what none of them says. In a terminal, `new rows.csv --file guide.md`.

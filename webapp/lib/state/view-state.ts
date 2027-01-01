@@ -228,18 +228,13 @@ export function useFlipped(subject: string | null): {
   return { flipped, flip: subject === null ? null : flip };
 }
 
-// The flipped rows of a list whose rows sit under several subjects: a sidebar row under its campaign.
-export function useFlippedUnder(rows: readonly { key: string; subject: string | null }[]): ReadonlySet<string> {
-  const select = useCallback(
-    (s: { subjects: Store }) =>
-      rows
-        .filter((r) => r.subject !== null && s.subjects[r.subject]?.flipped?.includes(r.key) === true)
-        .map((r) => r.key)
-        .join("\n"),
-    [rows],
-  );
-  const joined = store.useStore(select);
-  return useMemo(() => new Set(joined === "" ? [] : joined.split("\n")), [joined]);
+const everyFlipped = ({ subjects }: { subjects: Store }) => Object.values(subjects).flatMap((entry) => entry.flipped ?? []).join("\n");
+
+// Every subject's flipped rows, for a list whose rows sit under several: a sidebar row under its
+// campaign, keyed by its own address, so no two subjects share one.
+export function useEveryFlipped(): readonly string[] {
+  const joined = store.useStore(everyFlipped);
+  return useMemo(() => joined.split("\n"), [joined]);
 }
 
 const loadedDevice = (): Partial<DeviceView> => storedOf(DEVICE_FIELDS, readStored(STORAGE_KEYS.device));

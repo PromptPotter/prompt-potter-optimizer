@@ -24,10 +24,10 @@ from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import PROBE_WORKLOAD
-from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, WorkspaceDir
+from promptpotter.domain.cycle_paths import PROJECTS_DIR, ArmKey, CycleDir, CycleHop, WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, PaidCall
 from promptpotter.domain.money_admit import job_hold
-from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
+from promptpotter.domain.paired_reading import MeasuredPass, PassArm
 from promptpotter.domain.records.box import JobStarted
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
 from promptpotter.domain.run_handles import Spawner
@@ -38,7 +38,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.store.io import append_jsonl, make_workspace
-from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
+from promptpotter.infrastructure.store.root import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso

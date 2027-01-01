@@ -36,8 +36,8 @@ from promptpotter.application.scoring.row_diagnostics import cell_feedback
 from promptpotter.domain.arms import Measured
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.round import OptimizerFact, walked_labels

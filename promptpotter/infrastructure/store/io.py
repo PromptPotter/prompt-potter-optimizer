@@ -1474,7 +1474,7 @@ class Appended(NamedTuple):
 
 
 def append_jsonl(path: Path, *rows: dict[str, Any]) -> Appended:
-    """A shown-only or prune-rewritten file's appender (`read_model.py::Log` takes the rest): one locked write."""
+    """A shown-only or prune-rewritten file's appender (`lines.py::Log` takes the rest): one locked write."""
     return append_lines(path, lambda: [json.dumps(r, ensure_ascii=False).encode() for r in rows], rewritten=True)
 
 

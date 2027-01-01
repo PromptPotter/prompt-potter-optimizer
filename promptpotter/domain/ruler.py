@@ -7,10 +7,11 @@ from typing import Literal, NamedTuple, TypeGuard
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import Estimate, level_text
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import CellSheet, GradedCell, PartFacts
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import level_text
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 

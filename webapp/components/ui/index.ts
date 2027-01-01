@@ -7,8 +7,6 @@ export * from "./Details";
 export * from "./Dialog";
 export * from "./ErrorBoundary";
 export * from "./EstimateText";
-export * from "./HeartIcon";
-export * from "./Hearts";
 export * from "./HoverCard";
 export * from "./icons";
 export * from "./Plot";
