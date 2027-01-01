@@ -33,7 +33,7 @@ from promptpotter.application.optimizers.potter.validators import (
     l1_shots_in_demo_pool,
     l1_text_free_of_markup,
 )
-from promptpotter.application.optimizers.rewrite import fenced
+from promptpotter.application.optimizers.rewrite import fenced, prompt_blocks
 from promptpotter.application.optimizers.round_values import note_fact, stat_fact
 from promptpotter.application.optimizers.variation.members import Cross, crossable, most_donated
 from promptpotter.domain.arms import Proposal, Replied
@@ -57,16 +57,13 @@ from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.bounded_parse import parse_bounded
 
-# `optimizers/rewrite.py` lands the prompt; what stands beside it is read with every prompt block out.
-_PROMPT_BLOCK = re.compile(r"<prompt>.*?(?:</prompt>|\Z)", re.DOTALL)
-
 # `Rewrite.landed`: a reply's text on the node it was asked for, or why it is refused.
 type Landed = Callable[[NodeContext, PipelineNode, Replied[str]], tuple[dict[Locus, str], list[ValidationFailure]]]
 
 
 def _beside(raw: str, tag: str) -> str:
     """The last `<tag>` block of a reply outside its prompt; empty where it wrote none."""
-    found = re.findall(rf"<{tag}>(.*?)</{tag}>", _PROMPT_BLOCK.sub("", raw), re.DOTALL)
+    found = re.findall(rf"<{tag}>(.*?)</{tag}>", prompt_blocks(raw)[1], re.DOTALL)
     return found[-1].strip() if found else ""
 
 
