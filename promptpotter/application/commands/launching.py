@@ -552,7 +552,7 @@ async def _decomposed(session: Launch, draft_id: str, description: str) -> TaskD
     stores, asked = session.store, _framing_asked(session, description)
     with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)):
         answer, _ = await run_checkin(asked, stores)
-    return TaskDecomposition.from_dict({**answer.task_context.model_dump(), "raw_description": description})
+    return TaskDecomposition(**answer.task_context.model_dump(), raw_description=description)
 
 
 async def _taken(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:

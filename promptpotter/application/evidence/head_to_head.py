@@ -5,7 +5,7 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.application.bench.line import bench_rows, cycle_bench, line_passes
+from promptpotter.application.bench.line import bench_rows, cycle_bench, line_passes, pair_on_bench
 from promptpotter.application.command_reading import CampaignRoots, hands_read, roots_read
 from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
@@ -29,9 +29,9 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import DeterminismClamp
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.cycle_state import LAUNCH_CLOCKS, LINE_SPEND, ORIGIN_PAIRINGS
+from promptpotter.domain.cycle_state import LAUNCH_CLOCKS, LINE_SPEND
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadingState, ReadPair
+from promptpotter.domain.paired_reading import Measurand, MeasuredLift, ReadingState, ReadPair
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.round_ending import RunGoal
@@ -142,8 +142,8 @@ assert set(BenchSet.model_fields) - {"origin"} <= {d.value for d in GuardDiffere
 
 
 class OriginsRead(StrEnum):
-    """How the origins of campaigns on one bench set read against each other, as their lines filed it
-    (`OriginBenchPairedRecord`): `unread` where neither line filed a read pairing, never `alike`."""
+    """How the origins of campaigns on one bench set read against each other: `unread` where one's bench pass read
+    nothing, never `alike`."""
 
     ALIKE = "alike"
     APART = "apart"
@@ -151,8 +151,8 @@ class OriginsRead(StrEnum):
 
 
 _ORIGINS_UNREAD = (
-    " Origins unread: no line filed its origin's bench pass against another's here, so a backend or a judge that "
-    "moved between them is unobserved."
+    " Origins unread: two origins' bench passes here do not pair, so a backend or a judge that moved between them is "
+    "unobserved."
 )
 
 
@@ -174,7 +174,7 @@ class PairGuard(FrozenModel):
     )
     origins: OriginsRead | None = Field(
         description="Its campaigns' origins on one bench set, read against each other: `apart` beyond noise (a "
-        "difference), `alike`, or `unread` where any such pair filed no reading; null where no two share a bench set."
+        "difference), `alike`, or `unread` where any such pair does not read; null where no two share a bench set."
     )
 
 
@@ -412,8 +412,7 @@ class _Entry(NamedTuple):
     walks: frozenset[str]
     selected: MemberRows | None
     sample_keys: list[str]
-    # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the evaluator.
-    origin_pairings: dict[tuple[str, str], PairedReading]
+    origin: MemberRows | None
     windows: list[tuple[float, float]]
     # The roots it reads in place of: the one it started from a candidate of, and that one's own.
     sources: tuple[str, ...]
@@ -595,22 +594,18 @@ def _pairs[T](graded: Sequence[T]) -> Iterator[tuple[T, T]]:
 
 
 def _origins_read(graded: Sequence[_Entry], evaluator: Evaluator) -> _Origins:
-    """Each pair on one bench set off the pairing either line filed under *evaluator*: no bench is paired here. Apart
-    where a filed reading separates them, alike where one was read and none does, unread where none was read. A
-    pairing is filed by the closure id of the part its headline reads, *evaluator*'s `fitness` role's."""
-    fitness = evaluator.role("fitness").id
+    """Each pair on one bench set, its origins' bench passes read against each other under *evaluator*."""
 
-    def filed(a: _Entry, b: _Entry) -> OriginsRead:
-        held = (
-            a.origin_pairings.get((b.row.campaign_id, fitness)),
-            b.origin_pairings.get((a.row.campaign_id, fitness)),
-        )
-        if not (read := [pairing for pairing in held if isinstance(pairing, ReadPair)]):
+    def paired(a: _Entry, b: _Entry) -> OriginsRead:
+        if a.origin is None or b.origin is None:
             return OriginsRead.UNREAD
-        return OriginsRead.APART if any(pairing.headline.separated for pairing in read) else OriginsRead.ALIKE
+        pairing = pair_on_bench(a.origin, b.origin, evaluator, sample_keys=a.sample_keys)
+        if not isinstance(pairing, ReadPair):
+            return OriginsRead.UNREAD
+        return OriginsRead.APART if pairing.headline.separated else OriginsRead.ALIKE
 
     return {
-        frozenset((a.row.campaign_id, b.row.campaign_id)): filed(a, b)
+        frozenset((a.row.campaign_id, b.row.campaign_id)): paired(a, b)
         for a, b in _pairs(graded)
         if a.member.bench_set == b.member.bench_set
     }
@@ -739,7 +734,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         if passes is None or bench.selected is None
         else bench_rows(stores, hop, drawn, passes, bench.selected.arm.key, evaluator),
         sample_keys=[] if passes is None else passes.origin.sample_keys,
-        origin_pairings=stores.campaigns.read(hop, ORIGIN_PAIRINGS),
+        origin=None if passes is None else bench_rows(stores, hop, drawn, passes, passes.origin.arm.key, evaluator),
         windows=windows,
         sources=tuple(source.campaign_id for source in sources),
     )
