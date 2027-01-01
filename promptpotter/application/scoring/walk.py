@@ -4,13 +4,13 @@ import asyncio
 import contextvars
 import time
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field, replace
 from itertools import takewhile
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.loaders import archive_entry
-from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import is_budget_stop
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.race_protocol import WalkView
@@ -41,13 +41,13 @@ from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import StopRule, StopSignal
-from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
+from promptpotter.infrastructure.heartbeat import CellBeat, once_claimed
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
-from promptpotter.infrastructure.llm.telemetry import bought_claim, bound_round, current_round
+from promptpotter.infrastructure.llm.telemetry import bought_claim, bound_round
 from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
-from promptpotter.infrastructure.store.io import KeyHold, handed_unless
+from promptpotter.infrastructure.store.io import KeyHold
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.shared.clock import utcnow_iso
@@ -203,11 +203,8 @@ async def _claim_cell(sample: Sample, feed: ReplayFeed, ctx: WalkState) -> tuple
     """Its claim, handed over as its holder lets go or dies (`ReplayFeed.claim_once_free`) unless a command on its
     control's log pauses it first; then the row its holder filed, the claim released, or none and the claim held."""
     if (claim := feed.claim(sample.key)) is None:
-        control, waiting = run_control(), "another run is measuring this cell"
-        async with heartbeat(CellBeat(sample.id), round_num=current_round(), detail_fn=lambda: waiting):
-            claim = await handed_unless(feed.claim_once_free(sample.key), control.pause_requested, *control.rung_by)
-        if claim is None:
-            raise asyncio.CancelledError("claim wait aborted by a pause")
+        handed = feed.claim_once_free(sample.key)
+        claim = await once_claimed(handed, CellBeat(sample.id), "another run is measuring this cell")
     try:
         ctx.advance()
         if (row := ctx.replay(sample)) is None:
@@ -335,15 +332,18 @@ class Walk:
         # A copy: walks share the list they were opened on.
         self.order = [*self.order[:head], *rows]
 
-    def unsent(self, cells: int, decided: int) -> list[int]:
-        """The rows it may still send, in the order it takes them: none taken, out or back, those *decided* past its
-        taken ones, then those a press of *cells* sends past them, so a cut there wastes the press at most."""
-        end = self.budget if self.skip_at is None else self.skip_at
+    def sendable(self, cells: int, decided: int) -> tuple[list[int], list[int]]:
+        """The rows it may send, in the order it takes them, none past a cut its answers back make sure and *cells* out
+        in all: the unsent of the *decided* past its taken ones, then ``cells - 1`` past them, the most a decision
+        throws away."""
         head, close = len(self.results), len(self.results) + decided
+        end = min(m for m in (self.budget, self.skip_at, self.horizon()) if m is not None)
         out = {*self.running, *self.finished}
         rows = [i for i in range(head, end) if self.order[i].id not in out]
         past = sum(self.order[i].id in out for i in range(close, len(self.order)))
-        return [i for i in rows if i < close] + [i for i in rows if i >= close][: max(cells - past, 0)]
+        room = max(cells - len(self.running), 0)
+        due = [i for i in rows if i < close][:room]
+        return due, [i for i in rows if i >= close][: max(min(cells - 1 - past, room - len(due)), 0)]
 
     def sent(self) -> list[Sample]:
         """The rows it took, then each one a cell is out or back on, in the order it takes them."""
@@ -424,7 +424,7 @@ class Walk:
     def asked(self, sid: int) -> bool:
         return (asking := self.asking.get(sid)) is not None and asking.done()
 
-    def ask(self, sid: int, entry: asyncio.Lock) -> Asking | None:
+    def ask(self, sid: int, entry: Callable[[], AbstractAsyncContextManager[None]]) -> Asking:
         """Row *sid*'s asks entered, its cell back, in its walk's own context: none where nothing of it sends."""
         row = _returned_row(self.finished[sid])
 
@@ -439,12 +439,10 @@ class Walk:
         asking.add_done_callback(_read_end)
         return asking
 
-    def asks_out(self) -> list[Asking]:
-        return [asking for asking in self.asking.values() if not asking.done()]
-
-    def take(self, cell: asyncio.Task[Acquired], filing: list[CycleRecord]) -> WalkOutcome | None:
-        """The only writer of the rows; raises the cell's own error in its turn, never in its race. *filing*: what the
-        take moved, which lands in one append with the row's claim and score, however the take ends."""
+    def take(self, cell: asyncio.Task[Acquired]) -> WalkOutcome | None:
+        """The only writer of the rows; raises the cell's own error in its turn, never in its race. The row's claim and
+        score land in one append, however the take ends."""
+        filing: list[CycleRecord] = []
         try:
             acq = cell.result()
             idx = len(self.results)
@@ -498,45 +496,28 @@ class Walk:
                 return WalkOutcome(ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
         return None
 
-    def horizon(self, last: int) -> int | None:
-        """The fewest rows at which a stop rule may cut, read off the rows up to index *last*."""
-        head = len(self.results)
-        if last < head:
-            return None
-        upcoming = [
-            (sample, _returned_row(cell) if (cell := self.finished.get(sample.id)) else None)
-            for sample in self.order[head : last + 1]
-        ]
-        stops = [check.earliest_stop(self.results, upcoming) for check in self.checks]
+    def horizon(self) -> int | None:
+        """The rows at which a stop rule is sure to cut, read off its answers back."""
+        cells = [self.finished.get(sample.id) for sample in self.order[len(self.results) :]]
+        back = [None if cell is None else _returned_row(cell) for cell in cells]
+        stops = [check.earliest_stop(self.results, back) for check in self.checks]
         return min((m for m in stops if m is not None), default=None)
 
-    def rereads_ahead(self, start: int) -> int:
-        end = start
-        while end < self.budget and self.ctx.rereads(self.order[end]):
-            end += 1
-        return end - start
-
-    def sendable(self, cells: int, decided: int) -> list[int]:
-        """The rows it may send now at a press of *cells*: the unsent of the next *cells* it takes, so one its race moved
-        ahead of cells already back never waits on them, and index ``i`` only while no rule can cut before ``i`` rows.
-        ``fill`` sends from it and ``flight`` serves it: one bound for both."""
-        window = len(self.results) + cells
-        if not (sending := [i for i in self.unsent(cells, decided) if i < window]):
-            return []
-        horizon = self.horizon(sending[-1] - 2)
-        return [i for i in sending if horizon is None or i <= horizon]
+    def rereads_next(self) -> bool:
+        """Its next row is a replay priced nothing (`WalkState.rereads`)."""
+        return len(self.results) < self.budget and self.ctx.rereads(self.order[len(self.results)])
 
     def flight(self, cells: int, decided: int) -> Flight:
         out, settled = len(self.running), len(self.results) + len(self.finished)
-        sendable = self.sendable(cells, decided)
-        return Flight(out=out, allowed=out + len(sendable), most=self.budget - settled)
+        due, ahead = self.sendable(cells, decided)
+        return Flight(out=out, allowed=out + len(due) + len(ahead), most=self.budget - settled)
 
     def bank(self, sure: int) -> list[Sample]:
         """Only cells this walk was SURE to take: below its horizon, the *sure* rows its race's
         decisions leave it and the first error."""
         self.collect()
         head = len(self.results)
-        sure = min(m for m in (self.budget, self.horizon(self.budget - 1), sure) if m is not None)
+        sure = min(m for m in (self.budget, self.horizon(), sure) if m is not None)
         claims: list[CycleRecord] = []
         samples: list[Sample] = []
         for sample in self.order[head:sure]:
@@ -551,20 +532,18 @@ class Walk:
         append_record(*claims)
         return samples
 
-    def end(self, outcome: WalkOutcome | None, *, cancel: bool) -> list[asyncio.Future[Any]]:
+    def end(self, outcome: WalkOutcome | None, *, cancel: bool) -> None:
         """A cell in flight or returned-not-taken is DISCARDED: written, the rows depend on in-flight depth.
-        A walk ended ahead of its turn files the launch lines it holds: its sends are this launch's."""
+        A walk ended ahead of its turn files the launch lines it holds: its sends are this launch's. Its asks out
+        land all the same, so each paid reply is kept; a cancel of its phase cancels them."""
         self.release()
         self.outcome = outcome
         self.drop_claim_waits()
         if cancel:
             for call in self.running.values():
                 call.cancel()
-        # Its asks out drain, so each paid reply is kept; a cancel of its phase cancels them.
-        draining: list[asyncio.Future[Any]] = [*self.running.values(), *self.asks_out()]
         self.dropped += [*self.finished.values(), *self.running.values()]
         self.running, self.finished, self.asking = {}, {}, {}
-        return draining
 
     def untaken_bought(self) -> list[str]:
         """The answers its dropped cells filed fresh, consumed: a replay or a cancel bought none."""

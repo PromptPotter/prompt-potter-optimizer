@@ -179,7 +179,8 @@ class PauseCyclePayload(ReasonedPayload, LoopPayload, kind=CommandKind.PAUSE):
 
 
 class SetSampleLookaheadPayload(LookaheadPress, LoopPayload, kind=CommandKind.SET_SAMPLE_LOOKAHEAD):
-    """Arm how many cells ahead each candidate sends and how many candidates send at once."""
+    """Arm how many calls each candidate holds out and how many candidates send at once; unpressed, a run sends one
+    call at a time. An assistant turns the speed up only when the person said so for this run, or told it to always."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"auto": "--every-round"}
 
