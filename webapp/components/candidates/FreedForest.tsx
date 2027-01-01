@@ -1,12 +1,10 @@
-import { useMemo, useState } from "react";
-import { commands } from "@/lib/api";
+import { useMemo } from "react";
 import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
 import {
   Badge,
   Chip,
   CopyButton,
   Empty,
-  FailureLine,
   IconBroom,
   Toolbar,
   ToolbarSpacer,
@@ -14,12 +12,10 @@ import {
 import { navigate, pickCandidate, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { candidatesOf, cycleAt, electedColumns, primaryMetric, shownMetrics } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
-import { CleanupConfirmModal } from "./CleanupConfirmModal";
+import { ActButton } from "@/components/act/ActMenu";
 import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
-import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
 import { useViewedCycle, useViewedLineage, useWithdrawn } from "@/lib/state/lineage";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 
@@ -40,16 +36,6 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const viewedHasRounds = cycle !== null && candidatesOf(cycle).length > 0;
   // The viewed fork's parent as the tree serves it; null for a root.
   const forkParent = cycleAt(index, facts?.spawn?.parent ?? null);
-
-  // No read offers the stub's delete: its reader's kinds say whether it is drawn.
-  const files = useFiles(address);
-  const del = useCommand<"delete-cycle">("lineage-delete", address);
-  const drawnOn = tree?.address ?? null;
-  const cleanup = useCommand<"cleanup-empty-cycles">("lineage-cleanup", drawnOn);
-  // The dialog is the campaign's it was pressed on: another campaign reads it closed.
-  const [cleaningOn, setCleaningOn] = useState<string | null>(null);
-  // Null until the subtree is read: the listing does not count them.
-  const stubCount = tree?.facts.deep?.deletable_stubs ?? null;
 
   const pins = usePinMarks();
   const invalidated = useWithdrawn();
@@ -77,19 +63,15 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           </Badge>
         )}
         <ToolbarSpacer />
-        {stubCount !== null && stubCount > 0 && (
-          <Chip
-            icon
-            ariaLabel={`Clean up ${stubCount} empty-stub fork${stubCount === 1 ? "" : "s"}`}
-            title={`Delete ${stubCount} empty-stub fork${stubCount === 1 ? "" : "s"} from disk`}
-            onClick={() => {
-              cleanup.clear();
-              setCleaningOn(drawnOn);
-            }}
-          >
-            <IconBroom />
-          </Chip>
-        )}
+        <ActButton
+          act={tree?.facts.deep?.acts[0]}
+          subject={tree?.address ?? null}
+          look={({ onClick, disabled }, text) => (
+            <Chip icon ariaLabel={text} title={text} onClick={onClick} disabled={disabled}>
+              <IconBroom />
+            </Chip>
+          )}
+        />
         <CopyButton data={tree} title="Copy the lineage as JSON" />
         <TreePairing />
       </Toolbar>
@@ -121,47 +103,24 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
                 </button>
                 {selection ? ` · selection ${selection.label}` : ""}
                 {" · no new rounds yet"}
-                {address && files("delete-cycle") ? (
-                  <>
-                    {" · "}
-                    <button
-                      type="button"
-                      className="lineage-inherit-link"
-                      disabled={del.pending !== null}
-                      onClick={() =>
-                        void del.run("delete-cycle", () => commands["delete-cycle"]({ address }), () =>
-                          navigate({ cycle: forkParent.address }),
-                        )
-                      }
-                    >
-                      {del.pending !== null ? "deleting…" : "delete this empty fork"}
-                    </button>
-                  </>
-                ) : null}
+                <ActButton
+                  act={cycle?.acts.find((act) => act.kind === "delete-cycle")}
+                  subject={address}
+                  look={(press, text) => (
+                    <>
+                      {" · "}
+                      <button type="button" className="lineage-inherit-link" {...press}>
+                        {text}
+                      </button>
+                    </>
+                  )}
+                  onRemoved={() => navigate({ cycle: forkParent.address })}
+                />
               </>
             ) : (
               CANDIDATES_EMPTY_WORDS.no_rounds
             )}
           </Empty>
-        )}
-        <FailureLine failure={del.failure} />
-        {tree && cleaningOn === tree.address && stubCount !== null && (
-          <CleanupConfirmModal
-            stubCount={stubCount}
-            cleaning={cleanup.pending !== null}
-            failure={cleanup.failure}
-            onCancel={() => {
-              setCleaningOn(null);
-              cleanup.clear();
-            }}
-            onConfirm={() =>
-              void cleanup.run(
-                "cleanup-empty-cycles",
-                () => commands["cleanup-empty-cycles"]({ address: tree.facts.root }),
-                () => setCleaningOn(null),
-              )
-            }
-          />
         )}
       </section>
     </section>

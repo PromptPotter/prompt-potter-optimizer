@@ -122,7 +122,7 @@ spend is zero and only the measurement bills; read the round before in their pla
 the round's parent, one per hypothesis, a combined arm only beside its parts. Before an arm earns a cell:
 
 1. **The lever is in the node's sight**: its row's `panels` and its rendered prompt in a banked round.
-   The field is one the round's SPs table lists. `l1_generate.answer_format` is held from the outer's proposer, not
+   The field is one a round's changes name. `l1_generate.answer_format` is held from the outer's proposer, not
    from you: your arm on it is measured in the inner runs.
 2. **The lever binds**: an axis the inner solver never reaches, or one the inner
    `{dataset}/dataset.yaml::pipeline` does not open, moves nothing; settle headroom with `ab` first.

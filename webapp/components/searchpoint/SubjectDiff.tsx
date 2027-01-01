@@ -1,101 +1,39 @@
-import { ReadState, Said } from "@/components/ui";
-import type { CampaignPipelineResponse, Evidence, ServedArm } from "@/lib/api/types";
-import { promptFieldLabel } from "@/lib/derivations";
-import { useConnector } from "@/lib/hooks/useConnector";
-import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
-import { shownData } from "@/lib/hooks/useRead";
-import type { ReadResult } from "@/lib/read-cache";
+import { useState } from "react";
+import { SegmentedControl } from "@/components/ui";
+import { ChangeList } from "@/components/setting/Changed";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
+import type { ServedArm } from "@/lib/api/types";
 
-export function SubjectDiff({
-  label,
-  arm,
-  changes,
-  read,
-}: {
-  label: string;
-  arm: ServedArm;
-  changes: OriginChanges;
-  read: ReadResult<Evidence>;
-}) {
+type State = ServedArm["changed_from"][number]["to"];
+
+// What a candidate changed, against the state its reader asks of (`first`, or the one there is), then its setup whole.
+export function SubjectDiff({ arm, first, address }: { arm: ServedArm; first: State; address: string }) {
+  const [to, setTo] = useState<State>(first);
+  const states = arm.changed_from;
+  const held = states.find((c) => c.to === to) ?? states[0];
   return (
-    <details className="subject-diff">
-      <summary>
-        <span className="text-mono-xs">{label}</span>
-        <span className="subject-diff-changes">
-          <Changes changes={changes} read={read} />
-        </span>
-      </summary>
-      <NodeSurface
-        node={null}
-        prompts={arm.prompts ?? {}}
-        overlay={arm.resolved_params ?? {}}
-        compact
-      />
-    </details>
-  );
-}
-
-function Changes({ changes, read }: { changes: OriginChanges; read: ReadResult<Evidence> }) {
-  // Not compared yet: the read's own wait or failure, or, read, a point the tree has not placed.
-  if (changes === null) return <ReadState read={read} subject="the origin comparison">{() => "comparing to origin…"}</ReadState>;
-  switch (changes.status) {
-    case "unrecorded":
-      return "no configuration is recorded to compare";
-    case "unread":
-      return <Said tone={changes.said.tone} label={changes.said.label} sub={changes.said.sub} detail={changes.said.detail} />;
-    case "compared":
-      return changes.keys.length === 0 ? (
-        "identical to the origin you submitted"
-      ) : (
-        <>
-          <ChangedLeaves keys={changes.keys} />
-          <span className="text-dim">{changes.same} keys the same</span>
-        </>
-      );
-  }
-}
-
-type LeafKind = CampaignPipelineResponse["leaves"][string][string];
-
-const verbatim = (key: string) => key;
-
-// How each served kind of leaf is drawn: its mark, and its key as a person reads it.
-const LEAF_VIEW: Record<LeafKind, { mark: string; named: (key: string) => string }> = {
-  prompt: { mark: "✎", named: promptFieldLabel },
-  shots: { mark: "✎", named: verbatim },
-  config: { mark: "⚙", named: verbatim },
-};
-
-// The changed keys by node and kind, each as the pipeline serves it; one it does not serve is its bare key.
-function ChangedLeaves({ keys }: { keys: readonly string[] }) {
-  const nodes = Object.entries(shownData(useConnector())?.leaves ?? {});
-  const changed = nodes.flatMap(([node, kinds]) =>
-    Object.entries(kinds)
-      .filter(([key]) => keys.includes(`${node}.${key}`))
-      .map(([key, kind]) => ({ id: `${node}.${key}`, node, mark: LEAF_VIEW[kind].mark, name: LEAF_VIEW[kind].named(key) })),
-  );
-  const served = new Set(changed.map((leaf) => leaf.id));
-  const unserved = keys.filter((key) => !served.has(key));
-  const groups = new Map<string, { node: string; mark: string; names: string[] }>();
-  for (const { node, mark, name } of changed) {
-    const id = `${node} ${mark}`;
-    groups.set(id, { node, mark, names: [...(groups.get(id)?.names ?? []), name] });
-  }
-  return (
-    <>
-      {[...groups].map(([id, { node, mark, names }]) => (
-        <span key={id} className="subject-diff-group" aria-label={`${node} changed: ${names.join(", ")}`}>
-          <span className="subject-diff-key" aria-hidden="true">
-            {mark}
-          </span>
-          <span className="text-mono-xs" aria-hidden="true">
-            {node}
-          </span>
-          <span aria-hidden="true">{names.join(", ")}</span>
-        </span>
-      ))}
-      {unserved.length > 0 && <span className="subject-diff-group">{unserved.join(", ")}</span>}
-    </>
+    <div className="stack-6">
+      {held && (
+        <section className="stack-6" aria-label={`Changed from ${held.said}`}>
+          <div className="subject-head">
+            <span className="text-dim-sm">Changed from {held.said}</span>
+            {states.length > 1 && (
+              <SegmentedControl<State>
+                options={states.map((c) => ({ value: c.to, label: c.to === "start" ? "Start" : "Parent", hint: `Against ${c.said}` }))}
+                value={held.to}
+                onChange={setTo}
+                ariaLabel="Which earlier state to compare with"
+              />
+            )}
+          </div>
+          {held.changes?.length === 0 && <p className="text-dim-sm">Nothing: the two are alike.</p>}
+          <ChangeList changes={held.changes ?? []} />
+        </section>
+      )}
+      <details open={!held}>
+        <summary className="text-dim-sm">{held ? "The whole setup" : "The setup you started with"}</summary>
+        <NodeSurface node={null} prompts={arm.prompts ?? {}} overlay={arm.resolved_params ?? {}} address={address} compact />
+      </details>
+    </div>
   );
 }

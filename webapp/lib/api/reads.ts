@@ -280,7 +280,7 @@ export function pinnedRead(addresses: readonly string[]): ReadDescriptor<Readonl
 export function evidenceRead(
   subjects: readonly string[],
   // `graded_by`: the subject whose evaluator grades the read; another evaluator's subject reads unread.
-  opts: Pick<ReadQueries["evidence"], "ranking" | "winner_chain" | "config" | "metric" | "grid" | "graded_by">,
+  opts: Pick<ReadQueries["evidence"], "ranking" | "winner_chain" | "metric" | "grid" | "graded_by">,
   live: boolean,
 ): ReadDescriptor<ReadAnswers["evidence"]> {
   const subject = [...subjects].sort();
