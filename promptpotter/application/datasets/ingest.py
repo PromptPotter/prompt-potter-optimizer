@@ -7,7 +7,7 @@ from promptpotter.application.datasets.draft_campaign import default_slug_from_f
 from promptpotter.application.datasets.draft_patch import drafted_split, patched_draft
 from promptpotter.application.datasets.prompts import origin_prompts, starting_point
 from promptpotter.application.datasets.startability import checkin_bank, offered_dataset
-from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
+from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, parse_table
 from promptpotter.application.origin_listing import canonical_origin_campaign
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
@@ -51,7 +51,7 @@ def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[st
 async def ingest_draft(stores: Stores, sent: IngestUploadPayload, press: str) -> DraftCampaignWire:
     await _open_checkin(stores)
     blob, filename = sent.blob, sent.filename
-    table = await read_tabular(blob, filename)
+    table = await asyncio.to_thread(parse_table, blob, filename)
     base_slug = sent.slug or default_slug_from_filename(filename or "upload")
     try:
         validate_dataset_name(base_slug)
@@ -71,6 +71,7 @@ async def ingest_draft(stores: Stores, sent: IngestUploadPayload, press: str) ->
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
+    draft = draft.patch(sheet=table.sheet)
     draft, served = await patched_draft(stores, draft, EditDraftPatch(files=sent.files or None), press)
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 

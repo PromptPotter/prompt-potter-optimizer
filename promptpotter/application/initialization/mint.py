@@ -17,7 +17,7 @@ from promptpotter.application.datasets.authored import (
     effective_config,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
-from promptpotter.application.datasets.loaders import quoted_rows
+from promptpotter.application.datasets.loaders import numbered_rows
 from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.prompts import starting_point
 from promptpotter.application.datasets.startability import upload_source
@@ -803,7 +803,8 @@ def minting(
             stores.campaigns.create_campaign(session.campaign)
         yield minted
         for plan, session in zip(plans, minted, strict=True):
-            read = [*plan.partition.search, *plan.partition.demo, *quoted_rows(stores, session.dataset)]
+            left = numbered_rows(stores, session.dataset.source, "leaves_out")
+            read = [*plan.partition.search, *plan.partition.demo, *left]
             stores.tenant_datasets.file_questions(frozenset(row.question_key for row in read))
             if (draft_id := plan.adopting) is not None:
                 # What was billed and commanded on it reads as this cycle's, ahead of its own; roots compared start on one
