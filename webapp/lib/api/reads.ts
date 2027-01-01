@@ -65,7 +65,6 @@ const KINDS = {
   "cycle-file": once,
   "cycle-files": once,
   answer: once,
-  "campaign-storage": once,
   "workspace-storage": once,
 } satisfies { [K in keyof ReadAnswers]?: Pick<ReadDescriptor<ReadAnswers[K]>, "open" | "final"> & Partial<typeof gone> };
 
