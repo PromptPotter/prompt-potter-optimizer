@@ -31,9 +31,10 @@ from promptpotter.application.optimizers.race import (
     stage_passed,
 )
 from promptpotter.application.scoring.formula.compiler import compile_expression
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, ReadingState
+from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.records.decision import ReplayContext, Replayed, decision
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.round_ending import RoundEnding

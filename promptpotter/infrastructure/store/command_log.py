@@ -1,7 +1,7 @@
 """The account's command log, ``.workspace/commands.jsonl`` under the account beside its grants and
 charges: every door files on it, and no ledger move or delete reaches it (`domain/command_events.py`).
 
-A read is its `read_model.py::line_view` fold, fed from the last byte it read: its state only grows, every value versioned by the line
+A read is its `lines.py::line_view` fold, fed from the last byte it read: its state only grows, every value versioned by the line
 that set it, so a book is that state read at one line and no later line moves what it reads."""
 
 from bisect import bisect_right
@@ -38,7 +38,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.holders import hold_released, launched, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
-from promptpotter.infrastructure.store.read_model import Log, line_view
+from promptpotter.infrastructure.store.lines import Log, line_view
 from promptpotter.shared.errors import ConflictError, FileKind
 
 COMMAND_LOG_FILE = "commands.jsonl"

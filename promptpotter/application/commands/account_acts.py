@@ -2,8 +2,7 @@
 
 import shlex
 
-from promptpotter.application import account, bulletins
-from promptpotter.application.account import AccountDeleted, AccountKey, MintedToken, RemovedKey
+from promptpotter.application import account, account_holdings, bulletins
 from promptpotter.application.commands.dispatcher import Dispatched
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
@@ -24,35 +23,45 @@ from promptpotter.domain.command_payloads import (
     UnblockEmailPayload,
     WithdrawBulletinPayload,
 )
-from promptpotter.infrastructure.identity.accounts import host_user_id
-from promptpotter.infrastructure.outbound import notify_operator
+from promptpotter.infrastructure.identity.outbound import notify_operator
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, acting_principal, capabilities_from_names
+from promptpotter.shared.identity import (
+    CAMPAIGN_CAP_BY_NAME,
+    acting_principal,
+    capabilities_from_names,
+    default_identity,
+)
 
 
 def set_user_settings(dispatched: Dispatched[SetUserSettingsPayload]) -> account.UserSettings:
     sent = account.UserSettings(demo_mode_enabled=dispatched.payload.demo_mode_enabled)
-    return account.set_user_settings(dispatched.dispatcher.stores, sent)
+    account_holdings.account_of(stores := dispatched.dispatcher.stores)
+    return account.set_user_settings(stores, sent)
 
 
 def accept_terms(dispatched: Dispatched[AcceptTermsPayload]) -> account.TermsConsent:
-    return account.accept_terms(dispatched.dispatcher.stores, dispatched.payload.version)
+    account.require_live_terms(dispatched.payload.version)
+    account_holdings.account_of(stores := dispatched.dispatcher.stores)
+    return account.accept_terms(stores)
 
 
-def set_api_key(dispatched: Dispatched[SetApiKeyPayload]) -> AccountKey:
+def set_api_key(dispatched: Dispatched[SetApiKeyPayload]) -> account_holdings.AccountKey:
     """Its row is not `retry_keyed`: its secret joins no id, so no retry is answered as it."""
-    payload = dispatched.payload
-    return account.set_account_key(dispatched.dispatcher.stores, payload.key, payload.secret, default=payload.default)
+    stores, sent = dispatched.dispatcher.stores, dispatched.payload
+    return account_holdings.set_account_key(stores, sent.key, sent.secret, default=sent.default)
 
 
-def remove_api_key(dispatched: Dispatched[RemoveApiKeyPayload]) -> RemovedKey:
-    return account.remove_account_key(dispatched.dispatcher.stores, dispatched.payload.key)
+def remove_api_key(dispatched: Dispatched[RemoveApiKeyPayload]) -> account_holdings.RemovedKey:
+    return account_holdings.remove_account_key(dispatched.dispatcher.stores, dispatched.payload.key)
 
 
-def mint_api_token(dispatched: Dispatched[MintApiTokenPayload]) -> MintedToken:
+def mint_api_token(dispatched: Dispatched[MintApiTokenPayload]) -> account.MintedToken:
     """Its row is not `retry_keyed`: its answer is the text's one copy."""
-    payload = dispatched.payload
-    return account.mint_token(dispatched.dispatcher.stores, payload.name, payload.scopes)
+    stores, payload = dispatched.dispatcher.stores, dispatched.payload
+    scopes = account.token_scopes(stores, payload.scopes)
+    account_holdings.account_of(stores)
+    return account.mint_token(stores, payload.name, scopes)
 
 
 def revoke_api_token(dispatched: Dispatched[RevokeApiTokenPayload]) -> None:
@@ -81,10 +90,9 @@ def grant_delegation(dispatched: Dispatched[GrantDelegationPayload]) -> None:
     caps = capabilities_from_names(payload.capabilities.split(","))
     if not caps:
         raise OperatorInputError(f"Name at least one capability ({', '.join(sorted(CAMPAIGN_CAP_BY_NAME))}).")
-    delegator = host_user_id(stores.shared_root)
-    if delegator is None:
-        raise OperatorInputError("No host account to delegate from: sign in once first.", code="host_unsigned")
-    account.grant(stores.root, payload.user_id, delegator=delegator, capabilities=caps, actor=actor)
+    # A delegate stands on its delegator's account, so the host's is opened first where nobody has.
+    host = account_holdings.account_of(build_stores(default_identity(), root=stores.root))
+    account.grant(stores.root, payload.user_id, delegator=host.user_id, capabilities=caps, actor=actor)
 
 
 def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> None:
@@ -92,15 +100,15 @@ def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> None:
     account.revoke_grant(dispatched.dispatcher.stores.root, dispatched.payload.user_id, actor=actor)
 
 
-def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> AccountDeleted:
+def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> account_holdings.AccountDeleted:
     """The host's act on any account, or an account's own at the API on itself alone. Its row is not `retry_keyed`: a
     retry finds no account."""
     user_id = dispatched.payload.user_id
     stores = dispatched.dispatcher.stores
     own = acting_principal(stores.identity).id
     if dispatched.door is not Door.API or user_id != own:
-        return account.delete_account(stores.root, user_id, actor=_host_acts(dispatched))
-    deleted = account.delete_account(stores.root, user_id, actor=f"self:{own}")
+        return account_holdings.delete_account(stores.root, user_id, actor=_host_acts(dispatched))
+    deleted = account_holdings.delete_account(stores.root, user_id, actor=f"self:{own}")
     # Its own trail went with it, so the box's log is where the erasure is read. The copies `deploy-linux/update.sh` takes
     # (`COPY`) stand beside the data root, where the app writes nothing.
     notify_operator(
@@ -116,8 +124,8 @@ def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> AccountDelet
 
 def set_coupon(dispatched: Dispatched[SetCouponPayload]) -> None:
     _host_acts(dispatched)
-    payload = dispatched.payload
-    account.set_coupon(dispatched.dispatcher.stores.shared_root, payload.user_id, payload.budget, afresh=payload.afresh)
+    projects_root, sent = dispatched.dispatcher.stores.shared_root, dispatched.payload
+    account_holdings.set_coupon(projects_root, sent.user_id, sent.budget, afresh=sent.afresh)
 
 
 def post_bulletin(dispatched: Dispatched[PostBulletinPayload]) -> None:

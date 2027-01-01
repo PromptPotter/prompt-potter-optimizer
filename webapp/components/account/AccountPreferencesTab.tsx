@@ -2,7 +2,7 @@ import { AccountSection } from "./AccountSection";
 import { FailureLine, ReadState, Switch } from "@/components/ui";
 import { ACCOUNT, commands, read } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
+import { useAccountFiles } from "@/lib/hooks/useAccountFiles";
 import { useRead } from "@/lib/hooks/useRead";
 import { setDevice, useDevice } from "@/lib/state/view-state";
 import { flipTheme, useTheme } from "@/lib/theme";
@@ -10,7 +10,7 @@ import { flipTheme, useTheme } from "@/lib/theme";
 export function AccountPreferencesTab() {
   const served = useRead(read("user-settings"));
   const cmd = useCommand<"user-settings">("preferences", ACCOUNT);
-  const sets = useFiles("account")("set-user-settings");
+  const sets = useAccountFiles()("set-user-settings");
 
   const toggle = (next: boolean) =>
     void cmd.run("user-settings", () => commands["set-user-settings"]({ demo_mode_enabled: next }));

@@ -3,10 +3,10 @@ from typing import Any, Literal, get_args
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.ruler import DELTA_STATE_LABEL, AbilityReading, DeltaState, RulerStanding, UnreadAbility
 from promptpotter.domain.scoring import SampleStatus
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import MeasurandUnit, level_text
 from promptpotter.shared.worded import Worded
 
 # Ranks what the operator READS only: the engine scores the round's draw (`AdaptiveQueue.draw`).

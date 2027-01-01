@@ -14,10 +14,10 @@ from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, account_identity, identity_of_carrier
 from promptpotter.infrastructure.identity.grants import grant_principal, revoke_principal
+from promptpotter.infrastructure.identity.user_store import User, UserStore
 from promptpotter.infrastructure.store.io import make_workspace
-from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.main import app
 from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, CAMPAIGN_STEP_CAP, Carrier, acting_principal
 
@@ -97,7 +97,8 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
         )
         delegate = account_identity(writer, paths)
         assert acting_principal(delegate).id != delegate.user_id, "guard: not a delegate"
-        minted = account.mint_token(build_stores(delegate, root=fact_root()), "ci", ["step"]).model_dump()
+        theirs = build_stores(delegate, root=fact_root())
+        minted = account.mint_token(theirs, "ci", account.token_scopes(theirs, ["step"])).model_dump()
         assert tenant_of(_bearer(minted["secret"]).get("/api/v1/auth/me")) == "owner-9", (
             "a delegate's token did not act in its delegator's account"
         )

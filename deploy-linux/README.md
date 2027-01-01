@@ -339,9 +339,8 @@ From then on, `$INSTALL_DIR/current/deploy-linux/update.sh` of the preview deplo
   bounds a stranger is the host coupon `HOST_COUPON`, and how many there may be `MAX_ACCOUNTS`, not an
   approval queue.
 - **`blocklist.json` is the revoke**, re-read on every request — edits are instant, no restart.
-- **Set `HOST_ADMIN_EMAIL`** or nothing ever claims this box. Whichever provider verified that
-  email, its sign-in is the host's. Unset, the terminal stays on the `default` tenant and the app
-  logs a warning.
+- **Set `HOST_ADMIN_EMAIL`**: whichever provider verified that email, its sign-in opens the terminal's
+  account, `default`. Unset, no browser sign-in is the host's.
 - **Don't stack Cloudflare Access in front of the OIDC gate** — a double-gate; pick one.
 - **Back up the box key apart from the data root.** `install-service.sh` makes `/etc/$APP_NAME/box.key`
   (`BOX_KEY` in `deploy.config`) and hands it to the unit as its credential (`BOX_KEY_FILE=%d/box.key`),
@@ -406,7 +405,7 @@ Every key is a `Settings` field read from the environment or the install's `.env
 ADMIN_BOT_TELEGRAM_TOKEN=123456:AA...           # from BotFather
 ADMIN_BOT_CHAT_ID=987654321                      # your numeric chat id
 ADMIN_BOT_PASSPHRASE=optional-extra-word         # optional 2nd factor
-HOST_ADMIN_EMAIL=you@example.com                 # who may claim this box
+HOST_ADMIN_EMAIL=you@example.com                 # whose sign-in is the host's
 ```
 
 - **`ADMIN_BOT_PASSPHRASE` belongs in the BOT's file** once `BOT_ENV_FILE` is split: a copy in the
@@ -427,7 +426,7 @@ minutes, power every minute on a machine with a battery, the digest once a day a
 **Outside visits.** Every request reaching the app from a public address without a session is kept
 in `app_visits/requests.jsonl` (`presentation/api/middleware/visits.py`; the query only where
 nothing answered, so a served sign-in code is never written), for 90 days. The digest
-(`application/app_visits.py`) puts people first: an address counts as a person only when it
+(`identity/app_visits.py`) puts people first: an address counts as a person only when it
 loaded a page of the app that exists (a path naming no file, so never the manifest or an icon) and
 that page made the call each one starts with, `/api/v1/auth/me`. Every page is re-asked on each
 load, so a browser always asks for the page first, and a link preview, a scraper trying the API
@@ -455,7 +454,7 @@ usage, and any other message the list of commands.
 | `/grant-delegation <sub_user_id> step,create` · `/revoke-delegation <sub_user_id>` · `/grants` | Delegate an attenuated sub-principal into your workspace, remove it, list. The id is the delegate's own account modal's (`/auth/me`). |
 | `/set-coupon <user_id> --max-usd <usd\|unbounded> --max-tokens <n\|unbounded> [--afresh]` | Set that account's coupon; `--afresh` starts its draw now, so nothing charged before counts. The bill is never moved. |
 | `/delete-account <user_id>` | Delete that account: its tree (campaigns, keys, bill), tokens, grants, sign-ins and bulletin dismissals. Refused for the host's and while it runs anything. If it used the free allowance, one row stays in `identity/spent_coupons.json`: a scrambled fingerprint of the account and how much of the allowance it used, which the next account on that sign-in opens on. A limit you set goes with the account: the next one has this server's standard allowance. The row names nobody; taking it out (leave the file's `key_id`) refills that sign-in's allowance. To leave none for one account, send `/set-coupon <user_id> … --afresh` before you delete it. The notices, the job log, your own command log (`projects/<your id>/.workspace/commands.jsonl`), the record of delegations and blocks (`identity/grants_audit.jsonl`, `identity/blocklist.json`, `identity/blocklist_audit.jsonl`), the app's journal and, where `N8N_SIGNUP_WEBHOOK_URL` is set, your CRM can still name the account. Copies `update.sh` took of the data root may still hold its files, until later updates remove them: `sudo find $DATA_DIR.before-update* -type d -name <user_id> -prune -exec rm -rf {} +` takes the files out now (an account that deletes itself sends you that line filled in), and what else names it in a copy goes with that copy. |
-| `/trail <email>` · `/trail` | What that account did, oldest first, across every workspace it owns or acts in, with each notice about it and whether it reached you; bare, the host's own and every notice about no account (a refused sign-up, a health change, a landing), each `sent`, `refused` or `skipped`, its e-mail addresses blanked (`notices.jsonl`, `promptpotter/infrastructure/outbound.py::notify_operator`). |
+| `/trail <email>` · `/trail` | What that account did, oldest first, across every workspace it owns or acts in, with each notice about it and whether it reached you; bare, the host's own and every notice about no account (a refused sign-up, a health change, a landing), each `sent`, `refused` or `skipped`, its e-mail addresses blanked (`notices.jsonl`, `infrastructure/identity/outbound.py::notify_operator`). |
 | `/spend` | Every account's spend and output. |
 | `/post-bulletin [--pops-up] "<text>"` · `/bulletins` · `/withdraw-bulletin <id>` | Post a bulletin to every account (`--pops-up` opens it on every page load until each account dismisses it), list what stands with each id, take one back. |
 
@@ -471,7 +470,7 @@ Every n8n webhook the app calls checks one secret, `N8N_WEBHOOK_SECRET`, sent as
 webhooks one n8n Header Auth credential with that name and value.
 
 - **New accounts into your CRM** — `N8N_SIGNUP_WEBHOOK_URL`; the app POSTs the new account's
-  contact fields on its first `/auth/me`, best-effort (`promptpotter/infrastructure/outbound.py::forward_new_account_to_crm`).
+  contact fields on its first `/auth/me`, best-effort (`promptpotter/infrastructure/identity/outbound.py::forward_new_account_to_crm`).
   Copy the path from the workflow's webhook node, not its file name; a `POST`-only webhook answers
   *"not registered"* to a browser GET, so confirm with the receiver's own API.
 - **What accounts did, into your morning briefing** — `N8N_TRAIL_WEBHOOK_URL` in the **bot's**
@@ -500,7 +499,7 @@ keeps them in its own small service beside it (`promptpotter-web` repo, `records
 
 - `.env` is `chmod 600` and never committed.
 - The app holds the data root closed to group and others whoever launches it
-  (`store/private_root.py::hold_private`), and every verb `update.sh` runs on it runs
+  (`identity/private_root.py::hold_private`), and every verb `update.sh` runs on it runs
   under the units' own environment and hardening block (`hardening.sh::unit_hardening`); the build's `offer-extras`
   reads `.env` alone, over an empty root.
 - A leaked `ADMIN_BOT_TELEGRAM_TOKEN`: re-issue via @BotFather, paste it into the app's `.env`,

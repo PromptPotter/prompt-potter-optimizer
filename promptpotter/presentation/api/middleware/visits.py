@@ -1,4 +1,4 @@
-"""Keeps each request that reached this app from outside without a session (`application/app_visits.py`)."""
+"""Keeps each request that reached this app from outside without a session (`identity/app_visits.py`)."""
 
 import asyncio
 import ipaddress
@@ -7,7 +7,7 @@ from starlette.datastructures import Headers
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from promptpotter.application.app_visits import keep_visit
+from promptpotter.infrastructure.identity.app_visits import keep_visit
 from promptpotter.presentation.api.middleware.headers import served_build_file
 from promptpotter.presentation.api.middleware.oidc import OWNER_DEVICE_COOKIE_NAME
 from promptpotter.shared.errors import graceful

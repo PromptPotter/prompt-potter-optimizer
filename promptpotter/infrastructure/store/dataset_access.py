@@ -25,7 +25,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
     write_yaml,
 )
-from promptpotter.infrastructure.store.read_model import derived, read_file
+from promptpotter.infrastructure.store.lines import derived, read_file
 from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.shared.errors import (
     DatasetAccessError,

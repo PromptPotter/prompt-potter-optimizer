@@ -44,11 +44,10 @@ from promptpotter.application.scoring.race_protocol import Decision, View, WalkV
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.cycle_paths import Lens
+from promptpotter.domain.cycle_paths import ArmKey, Lens
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import ROW_SELECTIONS, PartReading, PartText
 from promptpotter.domain.optimizer_state import StatePart
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, RowsRan
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed

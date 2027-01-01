@@ -153,10 +153,7 @@ GLOBAL_ARGS = (
     Arg(
         "--tenant",
         default=None,
-        help=(
-            "Tenant partition under .promptpotter/projects/. Unset → the account HOST_ADMIN_EMAIL declares, once it "
-            "signed in, else 'default'. Pass a slug to override."
-        ),
+        help="The account to act as, by its folder under .promptpotter/projects/. Unset: the host's, 'default'.",
     ),
     Arg("-v", "--verbose", action="store_true", help="Verbose logs (timestamps, module tags, every INFO line)"),
     Arg(
@@ -824,9 +821,9 @@ def main() -> None:
         # The process's one open of its root; its refusal is this one catch's to say, as a verb's is.
         root = landing.entry_root()
         # Each verb is handed the account it opens on that root; bare `promptpotter` asks it for its latest launch.
-        account = importlib.import_module("promptpotter.application.account")
+        identity = importlib.import_module("promptpotter.shared.identity")
         stores = importlib.import_module("promptpotter.infrastructure.store.stores")
-        args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)
+        args.stores = stores.build_stores(identity.default_identity(args.tenant), root=root)
         if args.command is None:
             listing = importlib.import_module("promptpotter.application.cycle_addressing")
             if listing.latest_launch(args.stores) is None:

@@ -107,7 +107,7 @@ from promptpotter.infrastructure.llm.wallet import cell_places, start_keys
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE, declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason

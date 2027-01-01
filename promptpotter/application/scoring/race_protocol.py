@@ -8,7 +8,7 @@ from typing import Protocol
 
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.validators import StopSignal

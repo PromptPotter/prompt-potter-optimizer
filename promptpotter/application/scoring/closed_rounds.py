@@ -18,7 +18,8 @@ from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
-from promptpotter.infrastructure.store.read_model import Moment, Projection, derived_rows, read_state
+from promptpotter.infrastructure.store.lines import derived_rows
+from promptpotter.infrastructure.store.read_model import Moment, Projection, read_state
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope

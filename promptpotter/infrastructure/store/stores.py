@@ -4,37 +4,27 @@ from pathlib import Path
 from promptpotter.config import paths
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, WorkspaceDir, validate_path_component
+from promptpotter.infrastructure.identity.user_store import Account, UserStore
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
-from promptpotter.infrastructure.store.account import Account, open_account
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
-from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace
-from promptpotter.infrastructure.store.layout import (
-    ArchiveHome,
-    archive_home,
-    drafts_root_dir_for,
-    inner_tree_dir,
-    tenant_workspace,
-)
+from promptpotter.infrastructure.store.io import refuse_off_workspace
+from promptpotter.infrastructure.store.layout import ArchiveHome, archive_home
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
-from promptpotter.infrastructure.store.root import DatasetRoots, Root
+from promptpotter.infrastructure.store.root import DatasetRoots, Root, inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
-from promptpotter.infrastructure.store.user_store import UserStore
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore, TenantApiKeyStore
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, TenantApiKeyStore
 from promptpotter.shared.errors import BadRequestError, NotFoundError
-from promptpotter.shared.identity import IdentityContext, TenantId
+from promptpotter.shared.identity import IdentityContext
 
 
 @dataclass(frozen=True)
-class Stores:
+class Stores(Account):
+    # Of the home's projects, or of an inner tree's under it (``projects_root``).
     base_dir: WorkspaceDir
-    account: Account
-    # The home this store was built at; ``projects_root`` is its own, or an inner tree's under it.
-    root: Root
     projects_root: Path
-    identity: IdentityContext
     archive_home: ArchiveHome
     tenant_datasets: TenantDatasetStore
     ruler: RulerStore
@@ -43,8 +33,6 @@ class Stores:
     archive: MeasurementArchive
     optimizer_reuse: LLMReuseCache
     evaluator_reuse: LLMReuseCache
-    users: UserStore
-    grant: GrantStore
     api_keys: TenantApiKeyStore
     charges: ChargeBook
     # The account's, shared by every inner tree under it: what was asked, of every subject.
@@ -55,31 +43,9 @@ class Stores:
         return self.root.projects_root
 
     @property
-    def tenant_id(self) -> TenantId:
-        return self.identity.tenant_id
-
-    @property
-    def account_dir(self) -> WorkspaceDir:
-        """The account's own tree, an inner tree's owner's: its ruler, datasets, charges and filings."""
-        return tenant_workspace(self.shared_root, self.tenant_id)
-
-    @property
-    def account_state_dir(self) -> Path:
-        return self.account_dir / WORKSPACE_STATE_DIR
-
-    @property
-    def account_drafts_dir(self) -> Path:
-        return drafts_root_dir_for(self.account_dir)
-
-    @property
     def dataset_roots(self) -> DatasetRoots:
         own = self.tenant_datasets.committed_datasets_root()
         return DatasetRoots(own, self.root.install_datasets_root, self.root.research_datasets_root)
-
-    @property
-    def holds_account(self) -> bool:
-        """Whether this store holds its account, never only the one campaign it reaches."""
-        return self.account.reaches is None
 
     @property
     def jobs_dir(self) -> Path:
@@ -105,24 +71,23 @@ def build_stores(
     # The account's, never an inner tree's: an L4 inner run spends from the wallet of its owner.
     charges = ChargeBook(owner_dir)
     return Stores(
-        base_dir=tenant_dir,
-        account=open_account(identity, root, inside, reaches),
-        root=root,
-        projects_root=projects_root,
         identity=identity,
+        root=root,
+        account_dir=owner_dir,
+        users=UserStore(owner_dir),
+        base_dir=tenant_dir,
+        projects_root=projects_root,
         archive_home=home,
         # Rooted at the account beside the caches: an inner tree isolates campaign STATE, and a
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(owner_dir),
         ruler=RulerStore(owner_dir),
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
-        # An inner run writes no draft and no user: both are the account's.
+        # An inner run writes no draft: they are the account's.
         drafts=DraftStore(owner_dir),
         archive=MeasurementArchive(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
         evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR),
-        users=UserStore(owner_dir),
-        grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),
         charges=charges,
         commands=commands,
@@ -139,7 +104,7 @@ def _checked(hop: CycleHop) -> CycleHop:
 
 
 def inner_tree(stores: Stores, hops: CyclePath) -> Stores:
-    """THE walk from an owner down *hops* to the inner tree the last one owns (`layout.py::inner_tree_dir`, named by
+    """THE walk from an owner down *hops* to the inner tree the last one owns (`root.py::inner_tree_dir`, named by
     its owner's path), each hop a cycle of the tree above it, so no address reaches a tree its account does not
     hold (a follower's reaches one campaign). A `Stores`, since every reader
     reads the tree through the bag. Built whether or not a run wrote it: an unwritten tree reads empty. Only
@@ -152,7 +117,7 @@ def inner_tree(stores: Stores, hops: CyclePath) -> Stores:
             root=stores.root,
             projects_root=inner_tree_dir(stores.shared_root, (*stores.campaigns.inside, hop)),
             inside=(*stores.campaigns.inside, hop),
-            reaches=stores.account.reaches,
+            reaches=stores.campaigns.reaches,
         )
     return stores
 

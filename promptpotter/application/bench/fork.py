@@ -13,12 +13,12 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, C
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
+from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.layer_fold import Layer, fold_layers
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord

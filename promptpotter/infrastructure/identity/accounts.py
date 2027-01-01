@@ -1,4 +1,3 @@
-import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -6,7 +5,6 @@ from typing import NamedTuple
 
 from promptpotter.config.settings import auth_is_open, settings
 from promptpotter.domain.command_kinds import Door, NextAct
-from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import (
     IdentityPaths,
     PrincipalGrant,
@@ -25,14 +23,13 @@ from promptpotter.infrastructure.identity.oidc import (
     load_provider_config,
 )
 from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, ApiToken, account_tokens, token_of
-from promptpotter.infrastructure.store.io import move_tree
-from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.user_store import USER_FILE, User, UserStore, read_accounts
+from promptpotter.infrastructure.identity.user_store import USER_FILE, User, UserStore
+from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.shared.errors import UnauthorizedError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import (
+    HOST_ACCOUNT_ID,
     OWNER_COMMAND_CAPABILITIES,
-    TERMINAL_IDENTITY_ID,
     AccessState,
     Asker,
     Carrier,
@@ -44,63 +41,16 @@ from promptpotter.shared.identity import (
 )
 
 
-def derive_user_id(issuer: str, subject: str) -> UserId:
-    return UserId(safe_name(stable_hash([issuer, subject])))
-
-
-logger = logging.getLogger(__name__)
-
-
-def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> str | None:
-    """The host's account takes the terminal's, under the admission gate over its cycles and the accounts lock
-    (`application/browser_sign_in.py::claim_box` holds both). ``None`` once claimed; else why it refused, the
-    terminal's tree left in place so the host's next sign-in asks again."""
-    user_dir = projects_root / user_id
-    default_dir = projects_root / TERMINAL_IDENTITY_ID
-    refused = None
-    if default_dir.is_dir():
-        if user_dir.exists():
-            refused = f"both {default_dir} and {user_dir} exist: merge or remove one, then sign in"
-        else:
-            try:
-                move_tree(default_dir, user_dir)
-            except PermissionError as held:
-                return f"{default_dir} did not move ({held.strerror}): close what holds it, then sign in"
-            logger.info("Claimed default tenant: %s → %s", default_dir, user_dir)
-    # The move commits the claim, and its record is named after it: a crash between the two is
-    # finished here, at the host's next sign-in.
-    users = UserStore(user_dir)
-    if (moved := users.load()) is not None and moved.user_id == TERMINAL_IDENTITY_ID:
-        bulletin_board.rekey(IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id)
-        users.update(lambda held: held.model_copy(update={"user_id": user_id, "tenant_id": user_id, "email": email}))
-    return refused
-
-
 def is_declared_host(email: str | None) -> bool:
-    """The account signed in with `HOST_ADMIN_EMAIL`, a VERIFIED email (every provider passes only one), so whoever
-    holds that inbox. Unset means nobody is: signing up is the grant, so "first one in wins" is unsafe."""
+    """Signed in with `HOST_ADMIN_EMAIL`, a VERIFIED email (every provider passes only one), so whoever holds that
+    inbox. Unset means nobody is: signing up is the grant, so "first one in wins" is unsafe."""
     declared = settings.HOST_ADMIN_EMAIL.strip().lower()
     return bool(declared) and (email or "").strip().lower() == declared
 
 
-def is_host_account(user_id: str, email: str | None) -> bool:
-    """The terminal's own account, or the one `HOST_ADMIN_EMAIL` names: a live identity's `host`
-    stamp (`account_identity`) and an account's on a directory walk alike."""
-    return user_id == TERMINAL_IDENTITY_ID or is_declared_host(email)
-
-
-def host_user_id(projects_root: Path) -> str | None:
-    """The declared host's account once its sign-in opened one; ``None`` before."""
-    return next(
-        (
-            account.user.user_id
-            for account in read_accounts(projects_root)
-            if isinstance(account.user, User)
-            and account.user.user_id != TERMINAL_IDENTITY_ID
-            and is_host_account(account.user.user_id, account.user.email)
-        ),
-        None,
-    )
+def account_id(issuer: str, subject: str, email: str | None) -> UserId:
+    """The account a sign-in opens: the terminal's own for the declared host, else one per provider's subject."""
+    return UserId(HOST_ACCOUNT_ID if is_declared_host(email) else safe_name(stable_hash([issuer, subject])))
 
 
 @dataclass
@@ -170,7 +120,7 @@ def account_identity(presented: IdentityContext, paths: IdentityPaths) -> Identi
         presented,
         access_state=access_state,
         capabilities=_session_capabilities(access_state),
-        host=is_host_account(presented.user_id, presented.email),
+        host=presented.user_id == HOST_ACCOUNT_ID,
     )
 
 
@@ -251,7 +201,8 @@ def _carried(carrier: Carrier, bundle: IdentityBundle) -> tuple[IdentityContext,
         identity, stands = _token_identity(carrier, bundle), SignIn((bundle.paths.tokens,))
     else:
         path, data = bundle.session_store.path_of(carrier.key), bundle.session_store.read(carrier.key)
-        if path is None or data is None:
+        # Who the host is was read at the sign-in: declared anew since, the session signs in again.
+        if path is None or data is None or (data.user_id == HOST_ACCOUNT_ID) != is_declared_host(data.email):
             return None
         identity, stands = identity_of_session(data, bundle), SignIn((path,), data.expires_at)
     return replace(identity, carried_by=carrier.kind), stands

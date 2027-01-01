@@ -2,9 +2,10 @@ import { memo, useMemo } from "react";
 import { Empty, Pane, Plot, ReadState, SegmentedControl } from "@/components/ui";
 import type { ServedDashboard } from "@/lib/api/types";
 import { costLane } from "@/components/candidates/CostLane";
-import { plotAxis, roundLabel, type AxisSlot, type PlotAxis } from "@/lib/derivations";
+import { roundLabel } from "@/lib/derivations";
+import { plotAxis, type PlotAxis } from "@/lib/plot-axis";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { setViewKeys, useKeys } from "@/lib/state/workspace";
+import { NONE_VIEWED, setViewKeys, useKeys } from "@/lib/state/workspace";
 
 const GRAINS = [
   { value: "round", label: "Per round", hint: "A round's bill, stacked by kind across its candidates." },
@@ -14,13 +15,14 @@ const GRAINS = [
 // The served rounds as the cost lane's own axis: each round's arms in served order, a round no arm
 // is served of one slot of its own, so a bill is never dropped for want of a bar.
 function costAxis(dash: ServedDashboard): PlotAxis {
-  const arms = dash.line.map(({ address, reading: { arm } }) => ({ key: address, round: arm.round, label: arm.label }));
-  const rounds = [...new Set([...dash.spend_by_round.rounds, ...[...dash.rounds, ...arms].map((r) => r.round)])].sort((a, b) => a - b);
+  const arms = dash.line.map(({ address, reading: { arm } }) => ({ key: address, band: arm.round, label: arm.label }));
+  const rounds = [...new Set([...dash.spend_by_round.rounds, ...dash.rounds.map((r) => r.round), ...arms.map((arm) => arm.band)])];
   return plotAxis(
-    rounds.flatMap((round): AxisSlot[] => {
-      const own = arms.filter((arm) => arm.round === round);
-      return own.length > 0 ? own : [{ key: `r${round}`, round, label: roundLabel(round) }];
+    rounds.sort((a, b) => a - b).flatMap((band) => {
+      const own = arms.filter((arm) => arm.band === band);
+      return own.length > 0 ? own : [{ key: `r${band}`, band, label: roundLabel(band) }];
     }),
+    roundLabel,
   );
 }
 
@@ -34,6 +36,7 @@ export const SpendPane = memo(function SpendPane() {
     <Pane
       read={read}
       subject="this run’s spend"
+      unasked={NONE_VIEWED}
       toolbar={
         <SegmentedControl
           ariaLabel="Spend grain"
