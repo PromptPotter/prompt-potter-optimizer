@@ -256,10 +256,10 @@ class PotterView:
         return l1_target_schema(target.schema, target.nodes_ran())
 
     @functools.cached_property
-    def written_node(self) -> PipelineNode:
-        """The one prompt node this round writes, each in its turn."""
+    def written_node(self) -> PipelineNode | None:
+        """The one prompt node this round writes, each in its turn; ``None`` where the writer moves settings alone."""
         nodes = [node for node in self.pipeline_schema.prompt_nodes() if self.generate.lands_in(node)]
-        return nodes[(self.round_num - 1) % len(nodes)]
+        return nodes[(self.round_num - 1) % len(nodes)] if nodes else None
 
     def open_elements(self, node: PipelineNode) -> list[str]:
         """The parent's elements on *node* the writer may write, each in its turn."""

@@ -25,7 +25,7 @@ class RoundWinner(Replayed, kind="round_winner"):
     crown: str
     admission: float
     elects_on: str
-    goal: RunGoal | None
+    goal: RunGoal
     taken: dict[ArmKey, Taken]
     next_parent: NextParent
     # Names which of the round's banked arms the adopted pick's re-read was; its rows are the close's.

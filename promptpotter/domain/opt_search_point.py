@@ -103,6 +103,13 @@ class Variation(FrozenModel):
     def node(self) -> str:
         return self.by.name if self.by.kind == "step" else "operator"
 
+    @property
+    def by_run(self) -> bool:
+        """Whether a run's writer had a hand in it: a take of a campaign's start that nobody improved is none's."""
+        return self.by.kind == "step" or (
+            self.by.kind == "campaign" and (not self.earlier or any(edit.by_run for edit in self.earlier))
+        )
+
     def stepped(self, loci: list[str], donated: Iterable[Locus]) -> Variation:
         """This act as it landed: the loci it moved, and of those the ones its donor or the pool gave."""
         given = {locus.name for locus in donated}

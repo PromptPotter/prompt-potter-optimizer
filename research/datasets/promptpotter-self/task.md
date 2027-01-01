@@ -7,10 +7,11 @@ pipeline_purpose: >-
 data_characteristics: >-
   A cell's transcript is an optimizer's run: what it proposed, which proposals were refused, cut or
   crowned, and what it did when nothing won. A claim it quotes about the task model is the
-  optimizer's output, never the cell's failure. The score is a noisy lift on few held-out rows.
+  optimizer's output, never the cell's failure. The score is a noisy reading on few held-out rows.
 optimization_goals: >-
-  Maximize held_out_lift: the held-out fitness of the prompt the run ended on, minus the origin's.
-  A crown that won only on its own search rows earns nothing. A spoiled run scores 0.
+  End each run as high as possible on rows held out from it. The score is that level, 0 to 1; the run's
+  start on the same rows stands beside it. A crown that won only on its own search rows earns nothing.
+  A spoiled run scores 0.
 key_challenges: >-
   Cells on one benchmark share its vocabulary, so its difficulty is the easiest thing to name and
   the wrong one: advice on answering it raises that benchmark alone, and an optimizer is used on
@@ -20,8 +21,8 @@ key_challenges: >-
 
 ## Two models, one level apart
 
-- **The optimizer** is what CURRENT PROMPTS makes. It reads a task model's failures, writes edits to
-  that model's prompt, measures them and elects one. It is what you edit.
+- **The optimizer** is what CURRENT PROMPTS makes. It reads a task model's answers, rewrites
+  that model's prompt, measures the rewrite and keeps it or not. It is what you edit.
 - **The task model** answers the benchmark's rows. The optimizer's own prompts call it "the solver".
 
 Here the roles shift by one: the solver whose failures a cell shows is the optimizer, and its
@@ -32,8 +33,8 @@ task model` is what the optimizer said about the model below it.
 
 Rounds spent without a lift that held. Read a cell's transcript for:
 
-- how many proposals reached a reading, and how an edit was refused;
-- how far apart a round's proposals were, in the field they edit and in their idea;
+- whether a rewrite reached a reading, and how one was refused;
+- what a rewrite took from the answers it was shown, and what it left out;
 - whether a round built on what an earlier round measured;
 - what changed after a round that crowned nothing;
 - whether a crown held out.
@@ -48,5 +49,5 @@ rounds are there to find it.
 
 ## Fitness
 
-`held_out_lift` alone. An inner run's lift on its own search rows, its seconds and its dollars are
-reported and score nothing.
+The level a run ended at on its held-out rows, alone. Its lift on its own search rows and its seconds score
+nothing, and its dollars only choose between two optimizers that ended within a few points of each other.

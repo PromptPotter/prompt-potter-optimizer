@@ -65,12 +65,17 @@ _ANSWERED = WriterWords(
     "Answers are written exactly as the right answers above.",
 )
 _FIRST_DRAFT = "The prompt below is a first draft that nobody has improved yet. "
-_QUESTIONS_FIRST = _FIRST_DRAFT + "You see {n} questions with their right answers."
-_QUESTIONS_LATER = (
-    "The prompt below was written from the questions you see and is good, but not finished. You see {n} questions with "
-    "their right answers, and what the current prompt answered where it is known to be wrong. Keep what works: change "
-    "what the wrong answers show to be wrong, missing or read otherwise than meant."
+_TAKEN_OVER = "The prompt below was written by an earlier run and is good, but not finished. "
+_KEEP_WHAT_WORKS = (
+    "You see {n} questions with their right answers, and what the current prompt answered where it is known to be wrong. "
+    "Keep what works: change what the wrong answers show to be wrong, missing or read otherwise than meant."
 )
+_QUESTIONS = {
+    "first": _FIRST_DRAFT + "You see {n} questions with their right answers.",
+    "taken over": _TAKEN_OVER + _KEEP_WHAT_WORKS,
+    "later": "The prompt below was written from the questions you see and is good, but not finished. "
+    + _KEEP_WHAT_WORKS,
+}
 _CHECKED = WriterWords(
     situation="A small, literal model writes one text at a time with it. Each text is scored from 0 to 1 by fixed "
     "checks; there is no right answer to copy. {prompt}You see texts the current prompt produced, their scores and the "
@@ -87,22 +92,40 @@ _CHECKED = WriterWords(
 )
 
 
-def writer_words(*, checked: bool, first: bool, questions: int) -> WriterWords:
-    """*checked*: a checker grades the rows, which hold no right answer; *first*: the prompt in hand is the start's."""
+# Each row a whole run of an optimizer (L4).
+_RUNS = WriterWords(
+    situation="The prompts below are the steps of an optimizer: a program that rewrites a small model's prompt over a "
+    "few rounds. You see whole runs of it, each on one task: the prompt it started from, the one it ended on, their "
+    "scores on held-out questions, and what each round did.",
+    find="Compare the runs that gained most of what they could with those that gained little, and find what the "
+    "optimizer did in the one and not in the other: what its rewrites took from the questions, what they left out, "
+    "what a later round added or lost. A run that began at a prompt an earlier run ended on shows what it does when the "
+    "easy gains are gone. Keep only what holds on more than one task.",
+    hold="what to look for, in the order to work, and what the finished text must hold.",
+    reply="Name no task you saw: it is used on tasks nobody here has seen.",
+)
+
+
+def writer_words(*, runs: bool, checked: bool, standing: str, questions: int) -> WriterWords:
+    """*runs*: the rows are optimizer runs; *checked*: a checker grades the rows, which hold no right answer;
+    *standing* (`_QUESTIONS`): the prompt in hand is a start nobody has improved, one an earlier run wrote, or this
+    run's own."""
+    if runs:
+        return _RUNS
     if checked:
-        said = _FIRST_DRAFT if first else ""
+        said = {"first": _FIRST_DRAFT, "taken over": _TAKEN_OVER, "later": ""}[standing]
         return _CHECKED._replace(situation=_CHECKED.situation.format(prompt=said))
-    said = (_QUESTIONS_FIRST if first else _QUESTIONS_LATER).format(n=questions)
+    said = _QUESTIONS[standing].format(n=questions)
     return _ANSWERED._replace(situation=_ANSWERED.situation.format(prompt=said))
 
 
 def elements_ask(
-    words: WriterWords, *, first: bool, opened: Sequence[str], added: Sequence[str], adds: bool, length: str
+    words: WriterWords, *, standing: str, opened: Sequence[str], added: Sequence[str], adds: bool, length: str
 ) -> str:
     """Which of the *opened* elements the writer writes: every one of a start, later those the rows speak for; *added*
     are those an earlier round gave the prompt, and *adds* whether its node takes more."""
     own = "under a short lower_snake_case name of your own, where a rule needs a place of its own."
-    if not first:
+    if standing == "later":
         said = [
             "Then change the elements the rows above speak for and leave the rest: one, several, or all where that is "
             "needed. Write each one you change new and whole.",
@@ -124,6 +147,12 @@ def elements_ask(
 SETTINGS_ASK = (
     "\nOnly where a panel above shows that a setting it lists must change, add after your elements "
     '<settings>{"node": {"param": value}}</settings>.'
+)
+# The most a writer of no text (`SETTINGS_ALONE`) moves in one reply.
+SETTINGS_MOST = 2
+MOVE_ASK = (
+    "\nThe texts stay as they are. Change the one setting listed above whose change the rows speak for most, or two that "
+    "belong together, each to a value it does not run at now."
 )
 SHOTS_ASK = ' A node\'s shots go there too, as "shots": [ids].'
 # What a writer whose thinking ran out of room is asked once, with its own notes.

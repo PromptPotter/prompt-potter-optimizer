@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "73712bf8972d17e5",
+  "key": "f56a1e8b706382bb",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -143,7 +143,7 @@
     "few_shot": "dd6da947dcc1faee",
     "gepa_reflect": "40499be26ba36ff1",
     "l1_critique": "2b38ee485d3b2c29",
-    "l1_generate": "b2c68aae655e751f",
+    "l1_generate": "bc70680535ab4f7d",
     "l2_context": "07688449814320c8",
     "l3_plan": "9b5930453c38ae53",
     "levi_paradigm_shift": "7c16cd44d0c0d0af",
@@ -168,14 +168,14 @@
   "panels": {
     "dbllmbench": "c13687a88dda981d",
     "harbor": "96dfeeb92dd2094d",
-    "promptpotter": "841e5bd06ed289c8"
+    "promptpotter": "a969927080d23a6d"
   },
   "reports": {
-    "promptpotter": "f9a46da766a91fa2"
+    "promptpotter": "c0f78d1589c1fc09"
   },
   "tables": {
     "record": "0c5291560fe9722a",
     "reply": "8124d8ea34a82e6e",
-    "state": "7f370a7aa62c5698"
+    "state": "627bec005387937a"
   }
 }
