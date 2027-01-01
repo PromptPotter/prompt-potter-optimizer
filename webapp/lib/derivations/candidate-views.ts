@@ -1,23 +1,23 @@
 import {
   type Candidate,
-  type HierarchyCandidate,
-  type InnerCycleOutline,
   type LineageNode,
   type BenchColumn,
   type Estimate,
   type OverlapReading,
   type ServedArm,
+  type ServedRound,
 } from "@/lib/api/types";
 import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
+import { roundLabel } from "./plot-axis";
 
 export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate, "ci_lo" | "ci_hi">>;
 
 // A cycle bar's level is its selection's rate on the origin panel: a fitness, so blank under the other metrics.
 export function barLevel(metric: BenchColumn, bar: CandidateBar): BarLevel | null {
   if (bar.reading) return bar.reading.own?.[metric] ?? null;
-  const pair = bar.node.facts.standing?.vs_origin;
+  const pair = bar.node?.facts.standing?.vs_origin;
   return metric === "fitness" && pair?.state === "read"
     ? { value: pair.headline.rate_b, point: pair.headline.rate_b_text }
     : null;
@@ -50,39 +50,33 @@ export function overlapRung(
   return !keys.overlapHidden && overlapReads(overlap) ? 1 : 0;
 }
 
-type Row = { node: InnerCycleOutline; arm: null } | { node: HierarchyCandidate; arm: Candidate };
-
 interface CandidateBarsInput {
   index: LineageIndex;
   viewedNode: LineageNode | undefined;
   // served: `dash.line`, the viewed cycle's live line across its fork chain; a bar is a mask over it.
   line: readonly Candidate[];
+  // served: `dash.rounds`; one no arm of the line ran in keeps an empty place.
+  closed: readonly ServedRound[];
   // Off, a held round reads as its leading arm, the one its election is read off; a round not yet
   // held shows every arm it races.
   every: boolean;
 }
 
-export function candidateBars({ index, viewedNode, line, every }: CandidateBarsInput): CandidateBar[] {
+export function candidateBars({ index, viewedNode, line, closed, every }: CandidateBarsInput): CandidateBar[] {
   // A cycle's bars are its served line, each arm keyed into the tree by address, then the inner
   // runs it holds unplaced; a candidate's are its inner cycles.
-  const cycles = (viewedNode ? childNodes(viewedNode) : []).flatMap<Row>((node) =>
-    node.entry_kind === "inner_cycle" ? [{ node, arm: null }] : [],
+  const base = (key: string, label: string, round: number | null) => ({ key, label, round });
+  const cycles = (viewedNode ? childNodes(viewedNode) : []).flatMap<CandidateBar>((node) =>
+    node.entry_kind === "inner_cycle" ? [{ ...base(node.address, node.label, null), node, reading: null }] : [],
   );
-  const rows: Row[] =
-    viewedNode?.entry_kind === "cycle"
-      ? [
-          ...line.flatMap<Row>((arm) => {
-            const node = candidateAt(index, arm.address);
-            return node ? [{ node, arm }] : [];
-          }),
-          ...cycles,
-        ]
-      : cycles;
-  const shown = rows.filter(
-    ({ arm }) => every || !arm || !arm.reading.election.held || arm.reading.election.leading,
-  );
-  return shown.map<CandidateBar>(({ node, arm }) => {
-    const bar = { key: node.address, label: node.label };
-    return arm === null ? { ...bar, node, reading: null } : { ...arm, ...bar, node };
+  if (viewedNode?.entry_kind !== "cycle") return cycles;
+  const arms = line.flatMap<CandidateBar>((arm) => {
+    const { election } = arm.reading;
+    const node = every || !election.held || election.leading ? candidateAt(index, arm.address) : null;
+    return node ? [{ ...arm, ...base(node.address, node.label, arm.reading.arm.round), node }] : [];
   });
+  const empty = closed
+    .filter(({ round }) => !line.some((arm) => arm.reading.arm.round === round))
+    .map<CandidateBar>(({ round }) => ({ ...base(roundLabel(round), roundLabel(round), round), node: null, reading: null }));
+  return [...[...arms, ...empty].sort((a, b) => a.round! - b.round!), ...cycles];
 }

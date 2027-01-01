@@ -569,16 +569,9 @@ def _beside(at: RootRead) -> FoldedLogs:
         return spend_logs(at.stores, own)
     roots = roots_read(at.stores, line.campaign_name)
     standing = roots.standing.values()
-    return FoldedLogs.of(
-        (
-            spend_logs(
-                at.stores,
-                own | {one.campaign_id for one in roots.unread.values()} | {one.root.campaign_id for one in standing},
-            ),
-            # The box log marks them: *at* stands here, so one of these names it.
-            *(producer_of(at.stores, one.live) for one in standing),
-        )
-    )
+    named = own | {one.campaign_id for one in roots.unread.values()} | {one.root.campaign_id for one in standing}
+    # The box log marks their producers: *at* stands here, so one of these names it.
+    return FoldedLogs.of((spend_logs(at.stores, named), *(producer_of(at.stores, one.live) for one in standing)))
 
 
 def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:

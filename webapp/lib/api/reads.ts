@@ -80,8 +80,6 @@ const KINDS = {
   me: { open: true },
   // Its reader holds no `account.tokens`.
   "api-tokens": gone,
-  // Its cells are not there, or another account's.
-  "dataset-cells": gone,
   // In flight it moves with its store. Filed, it is final: its rows re-read the archive
   // (`closed_rounds.py::walked_rows`), so no close stamps it, and a live store's version moves per tick.
   "cycle-round": { final: (view) => !view.unfiled },
@@ -167,7 +165,7 @@ export function cellsRead(
   slice: Pick<ReadInputs<"dataset-cells">, "address" | "candidate_id" | "round" | "status">,
   // A null order is the dataset's `CampaignConfig.hard_sample_order`; label from the echo.
   { scope, order }: Required<Pick<ReadInputs<"dataset-cells">, "scope" | "order">>,
-): ReadDescriptor<ReadAnswers["dataset-cells"] | null> {
+): ReadDescriptor<ReadAnswers["dataset-cells"]> {
   const asked = { name, limit: 1000, ...slice };
   return {
     ...read("dataset-cells", { ...asked, scope, order }),

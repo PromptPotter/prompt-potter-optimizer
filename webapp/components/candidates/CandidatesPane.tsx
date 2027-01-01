@@ -31,7 +31,6 @@ import { costLane } from "./CostLane";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 import { TreePairing } from "./TreePairing";
 import { stepsLane, useTimeLane } from "./TimeLane";
-import { barRound } from "./lineage-tree";
 
 // How the origin reads as a start, where its round says so.
 const OriginStart = memo(function OriginStart({ dash }: { dash: ServedDashboard }) {
@@ -162,10 +161,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
   const divergenceBoundary = useMemo(() => {
     if (!lensFork?.parts) return null;
-    const idx = views.findIndex((v) => {
-      const round = barRound(v);
-      return round !== null && round >= lensFork.round;
-    });
+    const idx = views.findIndex(({ round }) => round !== null && round >= lensFork.round);
     return idx >= 0 ? idx : null;
   }, [lensFork, views]);
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
@@ -193,7 +189,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   // The one x-axis, a slot a bar: the cycle's line, then the inner runs it holds, which hold no round,
   // so a round's band stays one.
   const axis = useMemo(
-    () => plotAxis(views.map((v) => ({ key: v.key, round: barRound(v), arm: v.reading?.arm.key ?? null, label: v.label }))),
+    () => plotAxis(views.map(({ key, round, reading, label }) => ({ key, round, arm: reading?.arm.key ?? null, label }))),
     [views],
   );
   const lane = useTimeLane(axis);
@@ -314,7 +310,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             address={address}
             campaign={viewed?.rootCampaign ?? null}
             lensCriterion={lensed?.lens_criterion ?? null}
-            views={views}
+            views={views.filter((v) => v.node !== null)}
             lensShift={viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.deep?.lens_shift ?? null) : null}
             isLive={isLive}
             fork={lensFork}
