@@ -489,7 +489,6 @@ def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: 
         levels = [standing.start, standing.level] if kept else [standing.start]
         read = numbered(None if levels[-1] is None else levels[-1].n, "training question")
         notes = [f"From {read}" if (ends := _between(levels[-1])) is None else f"{ends.capitalize()}, from {read}"]
-        notes += ["Each round asks other questions"] if kept else []
         said = partial(said, sub="estimate")
         if bench is not None:
             info, holds_none = READING_STATE_INFO[bench.state], bench.state is ReadingState.NO_HOLDOUT
