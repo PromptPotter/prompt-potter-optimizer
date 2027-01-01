@@ -390,7 +390,7 @@ async def run_inner_cycle(
     except CellUnscoreableError as unscored:
         # Every other no-evidence shape, which `measure_sample` resolves: its row says what the run spent all the same.
         raise CellUnscoreableError(f"{unscored}; {said}", spent=step_tokens) from unscored
-    held = "floored" if scored.held_out_lift is None else f"ended on a held-out lift of {scored.held_out_lift.text}"
+    held = "floored" if scored.held_out_lift is None else f"ended on a test-set lift of {scored.held_out_lift.text}"
 
     data: dict[str, Any] = {
         # A summary line, not an answer to be matched: this cell carries no label, so add no hit/miss reader.

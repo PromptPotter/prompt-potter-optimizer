@@ -320,7 +320,7 @@ function shotPool(pool: PoolRow, entries: number) {
   return {
     ...promptField("shots"),
     count: `up to ${pool.most} of ${rows}`,
-    teaching: `Rows of your data held out of scoring. The optimizer may attach up to ${pool.most} to an arm's prompt as worked examples, each with its answer.`,
+    teaching: `Rows of your data in neither the training set nor the test set. The optimizer may attach up to ${pool.most} to an arm's prompt as worked examples, each with its answer.`,
   };
 }
 
