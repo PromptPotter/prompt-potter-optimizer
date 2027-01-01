@@ -13,7 +13,7 @@ from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt, ArmsHeld
 from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped, arm_name
-from promptpotter.domain.bench import BenchScore
+from promptpotter.domain.bench import Asking, BenchScore
 from promptpotter.domain.change import drafts_of
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
@@ -824,6 +824,16 @@ class CycleState:
 
     def run_standing(self) -> RunStanding | None:
         return self.standing.standing
+
+    def asking(self) -> Asking | None:
+        """What its score waits on: round 0's walk until it closes, then the bench pass in flight."""
+        if not self.standing.rounds:
+            arm = next(iter(self._read().get(0, StandingRound(0)).arms.values()), None)
+            if arm is None or isinstance(state := arm.state, Proposed):
+                return None
+            return Asking(state.label, 0 if arm.fold is None else arm.fold.walked, state.expected_samples, None)
+        tests = (c for c in self._dashboard.checks.values() if c.kind is MeasurementRole.BENCH)
+        return next((Asking(c.arm.label, c.scored, c.rows, c.level) for c in tests if c.state == "running"), None)
 
     def waiting_since(self) -> float | None:
         return None if self._waiting is None else self._waiting.since

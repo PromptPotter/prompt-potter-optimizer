@@ -6,8 +6,8 @@ import { figureOf, type FigureKey } from "@/lib/derivations";
 import { useRead } from "@/lib/hooks/useRead";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 
-// The live round's figures, then the lift, as the masthead's row serves them.
-const SHOWN: readonly FigureKey[] = ["state", "rounds", "lift"];
+// The live round's figures, then the result, as the masthead's row serves them.
+const SHOWN: readonly FigureKey[] = ["state", "rounds", "result"];
 
 // The stage, read across a room from a phone up to a TV: the run the server says to follow
 // (`cycle_addressing.py::followed_cycle`) under its served name, then its served

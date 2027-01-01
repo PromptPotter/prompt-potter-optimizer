@@ -56,9 +56,9 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
 }
 
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
-  const { bench } = row;
+  const { bench, unread } = row;
   const s = bench.selected;
-  if (s === null) return <span title={row.bench_said.detail ?? undefined}>{row.bench_said.value ?? PLACEHOLDER}</span>;
+  if (s === null) return <span title={unread?.detail ?? undefined}>{unread?.value ?? PLACEHOLDER}</span>;
   return (
     <span>
       {s.fitness?.point ?? PLACEHOLDER}{" "}
@@ -72,8 +72,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
 }
 
 function BenchLift({ row }: { row: HeadToHeadRow }) {
-  const said = row.bench_said;
-  if (row.bench.state !== "read") return <span title={said.detail ?? undefined}>{said.value}</span>;
+  if (row.unread) return <span title={row.unread.detail ?? undefined}>{row.unread.value}</span>;
   const lift = readPaired(row.bench.vs_origin);
   if (!lift.read) return <span title={lift.sentence}>{lift.label}</span>;
   return <span className={sideTone(lift.lift.side)}>{lift.lift.estimate.point}</span>;

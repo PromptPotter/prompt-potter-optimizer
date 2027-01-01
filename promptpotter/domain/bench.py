@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
-from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.money_text import usd_said
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
@@ -30,10 +29,10 @@ from promptpotter.domain.phases import (
     stop_reason_outcome,
 )
 from promptpotter.domain.round_ending import Reelection
-from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.units import lift_text, numbered
+from promptpotter.domain.units import level_text, lift_number, lift_text, numbered
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
@@ -334,20 +333,8 @@ class LiftCost(FrozenModel):
         return cls(lift_per_usd=lift / usd, absent=None)
 
 
-#: The one name of the figure a run ends on, read on the test set alone, and its one word while no test ran.
+#: What the test set alone says of one prompt, and its one word while no test ran.
 FINAL_RESULT, NOT_TESTED = "Final result", "not tested yet"
-
-
-def unread_words(state: ReadingState) -> str:
-    waits = state.kind is ReadingStateKind.WAITING or state is ReadingState.SKIPPED
-    return NOT_TESTED if waits else READING_STATE_INFO[state].label
-
-
-def unread_bench(state: ReadingState) -> Said:
-    """A bench not read, or read on another cycle: its state worded."""
-    info = READING_STATE_INFO[state]
-    tone: Tone = "warn" if info.fault else "quiet"
-    return Said(key="bench", tone=tone, label=FINAL_RESULT, value=unread_words(state), detail=info.sentence)
 
 
 type RaisedLimit = Literal["usd", "tokens", "rounds", "wall_clock_s"]
@@ -420,15 +407,10 @@ class BenchScore(FrozenModel):
         """Its final test is offered, to a reader who may answer now."""
         return self.offer is not None and self.refusal is None
 
-    def final(self, arm: ArmKey) -> str:
-        """*arm*'s final result in words, every surface's: the start's level, then its own on how many test questions;
-        else why it has none."""
-        own = next((r for r in (self.selected, self.origin) if r is not None and r.arm.key == arm), None)
-        if own is None:
-            # Passes that read, read other prompts.
-            return NOT_TESTED if self.state is ReadingState.READ else unread_words(self.state)
-        start = None if self.origin is None or self.origin.arm.key == arm else self.origin.fitness
-        return own.said if start is None else f"{start.point} → {own.said}"
+    @property
+    def untested(self) -> bool:
+        """Nobody has asked the test set, and nothing broke."""
+        return self.state.kind is ReadingStateKind.WAITING or self.state is ReadingState.SKIPPED
 
     @model_validator(mode="after")
     def _reads_where_both_passes_do(self) -> Self:
@@ -439,25 +421,65 @@ class BenchScore(FrozenModel):
         return self
 
 
-def bench_said(bench: BenchScore) -> Said:
-    """A campaign's final result in words, every surface's; one not read says why, or who sends its pass. An origin no
-    other prompt stands beside says it stands alone."""
-    own, pick = bench.origin, bench.selected
-    said = partial(Said, key="bench", tone="quiet", label=FINAL_RESULT)
-    if own is not None and (bench.state is ReadingState.NO_SELECTION or pick == own):
-        sub = "the start prompt: no other is selected to compare"
-        return said(value=bench.final(own.arm.key), sub=sub, detail=f"{own.n} of {bench.bench_size} asked were graded")
-    if own is not None and pick is not None:
-        lift = bench.vs_origin.lift("fitness")
-        moved = "—" if lift is None else lift.estimate.text
-        return said(
-            value=bench.final(pick.arm.key),
-            sub="the start prompt, then the winner, on the test set, which no round read",
-            detail=f"lift {moved}; {pick.graded_text}, {pick.n} of {bench.bench_size} asked were graded",
-        )
+def unread_bench(bench: BenchScore) -> Said:
+    """Why a compared campaign's bench reads no pair; an origin no other prompt stands beside says it stands alone."""
+    said, info = partial(Said, key="bench", tone="quiet", label=FINAL_RESULT), READING_STATE_INFO[bench.state]
+    if bench.origin is not None and bench.state is ReadingState.NO_SELECTION:
+        return said(value=bench.origin.said, detail="the start prompt: no other is selected to compare")
     if bench.refusal is PassRefusal.IN_FLIGHT:
         return said(value="running", detail=PASS_REFUSAL_INFO[bench.refusal])
-    unread = unread_bench(bench.state)
-    if bench.offer is None or not bench.waits:
-        return unread
-    return unread.model_copy(update={"detail": bench.offer.said})
+    detail = bench.offer.said if bench.offer is not None and bench.waits else info.sentence
+    return said(value=NOT_TESTED if bench.untested else info.label, detail=detail)
+
+
+class Asking(NamedTuple):
+    """The pass a run's score waits on, as far as it is: the start prompt's first, then the final test's."""
+
+    arm: str
+    scored: int
+    rows: int
+    level: Estimate | None
+
+
+def _between(read: Estimate | None) -> str | None:
+    if read is None or read.ci_lo is None or read.ci_hi is None:
+        return None
+    text = level_text if read.form == "level" else lift_number
+    return f"between {text(read.ci_lo, read.unit)} and {text(read.ci_hi, read.unit)}"
+
+
+def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: Asking | None) -> Said:
+    """THE score of a run, every surface's: the start's level, then the kept prompt's. Read on the test set once both
+    were asked it, on the training questions until then, which its `sub` says; *bench* is ``None`` where none was read."""
+    said = partial(Said, key="result", tone="quiet", label="Result")
+    if standing is None:
+        return said(value="—", detail=asking and f"{asking.scored} of {asking.rows} start questions answered")
+    if asking is not None and bench is not None and bench.refusal is PassRefusal.IN_FLIGHT:
+        point, detail = asking.level and asking.level.point, f"{asking.arm} is being asked the test set."
+        return said(value=f"{point or '—'} so far", sub=f"{asking.scored} of {asking.rows}", detail=detail)
+    if bench is not None and bench.origin is not None and bench.state in (ReadingState.READ, ReadingState.NO_SELECTION):
+        start, won = bench.origin, bench.selected
+        kept = won is not None and won.arm.key != start.arm.key
+        levels, notes = [start.fitness], [numbered(start.n, "test question")]
+        if won is not None and kept:
+            levels, notes = [start.fitness, won.fitness], [numbered(won.n, "test question")]
+            if (lift := bench.vs_origin.lift("fitness")) is not None:
+                notes.append(", ".join(filter(None, (f"Gain {lift.estimate.point}", _between(lift.estimate)))))
+            arm = pick if (pick := standing.selection) is not None and pick.key == won.arm.key else won.arm
+            notes.append(f"Winner: {arm.label}, round {arm.round}")  # Its name here: a pass may bear the parent's.
+    else:
+        kept = standing.selection is not None and standing.selection.round > 0
+        levels = [standing.start, standing.level] if kept else [standing.start]
+        read = numbered(None if levels[-1] is None else levels[-1].n, "training question")
+        notes = [f"From {read}" if (ends := _between(levels[-1])) is None else f"{ends.capitalize()}, from {read}"]
+        notes += ["Each round asks other questions"] if kept else []
+        said = partial(said, sub="estimate")
+        if bench is not None:
+            info, holds_none = READING_STATE_INFO[bench.state], bench.state is ReadingState.NO_HOLDOUT
+            unread = "This run has no test set" if holds_none else info.sentence.removesuffix(".")
+            notes.append("The test set has not been asked" if bench.untested else unread)
+            said = partial(said, tone="warn" if info.fault else "quiet")
+    if not kept and standing.rounds_closed:
+        notes.append("No prompt beat the start")
+    points = ("—" if level is None else level.point for level in levels)
+    return said(value=" → ".join(points), detail=". ".join(notes) + ".")

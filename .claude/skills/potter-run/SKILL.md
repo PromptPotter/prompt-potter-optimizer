@@ -57,7 +57,7 @@ ran to a campaign at $0 (`null` takes it out, `--label` renames it); `evidence`,
 (`--lookahead`, `set-sample-lookahead`) only when the person said so for this run, or told you to do it always.
 
 **Every ending states its next verb** (the readout's `cli:` line). **The final test is never
-sent unasked**: the ending's `Final result` line says its price, kept aside under the cap, and the command for each answer. Put
+sent unasked**: the ending's `Result` line says its price, kept aside under the cap, and the command for each answer. Put
 the three to the operator (`final-test` runs it, on a comparison root by root; `resume --max-usd` searches
 on; `final-test --skip` drops it), and until it ran say the result is not tested yet. `set-limits` answers the caps as
 ARMED, each against its own book (`ArmedCaps`, also `dashboard`'s `caps`): a raise past the account

@@ -14,7 +14,7 @@ from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.application.session import drawn_bank
-from promptpotter.domain.bench import NOT_TESTED, BenchScore, BenchTrigger, bench_said
+from promptpotter.domain.bench import NOT_TESTED, BenchScore, BenchTrigger, unread_bench
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -362,7 +362,7 @@ class HeadToHeadRow(StrictModel):
     spend_metered: MeteredSpend | None
     status: RunStatus
     bench: BenchScore
-    bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
+    unread: Said | None = Field(description="SERVED: why `bench` reads no pair; null where it reads one.")
     calls: int | None
     worked_s: float | None
 
@@ -746,7 +746,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
             status=campaign_status(stores, campaign),
             bench=bench,
-            bench_said=bench_said(bench),
+            unread=None if bench.state is ReadingState.READ else unread_bench(bench),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
         ),
