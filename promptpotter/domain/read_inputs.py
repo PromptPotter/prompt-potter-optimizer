@@ -146,8 +146,8 @@ class HierarchyInput(ReadInput):
 class CycleDashboardInput(CycleAddressed, ReadInput):
     """Live telemetry for the viewed cycle: the fold of its own ledger chain.
 
-    A cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP
-    it honours ``If-None-Match`` with a 304.
+    A cycle with no declared wiring answers its run state alone (`WarmingDashboard`), an absent one is
+    not found; over HTTP it honours ``If-None-Match`` with a 304.
     """
 
     series: str | None = Field(
