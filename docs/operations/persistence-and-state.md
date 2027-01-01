@@ -113,7 +113,7 @@ A failed cell's `ErrorCategory` and message land in the latest `rounds/round_NNN
 | Workflow | Command | Effect |
 |---|---|---|
 | Resume | `resume` | Continue the active cycle from its latest closed round. |
-| Rewind | `resume --from N` | Same `cycle_id`; rounds after N displaced; resume at N+1. Admissible only if round N closed. |
+| Rewind | `resume --from N` | Same `cycle_id`; rounds after N displaced; resume at N+1. Admissible only if round N closed and a round's questions are left unread: one a displaced round asked stays read. |
 | Operator rewind | `resume --rewind N` | Fork a sibling lifting rounds `0..N-1`, continue at N under the fork's start. |
 | Fork on divergence | `resume --on-divergence fork` | Mint a sibling cycle rooted at the divergent round and continue (`accept` runs on past it; `halt`, the default, stops). |
 
