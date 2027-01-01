@@ -22,6 +22,7 @@ from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, SendA
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, UngeneratedRequestError
 
 
@@ -96,15 +97,22 @@ async def _held(one: GraderAsk) -> str | None:
             return book.hold(send, ledger=None, waited=waited)
 
 
+def recorded_ask(stores: Stores, one: GraderAsk) -> MeterAmount | None:
+    """What *one*'s kept reply recorded, bought or replayed alike; ``None`` where none is kept or it reported no count."""
+    request, kept = one.request, stores.evaluator_reuse.banked(one.key)
+    assert isinstance(request, ChatRequest)
+    if kept is None or kept.usage is None:
+        return None
+    spent = recorded_reply(kept, node=one.part, kind="judge", provider=one.provider, model=request.model)
+    return NOTHING_METERED.plus(*(spend.amount for spend in spent))
+
+
 async def ask_amount(one: GraderAsk) -> MeterAmount:
-    """What sending *one* again is expected to cost, alike whether its reply was bought or replayed: what the kept
-    reply recorded, or the request's bound where none is kept or it reported no count."""
+    """What sending *one* again is expected to cost: `recorded_ask`, or the request's bound where that knows none."""
     request, store = one.request, account_stores(f"grader {one.part}")
     assert isinstance(request, ChatRequest)
-    kept = store.evaluator_reuse.banked(one.key)
-    if kept is not None and kept.usage is not None:
-        spent = recorded_reply(kept, node=one.part, kind="judge", provider=one.provider, model=request.model)
-        return NOTHING_METERED.plus(*(spend.amount for spend in spent))
+    if (recorded := recorded_ask(store, one)) is not None:
+        return recorded
     bound = await request_bound(store.root.home, openai_compat_spec(one.provider), one.provider, request)
     return MeterAmount(usd=bound.usd, tokens=bound.tokens)
 

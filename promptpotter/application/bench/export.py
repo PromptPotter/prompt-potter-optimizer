@@ -15,6 +15,7 @@ from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
 from promptpotter.domain.export import SentRequest, build_prompt_export, prompt_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.passes import BenchScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
@@ -75,6 +76,8 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
             said.append(
                 f"held out {held.point} {'of' if held.unit == 'rate' else 'over'} {read.n} row{'s' * (read.n != 1)}{beside}"
             )
+        elif not running and bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
+            said.append("not tested on unseen rows")
     skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"
     return prompt_text(prompts, strip_rendered_prompt(sent_with).laid_nodes, said, skill=skill)
 

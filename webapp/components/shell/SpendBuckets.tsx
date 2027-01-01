@@ -58,18 +58,8 @@ const COLUMNS: readonly Column<BucketRow>[] = [
   },
 ];
 
-function Fact({ label, value, className }: { label: string; value: string; className?: string }) {
-  return (
-    <div className={className}>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
-
 // The one breakdown of a cycle's spend: by bucket, then the served metered line with any cap line
-// beside it (`ServedDashboard.metered_line` / `cap_lines`, the CLI's stop line), then each kind
-// inside the cap or beside it.
+// beside it (`ServedDashboard.metered_line` / `cap_lines`, the CLI's stop line), then each kind.
 export function SpendBuckets({
   metered,
   meterLines,
@@ -96,21 +86,12 @@ export function SpendBuckets({
         </p>
       ))}
       <dl>
-        {lines
-          .filter((l) => l.counted)
-          .map((l) => (
-            <Fact key={l.key} label={l.label} value={l.metered} />
-          ))}
-        {lines
-          .filter((l) => !l.counted)
-          .map((l) => (
-            <Fact
-              key={l.key}
-              className="spend-buckets-beside"
-              label={`${l.label}, beside the cap`}
-              value={l.metered}
-            />
-          ))}
+        {lines.map((l) => (
+          <div key={l.key}>
+            <dt>{l.label}</dt>
+            <dd>{l.metered}</dd>
+          </div>
+        ))}
       </dl>
     </div>
   );

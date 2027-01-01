@@ -17,7 +17,6 @@ from promptpotter.domain.money_text import (
     usd_text,
 )
 from promptpotter.domain.spend import (
-    METER_KINDS,
     NOTHING_METERED,
     SEARCH_KINDS,
     SPEND_KIND_LABELS,
@@ -107,7 +106,8 @@ class MeteredSpend(StrictModel):
     total: SpendRow
     kinds: dict[TokenUsageKind, SpendRow]
     metered_usd: dict[TokenUsageKind, float] = Field(description="Each kind in the meter's units.")
-    counted_usd: float = Field(description="The kinds inside the caps, summed in the meter's units.")
+    counted_usd: float = Field(description="Every kind, summed in the meter's units: what the caps count.")
+    searched_usd: float = Field(description="What the search incurred: what a comparison's roots are held equal on.")
     replay_line: str | None = Field(
         description="The share of the search a replay served free; null where it incurred nothing."
     )
@@ -121,15 +121,11 @@ class MeteredSpend(StrictModel):
             meter=meter,
             total=SpendRow.of(whole),
             kinds={kind: SpendRow.of(own) for kind, own in kinds.items()},
-            metered_usd={kind: own.priced(meter).usd for kind, own in kinds.items()},
+            metered_usd={kind: own.metered(meter).usd for kind, own in kinds.items()},
             counted_usd=whole.metered(meter).usd,
+            searched_usd=incurred,
             replay_line=replay_text(saved / incurred) if incurred else None,
         )
-
-    @computed_field(description="The kinds inside the caps; every other is metered beside them.")  # type: ignore[prop-decorator]
-    @property
-    def counted(self) -> tuple[TokenUsageKind, ...]:
-        return METER_KINDS[self.meter]
 
     @computed_field(description="SERVED: `metered_usd` in dollars.")  # type: ignore[prop-decorator]
     @property
@@ -141,14 +137,13 @@ class MeteredSpend(StrictModel):
     def billed_beside_incurred(self) -> str:
         return " · ".join(filter(None, (self.total.said, self.replay_line)))
 
-    @computed_field(description="Each kind in the meter's units: those inside the caps, then those beside.")  # type: ignore[prop-decorator]
+    @computed_field(description="Each kind in the meter's units, a comparison's search summed beside them.")  # type: ignore[prop-decorator]
     @property
     def buckets_line(self) -> str:
-        said = {kind: f"{label.lower()} {self.metered_usd_text[kind]}" for kind, label in SPEND_KIND_LABELS.items()}
-        inside = " · ".join(words for kind, words in said.items() if kind in self.counted)
-        beside = " · ".join(words for kind, words in said.items() if kind not in self.counted)
-        counted = f"{CEILING_METER_LABELS[self.meter]} {usd_text(self.counted_usd)}: {inside}"
-        return f"{counted} — beside: {beside}" if beside else counted
+        kinds = " · ".join(f"{word.lower()} {self.metered_usd_text[kind]}" for kind, word in SPEND_KIND_LABELS.items())
+        said = f"{CEILING_METER_LABELS[self.meter]} {usd_text(self.counted_usd)}: {kinds}"
+        searched = f"{METERED_FIGURE_WORDS['searched']} {usd_text(self.searched_usd)}"
+        return f"{said} — {searched}" if self.meter == "incurred" else said
 
 
 class BilledSpend(FrozenModel):
@@ -184,8 +179,6 @@ class StopSpend(FrozenModel):
     cap: Budget
     # What its run joined its campaign with; on any other axis it drew on the caps.
     purse: Budget
-    # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
-    resume_holds: MeterAmount | None = None
 
     def counted_words(self, axis: MoneyAxis, kept: MeterAmount) -> str:
         """The stop of a purse spent on *axis*, in the count it files, by part, on every axis it bounds, and what of it the
@@ -194,27 +187,24 @@ class StopSpend(FrozenModel):
         on, count = (self.purse, self.cycle) if own else (self.cap, self.campaign)
         said = count_text(count, meter, on=on)
         aside = budget_text(Budget(**dict(kept)), on=on)
-        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the winner's held-out rows"
+        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the held-out test"
         return (
             f"the {'budget its run brought' if own else 'campaign cap'} of {budget_text(on)} counted {said}{kept_said}"
         )
 
     def raise_words(self) -> str:
-        """The cap a resume runs another cell under, on each axis it bounds: past what the campaign counts and what a
-        resume holds before a cell, its next call must fit whole. Not known where a count is."""
-        cap, holds = self.cap, self.resume_holds or MeterAmount()
-        taken = self.campaign.billed.plus(self.campaign.unreported).plus(holds)
+        """The cap a resume goes on under, on each axis it bounds: it leaves the search what this one gave the whole run,
+        past what the campaign counts and what the resume sets aside again. Where the count is not known, none."""
+        cap, aside = self.cap, self.campaign.set_aside
+        taken = self.campaign.billed.plus(self.campaign.unreported).plus(aside)
         if (left := cap.less(taken)) is None:
             return "the cap a resume needs to run another cell is not known"
         if self.purse.named and not left.run_out:
             return f"a resume draws on the {budget_text(left, on=cap)} the campaign's cap has left"
-        again = (
-            ""
-            if holds == NOTHING_METERED
-            else f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the bench again,"
-        )
-        need = budget_text(Budget(**dict(taken)), on=cap)
-        return f"a cap past {need}{again} by the most its next call may cost lets a resume run another cell"
+        raised = budget_text(Budget(**dict(MeterAmount(usd=cap.usd, tokens=cap.tokens).plus(taken))), on=cap)
+        kept = budget_text(Budget(**dict(aside)), on=cap)
+        beside = "" if aside == NOTHING_METERED else f", beside the {kept} set aside for the final test"
+        return f"a cap of {raised} leaves a resume {budget_text(cap)} again{beside}"
 
     def meter_lines(self) -> list[str]:
         """The metered line, the cycle's count, then a line per cap the CAMPAIGN's count (every

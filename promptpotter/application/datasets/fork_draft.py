@@ -17,7 +17,7 @@ from promptpotter.application.datasets.draft_campaign import new_draft, owned_dr
 from promptpotter.application.datasets.draft_patch import laid_start
 from promptpotter.application.datasets.origin_readiness import OriginReadiness
 from promptpotter.application.intelligence.earned_blocks import pool_entries
-from promptpotter.application.jobs.launcher.admission import refuse_money, sends_on
+from promptpotter.application.jobs.launcher.admission import sends_on
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     cycle_config,
@@ -46,9 +46,8 @@ from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls, lay_nodes
 from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError, OperatorInputError, PotterError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
 
 def _beneath(
@@ -193,13 +192,7 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
     cut = held_cut(draft)
     at = stores.campaigns.campaign_cycle(cut.hop)
     forked = fork_lay(stores, at, cut)
-    config, refused = forked.cycle.config, None
-    ask, permitted = fork_ask(stores, at, forked, cut), permitted_models(stores, at.campaign)
-    try:
-        refuse_money(stores, [ask])
-    except PotterError as barred:
-        refused = Refusal.of(barred)
-    paid = paying(stores, forked)
+    config, permitted, paid = forked.cycle.config, permitted_models(stores, at.campaign), paying(stores, forked)
     rows = setup_rows(draft, config, below=config.evaluator, stated=None, paid_by=paid)
     line, named = at.campaign.label or at.campaign.dataset_name, named_candidate(cut)
     if named is not None:
@@ -226,7 +219,6 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
         mode=None,
         dependencies=[],
         readiness=OriginReadiness(gaps=()),
-        launch_refusal=refused,
         recap=f"A fork of {line}: PromptPotter will go on from round {cut.round}, the earlier rounds kept."
         if cut.keep_rounds
         else f"A fork of {line}: PromptPotter will start over beside it, from the prompt held here.",

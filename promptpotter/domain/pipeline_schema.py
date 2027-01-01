@@ -12,6 +12,7 @@ from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
+    WHO_ANSWERS_KEYS,
     CallPatch,
     NodeCall,
     NodeChain,
@@ -1255,7 +1256,7 @@ class PipelineSchema(FrozenModel):
         for n in self.declared_nodes:
             params: list[NodeConfigParam] = []
             current = n.current_config.laid_keys()
-            resolved = laid.document.get(n.name, current)
+            resolved = laid.document.get(n.name, {} if declared else current)
             # `param_keys_held` joins: a closed axis unset in `current_config` otherwise leaves the surface.
             keys = n.param_keys | n.param_keys_held | set(current) | set(n.prompt_fields)
             if n.name == carrier and self.available_models and not model_declared:
@@ -1294,7 +1295,10 @@ class PipelineSchema(FrozenModel):
                             **row.knob,
                         },
                         key=key,
-                        value=runs_at(n, key, resolved),
+                        # Who answers is named, never its backend's default (`refuse_unowned_models`).
+                        value=None
+                        if n.is_llm and key in WHO_ANSWERS_KEYS - resolved.keys()
+                        else runs_at(n, key, resolved),
                         never_axis=never,
                         movable_by=movable,
                         source=laid.stamps.get((n.name, key), "unset"),

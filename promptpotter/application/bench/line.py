@@ -2,25 +2,29 @@
 
 from collections.abc import Collection, Container, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.jobs.launcher.admission import campaign_refusal, refuse_money, resume_ask
+from promptpotter.application.jobs.launcher.admission import admitted_budgets, campaign_refusal, resume_ask
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
-from promptpotter.application.scoring.replies import ask_amount
-from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount
+from promptpotter.application.scoring.replies import ask_amount, recorded_ask
+from promptpotter.application.scoring.sample_measurement import measured_cell_price, node_figures, recorded_amount
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
+    HELD_OUT_SHARE,
     PASS_REFUSAL_INFO,
+    RAISED_LIMIT_INFO,
     BenchCurve,
+    BenchOffer,
     BenchReading,
     BenchScore,
     BenchSubject,
@@ -30,9 +34,11 @@ from promptpotter.domain.bench import (
     OwnLevel,
     PassRefusal,
     PassStop,
+    RaisedLimit,
     bench_split,
 )
-from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
+from promptpotter.domain.campaign import Campaign, CampaignCycle, Compare, worked_seconds
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
@@ -75,7 +81,7 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
+from promptpotter.domain.spend import NOTHING_METERED, Budget, MeterAmount, usd_sum
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -91,12 +97,12 @@ from promptpotter.infrastructure.store.archive_queries import bench_reads
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import DiagnosticError
+from promptpotter.shared.errors import ConflictError, DiagnosticError
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle
-    from promptpotter.application.session import Session
+    from promptpotter.application.session import Launch, Session
 
 
 class OnePass(NamedTuple):
@@ -428,6 +434,14 @@ def _read_bench(
     if state is ReadingState.PENDING:
         # A pass a pause cut is owed by whoever sends the line's next one, as if it was never sent.
         state = unsent
+    offer, refusal = None, line.refusal(bench_size, state)
+    if state is ReadingState.NOT_ASKED:
+        filed = stores.campaigns.state(at.hop, CycleState.facts).bench
+        if filed is not None and filed.state is ReadingState.SKIPPED:
+            state = ReadingState.SKIPPED
+        elif refusal is None and run.ending is not None and outcome is not StopOutcome.PAUSED:
+            graded = origin is not None and origin.reading is not None
+            offer = _offer(stores, at, evaluator, bench_size, ending=run.ending, graded=graded)
 
     pairs = _bench_pairs(at.hop, drawn, evaluator)
     reference, member = (_bench_member(pairs, held, drawn.dataset_hash) for held in (origin, selected))
@@ -440,7 +454,8 @@ def _read_bench(
         vs_origin = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH, instrument_id=drawn.instrument_id)
     lift = vs_origin.headline.estimate.value if isinstance(vs_origin, ReadPair) else None
     return BenchScore(
-        refusal=line.refusal(bench_size, state),
+        refusal=refusal,
+        offer=offer,
         bench_size=bench_size,
         evaluator_id=evaluator.id,
         subject=subject,
@@ -598,6 +613,8 @@ def reserve_selection_pass(cycle: Cycle) -> None:
     aside = book.count().set_aside
     if not aside.usd:
         return
+    # Neither pass of a `manual` line was sent, and its set-aside opened at two of the origin's.
+    origin = 0.0 if cycle.bench_passes is not None else (cycle.aside.usd or 0.0) / 2
     costs = [
         cost
         for cell in cycle.selection.results
@@ -610,9 +627,9 @@ def reserve_selection_pass(cycle: Cycle) -> None:
         else 1
     )
     usd = selection_set_aside(passes, len(cycle.session.drawn.bench), costs)
-    if usd is not None and usd > aside.usd:
-        tokens = None if aside.tokens is None else round(aside.tokens * usd / aside.usd)
-        book.set_aside(usd, tokens, paid_by=cycle.session.cells_paid_by(cycle.session.pipeline_params))
+    if usd is not None and (whole := origin + usd) > aside.usd:
+        tokens = None if aside.tokens is None else round(aside.tokens * whole / aside.usd)
+        book.set_aside(whole, tokens, paid_by=cycle.session.cells_paid_by(cycle.session.pipeline_params))
 
 
 def selection_sends[M](
@@ -704,12 +721,93 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
     """What the search of the closing cycle's line has incurred by now, and the worked seconds of each launch it ended
     and of this one to now."""
     stores, hop, clock = session.store, session.hop, held(run_scope().launch_clock, LaunchClock)
-    spent = stores.campaigns.spend(hop, LINE_SPEND).spend.metered("search_incurred")
+    spent = stores.campaigns.spend(hop, LINE_SPEND).spend.searched
     closing = launch_clock_record(stores, hop, clock, utcnow_iso(), phases)
     return LineOutlay(
         search_usd=None if spent.floor else spent.usd,
         worked_s=worked_seconds([*stores.campaigns.read(hop, LAUNCH_CLOCKS), closing]),
     )
+
+
+def _pass_price(stores: Stores, evaluator: Evaluator, sheet: CellSheet, rows: int) -> MeterAmount | None:
+    """What a pass over *rows* rows is expected to cost at the mean of what *sheet*'s cells and their graders' replies
+    recorded, a replayed cell priced as a bought one, never at the most one may cost; ``None`` where none was priced."""
+    each: list[MeterAmount] = []
+    for facts in (cell.facts for cell in sheet.cells if cell.facts.pipeline.sends):
+        parts = [recorded_amount(facts, None), *(recorded_ask(stores, one) for one in evaluator.asks(facts))]
+        known = [part for part in parts if part is not None and part.usd is not None]
+        if len(known) == len(parts):
+            each.append(NOTHING_METERED.plus(*known))
+    if not each or (whole := NOTHING_METERED.plus(*each)).usd is None:
+        return None
+    share = rows / len(each)
+    return MeterAmount(usd=whole.usd * share, tokens=None if whole.tokens is None else round(whole.tokens * share))
+
+
+def held_out_passes(config: CampaignConfig, rounds: int | None) -> int | None:
+    """The most passes over its held-out rows a run's limit covers in *rounds*, sent by its trigger or on a press: the
+    start prompt's, and one for each pick its end grades; ``None`` where nothing bounds them."""
+    # A start no round follows is what it elects, so one pass grades both.
+    each = config.bench_trigger == "every_adoption" or rounds == 0
+    return 2 if not each else None if rounds is None else 1 + rounds
+
+
+def held_out_paid(session: Launch, budget: Budget, rows: int) -> int:
+    """How many of its *rows* held out `HELD_OUT_SHARE` of *budget* pays for in every pass (`held_out_passes`, the two it
+    is sure of where nothing bounds them), at the archive's price of a cell: all of them where it holds none."""
+    cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+    usd = budget.usd
+    if not rows or usd is None or cell is None:
+        return rows
+    paid = HELD_OUT_SHARE * usd / (held_out_passes(session.bound_resolution.cycle.config, budget.rounds) or 2)
+    return rows if paid >= rows * cell.usd else max(1, int(paid / cell.usd))
+
+
+def cut_to_price(session: Session) -> Session:
+    """*session* with its held-out rows cut by `held_out_paid`, its start's answers the first price the archive may hold,
+    and the cut filed as its draw. A root others stand beside keeps the rows they share, as a seat keeps its panel's."""
+    campaigns, held = session.store.campaigns, session.drawn
+    joined = campaigns.standing(session.campaign)
+    if session.seat or session.hop != session.campaign.root_hop:
+        return session
+    if joined is not None and len(campaigns.roots(joined.campaign_name).ids) > 1:
+        return session
+    rows, config = len(held.bench), session.bound_resolution.cycle.config
+    drawn = held.asking(held_out_paid(session, session.run_budget(), rows), seed=config.run_seed)
+    if len(drawn.bench) == rows:
+        return session
+    append_record(drawn_partition(campaigns, session.hop).asking(drawn.bench))
+    return replace(session, drawn=drawn)
+
+
+def untested_price(session: Session, origin: CellSheet) -> MeterAmount | None:
+    """What the two held-out passes a `manual` line sends only when asked cost at what its *origin*'s cells did; ``None``
+    where nothing priced one, it holds no rows out, does not hold its campaign's line, or skipped the test."""
+    stores, rows = session.store, len(session.drawn.bench)
+    filed = stores.campaigns.state(session.hop, CycleState.facts).bench
+    if not rows or (filed is not None and filed.state is ReadingState.SKIPPED):
+        return None
+    if stores.campaigns.live_cycle(session.campaign.root_hop) != session.hop:
+        return None
+    price = _pass_price(stores, session.evaluator, origin, rows)
+    return None if price is None else price.plus(price)
+
+
+def _offer(
+    stores: Stores, at: CampaignCycle, evaluator: Evaluator, rows: int, *, ending: StopReason, graded: bool
+) -> BenchOffer:
+    """The test a line ended on *ending* was not sent, at what its own rounds measured a cell of each prompt it asks;
+    the origin's pass is left out where it stands *graded*."""
+    rounds = closed_rounds(stores, at.hop, evaluator)
+    picked = declared_selection(rounds)
+    asked = [] if graded else [rounds[0].results]
+    if picked.head.individual.id != rounds[0].head.individual.id:
+        asked.append(picked.results)
+    prices = [_pass_price(stores, evaluator, sheet, rows) for sheet in asked]
+    usd = usd_sum(*(None if price is None else price.usd for price in prices))
+    named = {act.field for act in STOP_REASON_INFO[ending].next_acts}
+    raises: RaisedLimit = next((axis for axis in RAISED_LIMIT_INFO if f"budget.{axis}" in named), "usd")
+    return BenchOffer(usd=usd, compared=isinstance(at.campaign.declaration.purpose, Compare), raises=raises)
 
 
 async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoint) -> MeterAmount:
@@ -857,7 +955,7 @@ def refuse_verify(stores: Stores, at: CampaignCycle) -> None:
         refused = PassRefusal.IN_FLIGHT if run.passing else PassRefusal.SELECTING if run.selecting else None
     if refused is not None:
         raise DiagnosticError(PASS_REFUSAL_INFO[refused])
-    refuse_money(stores, [resume_ask(stores, at)])
+    admitted_budgets(stores, [resume_ask(stores, at)])
 
 
 def _refused(stores: Stores, campaign: Campaign) -> PassRefusal | None:
@@ -870,3 +968,13 @@ def declare_line_bench(stores: Stores, at: CampaignCycle, *, ending: StopReason 
     score = cycle_bench(stores, at, ending=ending)
     append_record(BenchScoredRecord(bench=score))
     return score
+
+
+def skip_line_bench(stores: Stores, at: CampaignCycle) -> BenchScore:
+    """The offer of *at*'s final test, declined on its ledger: a resume keeps it so, and sets nothing aside for it."""
+    if not (score := cycle_bench(stores, at)).waits:
+        raise ConflictError("No final test waits for an answer on this run, so there is none to skip.")
+    unread = score.vs_origin.model_copy(update={"state": ReadingState.SKIPPED})
+    skipped = score.model_copy(update={"state": ReadingState.SKIPPED, "offer": None, "vs_origin": unread})
+    stores.campaigns.append(at.hop, BenchScoredRecord(bench=skipped))
+    return skipped

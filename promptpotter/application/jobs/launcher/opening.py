@@ -9,6 +9,7 @@ from functools import partial
 from types import TracebackType
 from typing import Self
 
+from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
@@ -117,6 +118,7 @@ def open_spend_book(
         meters=meters,
         opened=opened,
         standing=partial(stores.campaigns.read_standing_budget, hop) if live and hop else None,
+        tier=tier_ceiling(stores),
     )
 
 

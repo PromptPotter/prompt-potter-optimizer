@@ -252,11 +252,10 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
             assert (reserve.usd, reserve.tokens) == pytest.approx(door.reserves), (
                 f"door {n}: the coupon held back another amount than it has left for the run"
             )
-    # A compare arm's bench sends its meter leaves uncounted still draw the coupon's reserve; an
-    # unpriced one never goes out.
+    # A compare arm's bench sends draw the coupon's reserve; an unpriced one never goes out.
     send = SendBound(input_tokens=1, output_tokens=1, usd=0.04)
     compared = CycleEventLog(tmp_path / "compared.jsonl")
-    graded = spend_book(None, usd_reserve=0.05, meters="search_incurred", metered_on=compared.path)
+    graded = spend_book(None, usd_reserve=0.05, meters="incurred", metered_on=compared.path)
     compared.append(sent_call(_charges(), compared.path, 0.03, kind="bench", parent=graded.hold_id))
     with pytest.raises(HostAllowanceExhaustedError):
         graded.hold(SendAsk(_BENCH, send, "host"), ledger="b")
