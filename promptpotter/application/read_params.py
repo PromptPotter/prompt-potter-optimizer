@@ -12,10 +12,10 @@ import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from types import UnionType
-from typing import Any, ClassVar, Literal, Self, get_args, get_origin
+from typing import Any, ClassVar, Literal, get_args, get_origin
 from urllib.parse import parse_qsl, unquote
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 from pydantic_core import to_json
 
 from promptpotter.application import account, cycle_files
@@ -34,7 +34,7 @@ from promptpotter.application.backend_listing import (
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading, launched_jobs, owned_command, read_command
-from promptpotter.application.commands.launching import UNSENT_LOOKAHEAD, fork_preview, start_preview
+from promptpotter.application.commands.launching import fork_preview, start_preview
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
@@ -115,7 +115,6 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
-    CYCLE_ADDRESS_CHARS,
     CampaignAddressed,
     CycleAddressed,
     DraftAddressed,
@@ -124,6 +123,7 @@ from promptpotter.domain.command_payloads import (
     StartCheckinPayload,
 )
 from promptpotter.domain.cycle_paths import (
+    CYCLE_ADDRESS_CHARS,
     CycleAddress,
     CyclePath,
     Subject,
@@ -892,32 +892,18 @@ class DraftParams(
 
 
 class StartPreviewParams(
-    StartCheckinPayload,
+    DraftAddressed,
     ReadParams,
     read=ReadKind.DRAFT_START_PREVIEW,
     route="/drafts/{draft_id}/start-preview",
     framing="hashed",
     logs=_entries,
-    method="POST",
 ):
-    """The `start-checkin` press of this ask and what it costs, priced on the source its Start opens. Refused where the
-    Start's read refuses. A look-ahead its form holds beside several roots is left out of the press and said `unsent`.
-
-    A read despite the POST: no LLM call is made and nothing is started.
-    """
-
-    @model_validator(mode="after")
-    def _roots_are_one_act(self) -> Self:
-        # The press's own rule, asked of the press `answer` builds: the form's look-ahead is no refusal here.
-        return self
+    """What this draft's Start costs under the roots and limits it holds, priced on the source that Start opens. Refused
+    where the Start's read refuses; no LLM call is made and nothing is started."""
 
     async def answer(self, caller: Caller) -> StartPreview:
-        held = {name: getattr(self, name) for name in StartCheckinPayload.model_fields}
-        if unsent := self.lookahead is not None and len(self.roots) > 1:
-            held["lookahead"] = None
-        preview = await start_preview(caller.stores, OperatorInputError.validating(StartCheckinPayload, held))
-        preview.unsent = [UNSENT_LOOKAHEAD] if unsent else []
-        return preview
+        return await start_preview(caller.stores, StartCheckinPayload(draft_id=self.draft_id))
 
 
 class MintPreviewParams(
