@@ -17,7 +17,6 @@ from promptpotter.domain.paired_reading import (
     Coverage,
     CoverageState,
     Estimate,
-    EstimatorSpec,
     FlipCounts,
     Measurand,
     MeasurandKind,
@@ -171,7 +170,7 @@ class RoundPairs(FrozenModel):
         )
         # A cell that states the headline and not another measurand is left out of that one's lift alone.
         lifts = [
-            _lift(measurand, [on_a[k] for k in stated], [on_b[k] for k in stated], ROUND_LIFT_SPEC)
+            _lift(measurand, [on_a[k] for k in stated], [on_b[k] for k in stated])
             for measurand, on_a, on_b in zip(measurands, values_a, values_b, strict=True)
             if len(stated := [k for k in scored if k in on_a and k in on_b]) >= 2
         ]
@@ -257,8 +256,8 @@ class ArmsReading(NamedTuple):
 
     differences: dict[str, float]
     lift: MeasuredLift | None
-    se_clustered: float | None
-    se_naive: float | None
+    # (clustered SE / the SE were every replicate pairing independent)², unknown where either is.
+    design_effect: float | None
 
 
 def read_arms(
@@ -276,14 +275,13 @@ def read_arms(
     means = [[fmean(values) for values in side] for side in by_cell]
     differences = {k: hi - lo for k, lo, hi in zip(keys, *means, strict=True)}
     if len(keys) < 2:
-        return ArmsReading(differences, None, None, None)
-    pairs = [(x, y) for xs, ys in zip(*by_cell, strict=True) for x in xs for y in ys]
-    return ArmsReading(
-        differences,
-        mean_lift(measurand, means[0], means[1], pooled=len(a) > 1 or len(b) > 1),
-        mean_se([hi - lo for lo, hi in zip(*means, strict=True)]),
-        mean_se([y - x for x, y in pairs]),
-    )
+        return ArmsReading(differences, None, None)
+    # A mean over replicates lies between 0 and 1, so the t reads it; over one it IS that cell, as declared.
+    binary = measurand.binary and len(a) == len(b) == 1
+    lift = _lift(measurand.model_copy(update={"binary": binary}), *means)
+    naive = mean_se([y - x for xs, ys in zip(*by_cell, strict=True) for x in xs for y in ys])
+    clustered = lift.estimate.se
+    return ArmsReading(differences, lift, None if clustered is None or naive is None else (clustered / naive) ** 2)
 
 
 class FlippedCells[K](NamedTuple):
@@ -333,21 +331,13 @@ def origin_floor(rows: CellSheet) -> ConstantFloor | None:
         return None
     constant, fitness = constant_answer(truth), rows.part("fitness")
     against, own = [constant.score(c) for c in paired], [c.value(fitness) for c in paired]
-    lift = _lift(grade_measurands(rows.evaluator)[0], against, own, ROUND_LIFT_SPEC)
+    lift = _lift(grade_measurands(rows.evaluator)[0], against, own)
     return ConstantFloor(label=constant.label, lift=lift)
 
 
-def mean_lift(measurand: Measurand, a_values: list[float], b_values: list[float], *, pooled: bool) -> MeasuredLift:
-    """Per-cell means: where one *pooled* replicates it lies between 0 and 1, so the t reads it;
-    where every mean is a single cell it IS that cell, and the measurand's declaration stands."""
-    if pooled:
-        measurand = measurand.model_copy(update={"binary": False})
-    return _lift(measurand, a_values, b_values, ROUND_LIFT_SPEC)
-
-
-def _lift(measurand: Measurand, a_values: list[float], b_values: list[float], spec: EstimatorSpec) -> MeasuredLift:
+def _lift(measurand: Measurand, a_values: list[float], b_values: list[float]) -> MeasuredLift:
     n = len(a_values)
-    mean, lo, hi, p, se = paired_mean_t(b_values, a_values, alpha=spec.alpha)
+    mean, lo, hi, p, se = paired_mean_t(b_values, a_values, alpha=ROUND_LIFT_SPEC.alpha)
     assert lo is not None and hi is not None and p is not None
     floor = p_floor(b_values, a_values)
     signed = (within_value_set(v, TWO_VALUES) if measurand.binary else v for v in (b_values, a_values))
@@ -360,7 +350,7 @@ def _lift(measurand: Measurand, a_values: list[float], b_values: list[float], sp
         rate_a=sum(a_values) / n,
         rate_b=sum(b_values) / n,
         estimate=Estimate(value=mean, ci_lo=lo, ci_hi=hi, n=n, se=se, unit=measurand.unit, form="lift"),
-        side=interval_side(mean, max(p, floor), spec.alpha),
+        side=interval_side(mean, max(p, floor), ROUND_LIFT_SPEC.alpha),
         p_value=max(p, floor),
         p_floor=floor,
         flips=FlipCounts(gained=gained, lost=lost, unchanged=n - gained - lost),

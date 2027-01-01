@@ -69,7 +69,6 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
   const { ask, onAsk, view, onView } = controls;
   const metric = ask.metric ?? "";
   const readable = evidence.subjects_read > 0;
-  const comparability = evidence.comparability;
   const hasBranch = evidence.branch_subjects > 0;
   return (
     <div className="ev-detail">
@@ -96,11 +95,7 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
         <EvidenceSaid evidence={evidence} keys={(k) => k === "unread"} />
         {readable ? (
           <>
-            {comparability.verdict === true ? (
-              <p className="note-info">{comparability.note}</p>
-            ) : (
-              <Said tone="warn" label={comparability.note} />
-            )}
+            <EvidenceSaid evidence={evidence} keys={(k) => k === "levels"} />
             <EvidenceCharts evidence={evidence} view={view} inkOf={inkOf} />
             <Coverage evidence={evidence} />
             <p className="note-lede">

@@ -184,6 +184,10 @@ One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and
   fact: the dataset's version, origin and optimizer both apart, a search not fenced, the ruler version, the budget with its
   clamps, `bench_trigger`, the `goal`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
 
+**Two questions, one list of reasons** (`GuardDifference`): "this lift" is the two tiers above; "these levels" asks
+whether two levels read down one column, and only `LEVEL_DIFFERENCES` answer it. A lift can stand where the levels do
+not. The pairwise table pairs points of one search, so two campaigns meet in the head-to-head alone.
+
 A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns
 alike in origin, treatment, declared run seed, draw and the rows they drew are one measurement: the older counts, the other is named.
 
