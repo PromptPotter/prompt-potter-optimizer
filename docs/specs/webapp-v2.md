@@ -169,9 +169,3 @@ Central pieces come first. Each served field lands in the step whose client-side
 - **The rest.**
   - The feed-driven re-ask stays untouched, and I1–I12 hold.
   - An old deep link goes through the `retired` refusal, never a second reader.
-
-## Owed to the Plot
-
-`Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
-
-The config-edit overlay, which only turns numbers into `?`, goes.

@@ -66,7 +66,7 @@ An old way that stands beside its replacement leaves with the event named here, 
 |---|---|
 | the rehearsal of a landing from the last release (`potter/upgraded`) | the last release's homes; it is pointed at the newest one at each release, so it is never more than one release old |
 | the word to a box older than the last release (`update.sh`, `install-service.sh`) | a box that skipped a release |
-| `Refund` lines in an account's book, and `grant.json` | files a reset keeps: each standing book and grant is looked at once, then the reader goes |
+| `Refund` lines in an account's book, and `grant.json` | files a landing keeps: each standing book and grant is looked at once, then the reader goes |
 
 **When another program has changed.**
 

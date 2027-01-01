@@ -53,13 +53,14 @@ export function settingValue({ kind, scale = 1 }: Setting, text: string): unknow
 export const settingRefusal = (row: Setting) => (text: string): string | null => {
   const n = settingValue(row, text);
   if (n === null || row.options?.includes(text.trim())) return null;
-  const { integer, scale = 1, minimum: least, maximum: most, exclusive_minimum: above } = row;
+  const { integer, scale = 1, minimum: least, maximum: most, exclusive_minimum: above, exclusive_maximum: below } = row;
   let should: string;
   if (typeof n !== "number") should = "a number";
   else if (integer && !Number.isInteger(n)) should = "a whole number";
   else if (least != null && n < least) should = `${least / scale} or more`;
   else if (most != null && n > most) should = `${most / scale} or less`;
   else if (above != null && n <= above) should = `more than ${above / scale}`;
+  else if (below != null && n >= below) should = `less than ${below / scale}`;
   else return null;
   return `“${text}” should be ${should}`;
 };

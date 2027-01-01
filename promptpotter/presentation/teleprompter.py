@@ -5,7 +5,7 @@ import concurrent.futures
 import contextlib
 import logging
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, override
 
@@ -39,9 +39,9 @@ from promptpotter.domain.spend import Budget
 logger = logging.getLogger(__name__)
 
 
-def compile_loop(**knobs: Any) -> ConfigPatch:
-    """The knobs a compile sets, laid over `defaults.yaml` as its definition will be: refused here."""
-    loop: ConfigPatch = ConfigPatch.model_validate({"optimization": knobs})
+def compile_loop(*, goal: Mapping[str, Any] | None = None, **knobs: Any) -> ConfigPatch:
+    """The goal and the knobs a compile sets, laid over `defaults.yaml` as its definition will be: refused here."""
+    loop: ConfigPatch = ConfigPatch.model_validate({"optimization": knobs} | ({} if goal is None else {"goal": goal}))
     root = entry_root()
     ConfigLayers.over_defaults(root, loop.stated).config(root)
     return loop
