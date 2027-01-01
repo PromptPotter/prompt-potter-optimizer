@@ -9,7 +9,7 @@ Finished: `arc/nx-compare2` at `682cbbad`, one commit on `origin/base/roots87` (
 | # | before | after |
 |---|---|---|
 | 1, 2 | ends of capo and gepa: −0.238 on 21 search cells, beside the test rows' own contrast | the test rows alone; no cross-campaign pair (five campaigns: 10 pairs → 0) |
-| 3 | 2 "replicate" sentences, one over starts `fd32fb` and `c54368` | 1, the true one; false replicate 1 → 0 |
+| 3 | 2 "replicate" sentences, one (`fbabfaab`, the census's `5856b222`) over the foreign campaign and root `potter`, two starts | 1, the true one (`186290d3`); false replicate 1 → 0 |
 | 5 | silent (read off the code) | `dataset_hash` named (one row's bank moved by hand in a probe; no leg has two versions) |
 | 6 | "Comparability NO" beside a served verdict | "These levels …" and "This lift, …" |
 | 7 | 10 Holm tests beside the contrast's 1 | 1 |
@@ -24,7 +24,7 @@ Finished: `arc/nx-compare2` at `682cbbad`, one commit on `origin/base/roots87` (
 - "Comparability NO — … several datasets …" → "These levels do not compare: the searches drew different rows, so each saw other questions."
 - A note per row ("Do not compare this level …", "Measured on …") → "These levels stand apart: (names)." with the same reason.
 - "`dataset_hash`: … could learn from training questions another never had" → "This lift, `dataset_hash`: the searches drew different rows, so each saw other questions"; every note of a guard opens "This lift,".
-- "Arm 5856b222 ran 2 times" → "Arm 5856b222 on c54368 ran 2 times" (the start is named).
+- "Arm 186290d3 ran 2 times" → "Arm 186290d3 on 15e5b3 ran 2 times" (the start is named).
 - "One subject read — a pairwise comparison needs two." → "This table needs two points of one search. Campaigns compare in the head-to-head."
 
 **What a user notices.** The pairwise table holds one search's points. A pinned *candidate* of another campaign pairs with nothing and does not join the head-to-head: pin its campaign or cycle. Levels from two draws or dataset versions now say they do not compare. Seen on the built page (Leader, two pins): no failed request. REST, terminal and MCP lose `comparability`, `replicates`, `comparable_note`, `cycle.arm_id`, `subjects[].models`.
