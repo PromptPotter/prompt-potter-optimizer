@@ -1,11 +1,10 @@
 import math
 from collections import Counter
 from collections.abc import Mapping
-from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field
 
-from promptpotter.application.datasets.loaders import sets_had
+from promptpotter.application.evidence.head_to_head import GuardDifference
 from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY, MetricSpec, catalogue_for
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
@@ -17,29 +16,14 @@ from promptpotter.domain.paired_reading import CellSetName, Measurand, Measurand
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.units import MeasurandUnit, level_text
-from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
 ORDER_CONFOUND_RHO = 0.9
 
-ComparabilityReason = Literal["one_ruler", "rulers_differ", "ruler_unstamped", "datasets_differ"]
 
-
-class SubjectMember(NamedTuple):
-    rows: MemberRows
-    masked: bool
-
-
-def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> PairedReading:
-    pairs = RoundPairs(path=a.rows.address.path, instrument_id=a.rows.instrument_id, measurands=())
-    return pairs.read(
-        a.rows,
-        b.rows,
-        cell_set=CellSetName.MEASURED_BY_BOTH,
-        cells=None,
-        measurands=[measurand],
-        masked=a.masked or b.masked,
-    )
+def pair_subjects(a: MemberRows, b: MemberRows, measurand: Measurand, *, masked: bool) -> PairedReading:
+    pairs = RoundPairs(path=a.address.path, instrument_id=a.instrument_id, measurands=())
+    return pairs.read(a, b, cell_set=CellSetName.MEASURED_BY_BOTH, cells=None, measurands=[measurand], masked=masked)
 
 
 def metric_measurand(spec: MetricSpec, compiled: CompiledExpression, evaluator: Evaluator) -> Measurand:
@@ -55,8 +39,8 @@ def metric_measurand(spec: MetricSpec, compiled: CompiledExpression, evaluator: 
 
 
 class PairwiseComparison(StrictModel):
-    """One roster pair, ``a`` the subject the read is graded by, else the older, so a lift reads over the origin or
-    parent-to-descendant; a thin one says so in `state`."""
+    """Two points of ONE search, ``a`` the subject the read is graded by, else the older, so a lift reads over the
+    origin or parent-to-descendant; a thin one says so in `state`. Two searches compare in the head-to-head alone."""
 
     subject_a: str
     subject_b: str
@@ -66,7 +50,7 @@ class PairwiseComparison(StrictModel):
     hit: PairedReading = Field(description="The same pair on the hit grade, whatever the metric; its `flips` net out.")
     gained: list[str] = Field(description="`Sample.key`s `subject_a` missed and `subject_b` hit.")
     lost: list[str] = Field(description="The cells `hit` counts as lost, as `Sample.key`s.")
-    differs_on: list[Change] = Field(
+    settings_changed: list[Change] = Field(
         description="Each setting `subject_b` runs at another value than `subject_a`; what their prompts differ in is "
         "each candidate's own `changed_from`."
     )
@@ -82,15 +66,6 @@ class MetricReading(StrictModel):
     covered_cells: list[str]
     pairwise: list[PairwiseComparison]
     n_tests: int
-
-
-class Comparability(StrictModel):
-    """Whether the selection's ABSOLUTE levels are one quantity, and why; ``verdict`` None is UNKNOWN, never True."""
-
-    verdict: bool | None
-    reason: ComparabilityReason
-    note: str
-    roster_note: str | None
 
 
 class EvidenceVariance(StrictModel):
@@ -117,21 +92,12 @@ class EvidencePower(StrictModel):
     cells_for_largest_gap: int | None
 
 
-class ArmReplicate(StrictModel):
-    """One arm's campaigns on one bank and models; ``level_spread`` is noise only at ``n_instruments == 1``."""
-
-    arm_id: str
-    campaign_ids: list[str]
-    level_spread: float
-    n_instruments: int
-
-
 def metric_reading(
     spec: MetricSpec,
     rows: list[SubjectReading],
     available: frozenset[str],
     *,
-    members: Mapping[str, SubjectMember],
+    members: Mapping[str, MemberRows],
     measurand: Measurand,
     points: Mapping[str, OptSearchPoint],
     evaluator: Evaluator,
@@ -139,7 +105,31 @@ def metric_reading(
     graded_by: str | None,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    pairwise = _pairwise(rows, members, points, measurand, evaluator, graded_by)
+    pairs = [
+        (b, a) if b.key == graded_by else (a, b)
+        for i, a in enumerate(rows)
+        for b in rows[i + 1 :]
+        if _search(members[a.key]) == _search(members[b.key])
+    ]
+
+    def paired(a: SubjectReading, b: SubjectReading, asked: Measurand) -> PairedReading:
+        masked = any(r.mask is not None and r.mask.samples is not None for r in (a, b))
+        return pair_subjects(members[a.key], members[b.key], asked, masked=masked)
+
+    readings = as_family([paired(a, b, measurand) for a, b in pairs], f"pairwise:{measurand.key}")
+    (hit,) = (m for m in grade_measurands(evaluator) if m.key == "hit")
+    pairwise = [
+        PairwiseComparison(
+            subject_a=a.key,
+            subject_b=b.key,
+            reading=reading,
+            hit=paired(a, b, hit),
+            gained=(flips := flipped_keys(members[a.key].sheet, members[b.key].sheet)).gained,
+            lost=flips.lost,
+            settings_changed=[c for c in changes(points[b.key], points[a.key]) if c.kind == "config"],
+        )
+        for (a, b), reading in zip(pairs, readings, strict=True)
+    ]
     return MetricReading(
         spec=spec,
         catalogue=list(catalogue_for(available, evaluator, units)),
@@ -151,136 +141,28 @@ def metric_reading(
     )
 
 
-def _pairwise(
-    rows: list[SubjectReading],
-    members: Mapping[str, SubjectMember],
-    points: Mapping[str, OptSearchPoint],
-    measurand: Measurand,
-    evaluator: Evaluator,
-    graded_by: str | None,
-) -> list[PairwiseComparison]:
-    pairs = [(b, a) if b.key == graded_by else (a, b) for i, a in enumerate(rows) for b in rows[i + 1 :]]
-    readings = as_family(
-        [pair_subjects(members[a.key], members[b.key], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
-    )
-    (hit,) = (m for m in grade_measurands(evaluator) if m.key == "hit")
-    return [
-        PairwiseComparison(
-            subject_a=a.key,
-            subject_b=b.key,
-            reading=reading,
-            hit=pair_subjects(members[a.key], members[b.key], hit),
-            gained=(flips := flipped_keys(members[a.key].rows.sheet, members[b.key].rows.sheet)).gained,
-            lost=flips.lost,
-            differs_on=[c for c in changes(points[b.key], points[a.key]) if c.kind == "config"],
-        )
-        for (a, b), reading in zip(pairs, readings, strict=True)
-    ]
+def _search(member: MemberRows) -> tuple[object, ...]:
+    """The campaign whose search measured it, at its whole path: a fork's rounds are its campaign's."""
+    *outer, hop = member.address.path
+    return *outer, hop.campaign_id
 
 
-class _RowVerdict(NamedTuple):
-    comparable: bool | None
-    reason: ComparabilityReason
-    note: str
-
-
-def _row_verdicts(stores: Stores, rows: list[SubjectReading]) -> list[_RowVerdict]:
-    if not rows:
-        return []
-    majority_bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
-    majority_name = next(r.cycle.dataset_name for r in rows if r.cycle.dataset_hash == majority_bank)
+def levels_apart(rows: list[SubjectReading]) -> dict[str, GuardDifference]:
+    """Why a level is not one quantity with most of *rows*', by its subject's key; one that is has none."""
+    bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
     stamped = [r.ability for r in rows if isinstance(r.ability, AbilityReading)]
-    majority_id = Counter(a.ruler.id for a in stamped).most_common(1)[0][0] if stamped else None
-    majority = next((a for a in stamped if a.ruler.id == majority_id), None)
+    scales = Counter(a.ruler.id for a in stamped).most_common(1)
+    scale = next((a for a in stamped if a.ruler.id == scales[0][0]), None)
 
-    def verdict(row: SubjectReading) -> _RowVerdict:
-        if (drew := row.cycle.dataset_hash) != majority_bank and drew not in sets_had(
-            stores, majority_name, majority_bank
-        ):
-            return _RowVerdict(
-                False,
-                "datasets_differ",
-                f"Measured on {row.cycle.dataset_name or 'another dataset'}, while the rest of this selection is on "
-                f"{majority_name or 'a different one'}, so nothing here pairs and only its own level is readable.",
-            )
+    def apart(row: SubjectReading) -> GuardDifference | None:
+        if row.cycle.dataset_hash != bank:
+            return GuardDifference.DATASET_HASH
         # Unknown, never a yes: an unstamped origin, or an unread θ, sits on no scale.
-        if not isinstance(row.ability, AbilityReading) or majority is None:
-            return _RowVerdict(None, "ruler_unstamped", "")
-        if not row.ability.comparable_to(majority):
-            return _RowVerdict(
-                False,
-                "rulers_differ",
-                "Do not compare this level with another run's: its difficulty scale is too new, or is not "
-                "the one most runs here were read on. The cells two runs share still compare.",
-            )
-        return _RowVerdict(True, "one_ruler", "")
+        if not isinstance(row.ability, AbilityReading) or scale is None:
+            return GuardDifference.RULER_UNSTAMPED
+        return None if row.ability.comparable_to(scale) else GuardDifference.RULERS_DIFFER
 
-    return [verdict(r) for r in rows]
-
-
-def stamp_comparable(stores: Stores, rows: list[SubjectReading]) -> list[SubjectReading]:
-    return [
-        r.model_copy(update={"comparable": v.comparable, "comparable_note": v.note})
-        for r, v in zip(rows, _row_verdicts(stores, rows), strict=True)
-    ]
-
-
-def replicates(rows: list[SubjectReading], campaign_of: Mapping[str, str]) -> list[ArmReplicate]:
-    by_arm: dict[tuple[str, str, tuple[tuple[str, str], ...]], list[SubjectReading]] = {}
-    for row in rows:
-        if row.kind == "campaign":
-            ran = (row.cycle.arm_id, row.cycle.dataset_hash, tuple(sorted(row.models.items())))
-            by_arm.setdefault(ran, []).append(row)
-    return [
-        ArmReplicate(
-            arm_id=arm,
-            campaign_ids=[campaign_of[r.key] for r in same],
-            level_spread=max(levels) - min(levels),
-            n_instruments=len({r.cycle.instrument_id for r in same}),
-        )
-        for (arm, _, _), same in sorted(by_arm.items())
-        if len(levels := [r.estimate.value for r in same if r.estimate is not None]) > 1
-    ]
-
-
-# In PRECEDENCE order: the first reason any row carries is the selection's.
-_SELECTION_VERDICT: dict[ComparabilityReason, tuple[bool | None, str]] = {
-    "datasets_differ": (
-        False,
-        "Comparability NO — this selection spans several datasets, which measure different things. The values are not "
-        "one quantity and no pairing rescues them; the roster and spend still compare, the numbers do not.",
-    ),
-    "ruler_unstamped": (
-        None,
-        "Comparability UNKNOWN — at least one of these levels does not say which difficulty scale it was read on, which "
-        "is not the same as yes. Compare on the cells two runs share, not down the value column.",
-    ),
-    "rulers_differ": (
-        False,
-        "Comparability NO — these levels were read on different difficulty scales, so their values are not one quantity. "
-        "The cells two runs share still compare.",
-    ),
-    "one_ruler": (
-        True,
-        "Comparability YES — these levels were read on one difficulty scale, so their values compare directly.",
-    ),
-}
-assert set(_SELECTION_VERDICT) == set(get_args(ComparabilityReason))
-
-
-def comparability(stores: Stores, rows: list[SubjectReading]) -> Comparability:
-    verdicts = _row_verdicts(stores, rows)
-    carried = {v.reason for v in verdicts}
-    notes = {v.note for v in verdicts}
-    # An empty selection is UNKNOWN, never a yes.
-    reason: ComparabilityReason = next((c for c in _SELECTION_VERDICT if c in carried), "ruler_unstamped")
-    verdict, note = _SELECTION_VERDICT[reason]
-    return Comparability(
-        verdict=verdict,
-        reason=reason,
-        note=note,
-        roster_note=(next(iter(notes)) if len(notes) == 1 and all(v.comparable is False for v in verdicts) else None),
-    )
+    return {r.key: why for r in rows if (why := apart(r)) is not None}
 
 
 def variance(by_subject: dict[str, dict[str, float]], unit: MeasurandUnit) -> EvidenceVariance | None:
@@ -307,7 +189,7 @@ def power(decomposition: EvidenceVariance | None, rows: list[SubjectReading]) ->
     if decomposition is None or len(levels) < 2 or decomposition.n_cells < 1:
         return None
     se = decomposition.residual_sd * (2.0 / decomposition.n_cells) ** 0.5
-    # At Holm's first step, the bar the family's widest pair meets.
+    # At Holm's first step were every two of the roster one family, the bar its widest gap would meet.
     mde = min_detectable_effect(se, alpha=0.05 / math.comb(len(rows), 2))
 
     gap = max(levels) - min(levels)

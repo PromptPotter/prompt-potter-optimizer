@@ -1,4 +1,4 @@
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
@@ -12,20 +12,15 @@ from promptpotter.application.command_reading import roots_read
 from promptpotter.application.datasets.loaders import sets_had
 from promptpotter.application.evidence.comparison import (
     ORDER_CONFOUND_RHO,
-    ArmReplicate,
-    Comparability,
     EvidencePower,
     EvidenceVariance,
     MetricReading,
-    SubjectMember,
-    comparability,
     level_vs_order,
+    levels_apart,
     metric_measurand,
     metric_reading,
     pair_subjects,
     power,
-    replicates,
-    stamp_comparable,
     variance,
 )
 from promptpotter.application.evidence.grid import (
@@ -35,7 +30,15 @@ from promptpotter.application.evidence.grid import (
     grid_reading,
     levels_by_subject,
 )
-from promptpotter.application.evidence.head_to_head import HeadToHead, HeadToHeadEntry, comparison_grader, head_to_head
+from promptpotter.application.evidence.head_to_head import (
+    GUARD_DIFFERENCE_INFO,
+    LEVEL_DIFFERENCES,
+    GuardDifference,
+    HeadToHead,
+    HeadToHeadEntry,
+    comparison_grader,
+    head_to_head,
+)
 from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
@@ -47,6 +50,7 @@ from promptpotter.application.evidence.metric_catalogue import (
 from promptpotter.application.evidence.subjects import (
     CellMean,
     RootRead,
+    Side,
     SubjectCycle,
     SubjectMask,
     SubjectReading,
@@ -111,7 +115,6 @@ class Evidence(StrictModel):
     subjects: list[SubjectReading]
     subjects_read: int = Field(description="How many of `subjects` the selected metric reads on at least one cell.")
     branch_subjects: int = Field(description="How many of `subjects` a winner chain stands behind: every non-campaign.")
-    comparability: Comparability
     head_to_head: HeadToHead | None = None
     metric: MetricReading
     unread_subjects: list[str] = Field(
@@ -120,7 +123,6 @@ class Evidence(StrictModel):
     )
     factors: list[FactorReading] = Field(default_factory=list)
     grid: FactorGridReading | None = None
-    replicates: list[ArmReplicate] = Field(default_factory=list)
     variance: EvidenceVariance | None = None
     power: EvidencePower | None = None
     ranking_computed: bool = False
@@ -130,9 +132,16 @@ class Evidence(StrictModel):
     )
 
 
-def _said(e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None) -> list[Said]:
-    """Every sentence a surface prints about this read, worded once beside the numbers it states; *why* each unread
-    subject no plain lack of cells explains is absent."""
+def _said(
+    e: Evidence,
+    unit: MeasurandUnit,
+    why: Mapping[str, str],
+    chain_points: int | None,
+    apart: Mapping[str, GuardDifference],
+    sides: Mapping[str, Side],
+) -> list[Said]:
+    """Every sentence a surface prints about this read, worded once beside the numbers it states: *why* each unread
+    subject no plain lack of cells explains is absent, what sets each level *apart*, and each campaign's side."""
     m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
     out: list[Said] = []
 
@@ -153,16 +162,33 @@ def _said(e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points
     say("coverage", shared, "which is what the pairs and the variance split are over.")
     if chain_points is not None:
         say("chains", f"{chain_points} point(s) across {e.branch_subjects} branch(es),", "each on its round's cells.")
-    for r in e.replicates:
-        ran = f"Arm {r.arm_id[:8]} ran {len(r.campaign_ids)} times, spread {at(r.level_spread)}."
-        drift = f"Not a replicate: {r.n_instruments} measurement identities, so the spread is engine drift."
-        noise = r.n_instruments == 1
-        say(f"replicate:{r.arm_id}", ran, "A replicate: that spread is noise." if noise else drift, warn=not noise)
+    if not (found := [d for d in LEVEL_DIFFERENCES if d in apart.values()]):
+        say("levels", "These levels compare: one difficulty scale read them all.")
+    for d in found:
+        unknown = d is GuardDifference.RULER_UNSTAMPED
+        if d is found[0]:
+            said = f"These levels {'may' if unknown else 'do'} not compare: {GUARD_DIFFERENCE_INFO[d]}."
+            say("levels", said, warn=True)
+        if not unknown:
+            named = ", ".join(r.label for r in e.subjects if apart.get(r.key) is d)
+            say(f"level:{d.value}", f"Apart from most levels here: {named}.", f"{GUARD_DIFFERENCE_INFO[d]}.", warn=True)
+    runs = defaultdict[Side, list[tuple[float, str]]](list)
+    for r in e.subjects:
+        if r.kind == "campaign" and r.estimate is not None:
+            runs[sides[r.key]].append((r.estimate.value, r.cycle.instrument_id))
+    for side, same in sorted(runs.items()):
+        read, instruments = [level for level, _ in same], len({instrument for _, instrument in same})
+        if len(same) > 1:
+            arm = f"{side.treatment[:8]} on {side.start[:6]}"
+            ran = f"Arm {arm} ran {len(same)} times, spread {at(max(read) - min(read))}."
+            drift = f"Not a replicate: {instruments} measurement identities, so the spread is engine drift."
+            noise = "A replicate: that spread is noise." if instruments == 1 else drift
+            say(f"replicate:{arm}", ran, noise, warn=instruments > 1)
     if v is not None:
         over = f"Over {v.n_cells} cell(s) all {v.n_subjects} subjects measured, a mean scatters by "
         null = f"{at(v.null_subject_scatter)} under the null:"
-        apart = "nothing here is told apart from noise." if v.subject_sd_below_noise else "the subjects differ."
-        say("variance", over + null, apart, warn=v.subject_sd_below_noise)
+        told = "nothing here is told apart from noise." if v.subject_sd_below_noise else "the subjects differ."
+        say("variance", over + null, told, warn=v.subject_sd_below_noise)
     if p is not None:
         se = f"At {p.cells_per_subject} cells/subject the paired SE is {at(p.paired_se)},"
         mde = f"{se} so the smallest detectable effect is {at(p.min_detectable_effect)}."
@@ -351,7 +377,6 @@ def subject_evidence(
     asked_for = {*wanted, *walk.unreadable}
     asked = wanted if graded_by is None else wanted | {graded_by.key: graded_by}
     held = {**held, **located(stores, (s for key, s in asked.items() if key not in held))}
-    campaign_of = {key: spec.campaign_id for key, spec in wanted.items()}
     campaign_at = {key: Subject(spec.campaign_id, inside=spec.inside).address for key, spec in wanted.items()}
 
     def read_in[V](spec: Subject, read: Callable[[], V]) -> V | None:
@@ -429,10 +454,12 @@ def subject_evidence(
         if r.kind == "candidate" and names[r.label] > 1:
             r.label = f"{answering[r.key].name} · {r.label}"
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
-    rows = stamp_comparable(stores, rows)
+    apart = levels_apart(rows)
     points = {k: found.head.point.arm.state.individual for k, found in reads.items()}
     levels = levels_by_subject(rows, {k: loci_text(point.loci()) for k, point in points.items()})
-    rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
+    for r in rows:
+        unknown = apart.get(r.key) is GuardDifference.RULER_UNSTAMPED
+        r.levels, r.comparable = levels[r.key], None if unknown else r.key not in apart
 
     members = {key: _member(answering[key].at.hop, wanted[key], found) for key, found in reads.items()}
     unranked: list[tuple[float | None, RankedEdit]] = []
@@ -440,8 +467,9 @@ def subject_evidence(
         for row in (r for r in rows if r.kind == "campaign"):
             anchor = "" if (report := reads[row.key].head.point.concluded) is None else report.sp_hash
             cycle = answering[row.key].graded()
+            masked = wanted[row.key].samples is not None
             unranked += _campaign_edits(
-                cycle, members[row.key], measurand, anchor_hash=anchor, campaign_label=row.label
+                cycle, members[row.key], measurand, masked=masked, anchor_hash=anchor, campaign_label=row.label
             )
 
     edits = _ranked(unranked, f"edits:{measurand.key}")
@@ -464,13 +492,11 @@ def subject_evidence(
         subjects=rows,
         subjects_read=sum(1 for r in rows if r.n_cells),
         branch_subjects=sum(1 for r in rows if r.kind != "campaign"),
-        comparability=comparability(stores, rows),
         head_to_head=head_to_head(arms, grader, walk, frozenset(campaign_at.values())),
         metric=reading,
         unread_subjects=sorted(asked_for - {r.key for r in rows if r.values}),
         factors=factors(rows, levels, spec_metric),
         grid=grid_reading(rows, levels, spec_metric, grid) if grid else None,
-        replicates=replicates(rows, campaign_of),
         variance=decomposition,
         power=power(decomposition, rows),
         ranking_computed=include_ranking,
@@ -484,7 +510,8 @@ def subject_evidence(
     }
     why |= dict.fromkeys(ungraded, f"another evaluator than {grader.evaluator.id} grades it")
     why |= dict.fromkeys(anchored, "read on its own origin's scale under this metric, which no other's shares")
-    answer.said += _said(answer, spec_metric.unit, why, chain_points)
+    sides = {r.key: answering[r.key].root.side for r in rows if r.kind == "campaign"}
+    answer.said += _said(answer, spec_metric.unit, why, chain_points, apart, sides)
     if left := [r.label for r in rows if reads[r.key].regraded]:
         answer.said.append(grader.regrades(left))
     return answer
@@ -492,15 +519,11 @@ def subject_evidence(
 
 def _campaign_channels(rows: list[SubjectReading], campaign_at: Mapping[str, str]) -> list[SubjectReading]:
     """One row per campaign: each reads that campaign's result, so a second pairs it with itself."""
-    chosen: dict[str, SubjectReading] = {}
-    for r in rows:
-        if r.kind == "candidate" or r.mask is not None:
-            continue
-        ident = campaign_at[r.key]
-        if ident not in chosen or (r.kind == "campaign" and chosen[ident].kind != "campaign"):
-            chosen[ident] = r
-    picked = {r.key for r in chosen.values()}
-    return [r for r in rows if r.key in picked]
+    chosen: dict[str, str] = {}
+    for r in sorted(rows, key=lambda r: r.kind != "campaign"):
+        if r.kind != "candidate" and r.mask is None:
+            chosen.setdefault(campaign_at[r.key], r.key)
+    return [r for r in rows if r.key in chosen.values()]
 
 
 class _Located(NamedTuple):
@@ -585,12 +608,10 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     return _SubjectRead(head, cell_channels(head.point.sheet), *basis, regraded)
 
 
-def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> SubjectMember:
+def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> MemberRows:
     point, cycle = read.head.point, read.cycle
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
-    return SubjectMember(
-        _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id), masked=spec.samples is not None
-    )
+    return _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id)
 
 
 def _member_rows(path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id: str) -> MemberRows:
@@ -755,7 +776,7 @@ def _spend_to_round(
 def _cycle_basis(
     stores: Stores, at: CampaignCycle, rnd: int
 ) -> tuple[SubjectCycle, JudgingRuler | None, BilledSpend | None]:
-    campaign, hop = at.campaign, at.hop
+    hop = at.hop
     scanned = stores.campaigns.standing_rounds(hop, moment=None)
     standing, series = scanned.rounds, scanned.level_series
     spent = stores.campaigns.spend(hop, LEDGER_SPEND)
@@ -764,9 +785,8 @@ def _cycle_basis(
     scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=opt.elimination_n_min)
     cycle = SubjectCycle(
         address=stores.campaigns.subject(hop).address,
-        arm_id=campaign.treatment.digest,
         dataset_hash=drawn.dataset_hash,
-        dataset_name=campaign.dataset_name,
+        dataset_name=at.campaign.dataset_name,
         instrument_id=instrument_of(drawn.cell_identity),
         rounds_scored=closed_after_origin(list(standing)),
     )
@@ -796,10 +816,8 @@ def _reading_row(
         candidate_id=head.point.candidate_id,
         label=head.label,
         cycle=read.cycle,
-        models=state.individual.pipeline_params.models,
         created_at=head.created_at,
         comparable=None,
-        comparable_note="",
         mask=(
             SubjectMask(
                 lens=spec.lens.spelling if spec.lens else None, samples=sorted(spec.samples) if spec.samples else None
@@ -838,11 +856,11 @@ def _ranked(edits: list[tuple[float | None, RankedEdit]], family_id: str) -> lis
 
 
 def _campaign_edits(
-    cycle: _Cycle, origin: SubjectMember, measurand: Measurand, *, anchor_hash: str, campaign_label: str
+    cycle: _Cycle, origin: MemberRows, measurand: Measurand, *, masked: bool, anchor_hash: str, campaign_label: str
 ) -> list[tuple[float | None, RankedEdit]]:
     """Each edit beside its lift over the origin: its level on the elections' ladder, since a round draws rows the origin
     never read; its own pair's where that ladder answers another read (another metric, a mask, another foot)."""
-    address = origin.rows.address
+    address = origin.address
     hop = address.path[-1]
     accums: dict[str, _Accum] = {}
     walked = [(n, key, arm.state) for n, held in cycle.walked.held.items() for key, arm in held.arms.items()]
@@ -857,7 +875,7 @@ def _campaign_edits(
     on_ladder = (ladder.foot, parts) == (address.individual_id, measurand.parts) and measurand.key in parts
 
     def lift(edit: RankedEdit) -> float | None:
-        if on_ladder and not origin.masked:
+        if on_ladder and not masked:
             return next((levels[at] for at in reversed(edit.provenance) if at in levels), None)
         return edit.reading.headline.estimate.value if edit.reading.state is ReadingState.READ else None
 
@@ -869,9 +887,7 @@ def _campaign_edits(
             label=acc.arm.label,
             provenance=acc.provenance,
             reading=pair_subjects(
-                origin,
-                SubjectMember(_member_rows(address.path, acc.arm, acc.sheet, origin.rows.instrument_id), masked=False),
-                measurand,
+                origin, _member_rows(address.path, acc.arm, acc.sheet, origin.instrument_id), measurand, masked=masked
             ),
             rank=None,  # placed by `_ranked`, once every edit is read
         )
