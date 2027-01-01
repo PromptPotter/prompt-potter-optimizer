@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from promptpotter.domain.failures import OptimizerPromptParseError
+from promptpotter.domain.failures import ReplyParseError
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, offered_paths
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.domain.strict_model import filed_dump, filed_json
@@ -144,7 +144,7 @@ class LLMReuseCache:
         """The banked reply, else *send*'s, each read before it is kept or replayed. A replay is metered
         once per campaign, so incurred cost stays invariant to cache history; a fresh reply is kept once
         its kind accepts it, unless empty, or a transient failure replays tenant-wide. A send that raises,
-        or a reply its kind refuses (`OptimizerPromptParseError`), keeps nothing; the send metered itself.
+        or a reply its kind refuses (`ReplyParseError`), keeps nothing; the send metered itself.
         A replay meters what the reply recorded (`recorded_reply`); a bound a dollar ceiling cannot count is refused
         before the claim."""
         key = hash_call(request, provider=provider)
@@ -158,13 +158,8 @@ class LLMReuseCache:
                 try:
                     reply, filed = _read(request, response)
                 except ValidationError as refused:
-                    raise OptimizerPromptParseError(
-                        response.content,
-                        refused,
-                        attempts=len(response.schema_repair_errors) + 1,
-                        model=response.model,
-                        finish_reason=response.finish_reason,
-                        usage=response.usage,
+                    raise ReplyParseError(
+                        response.content, refused, attempts=len(response.schema_repair_errors) + 1, spent=response.step
                     ) from refused
                 # A grader's blank reply was paid and is its answer: kept, so the grade reads no verdict.
                 if response.content.strip() or response.parsed is not None or kind == "judge":

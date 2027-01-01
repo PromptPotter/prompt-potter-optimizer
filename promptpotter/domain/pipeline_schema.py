@@ -19,7 +19,7 @@ from promptpotter.domain.pipeline_params import (
 )
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.value_tree import Delivery, LeafKind, ValueLeaf, visibility_of
+from promptpotter.domain.value_tree import LeafKind
 from promptpotter.shared.errors import REFUSED_BY, InputAuthor
 from promptpotter.shared.hashing import ADDRESS_HEX, ID_HEX, stable_hash
 from promptpotter.shared.worded import Worded
@@ -1349,25 +1349,6 @@ class PipelineSchema(FrozenModel):
         """The archive address's prefix, so a stored `prompt_fields_id` joins; a schema running
         no chain has none."""
         return config_key(self.node_configs(pipeline_params))[:ID_HEX]
-
-    def value_tree(self, *, prompt_delivery: Delivery) -> tuple[ValueLeaf, ...]:
-        """``prompt_delivery`` is ``Connector.prompt_delivery``: a default would claim "always arrives"."""
-        leaves: list[ValueLeaf] = []
-        prompt_nodes = {node.name for node in self.prompt_nodes()}
-        for step in self.declared_nodes:
-            for key in sorted(k for k in step.param_keys if not never_axis(k)):
-                path, movable = f"{step.name}.harness.{key}", not self.pinned(step, key)
-                leaves.append(ValueLeaf(path=path, kind="config", delivery="harness", mutable=movable))
-            if step.name not in prompt_nodes:
-                continue
-            if visibility_of(prompt_delivery) == "on_demand":
-                # PINNED: a candidate free to write its own advert wins by making itself uninviting.
-                advert = f"{step.name}.artifact.description"
-                leaves.append(ValueLeaf(path=advert, kind="prompt", delivery="artifact_meta", mutable=False))
-            for key in step.open_prompt_fields:
-                path = f"{step.name}.prompt.{key}"
-                leaves.append(ValueLeaf(path=path, kind="prompt", delivery=prompt_delivery, mutable=True))
-        return tuple(leaves)
 
     def node_param_keys(self) -> dict[str, set[str]]:
         """Per node, its config axes a search may move: no never-axis and no pinned one."""

@@ -41,7 +41,7 @@ When the operator says the data is ready **and it loads cleanly**, author the or
 ## Cold machine
 
 - **Missing `.env`.** Ask for `OPENROUTER_API_KEY`; add another provider's only if named. `.env.example` is the template.
-- **Backend unreachable.** TermNorm is the canonical test backend: `git clone
+- **Backend unreachable.** A plain prompt has none. On a dataset naming `connector: termnorm`: `git clone
   https://github.com/runfish5/TermNorm-excel` beside this repo, record it as `termnorm_checkout` in
   `CLAUDE.local.md` (`promptpotter/connectors/CLAUDE.md` § TermNorm is not a third party), start
   `start-server-py-LLMs.bat` (the autonomy mode says who), wait for `/status` 200.
