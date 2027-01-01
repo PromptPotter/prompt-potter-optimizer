@@ -14,16 +14,13 @@ from fastapi.testclient import TestClient
 
 from edges.factories import box_workspace, placed
 from promptpotter.application import account
-from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import CallTool, HostSession
-from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.command_events import CommandRecord
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.command_payloads import CommandPayload, ForkCyclePayload
-from promptpotter.domain.cycle_config import LaidSpan
+from promptpotter.domain.command_payloads import CommandPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, identity_of_session
@@ -144,14 +141,6 @@ def _stamped(root: Root, key: str) -> None:
     jobs = jobs_dir(root.projects_root)
     jobs.mkdir(parents=True, exist_ok=True)
     (jobs / ".landed-schema").write_text(json.dumps(stamp), encoding="utf-8")
-
-
-def _forked(stores: Stores, parent: CycleHop) -> CycleHop:
-    """A fork stub of *parent* at its round 1, cut by the operator's fork door and not yet run."""
-    asked = ForkCyclePayload(address=parent.address, round=1, keep_rounds=True)
-    fork = cut_operator_fork(stores, asked, LaidSpan(start=None))
-    supersede_parent(stores, fork)
-    return fork
 
 
 class _HostTenant(NamedTuple):

@@ -1,13 +1,13 @@
 """The `layering` check: the import ladder, the seven pieces and the fences, whose edges `complexity_ledger.py` counts."""
 
 import ast
+from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
 
 from last_green import reads
 from processes import REPO, Outcome
 
-from gatehouse.kit import EXAMPLE_PLUGIN_DIR, sources
+from gatehouse.kit import EXAMPLE_PLUGIN_DIR, tree_files
 from gatehouse.selection import Selection
 
 _OPTIMIZERS = REPO / "promptpotter/application/optimizers"
@@ -313,9 +313,8 @@ def _placed(rel: str, table: tuple[tuple[str, tuple[str, ...]], ...] = _LADDER) 
     return max(found)[1] if found else None
 
 
-def _without_code(path: Path) -> bool:
-    body = ast.parse(path.read_text(encoding="utf-8")).body
-    return all(isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) for s in body)
+def _without_code(text: str) -> bool:
+    return all(isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) for s in ast.parse(text).body)
 
 
 @dataclass(frozen=True)
@@ -330,23 +329,25 @@ class Walked:
     plugin: dict[str, set[str]]
 
 
-def walked() -> Walked:
-    """This tree's, read off its files."""
+def walked(files: Mapping[str, str]) -> Walked:
+    """The tree *files* is, each file's text by its name; a text two trees share is parsed once."""
     # A check runs in the pinned venv; this module's own imports also run under the bare one.
-    from promptpotter.shared.import_walk import imported_files, package_imports, package_modules
+    from promptpotter.shared.import_walk import imported_names, module_name
 
-    package = REPO / "promptpotter"
-    imports = {
-        path.relative_to(package).as_posix(): {target.removeprefix("promptpotter/") for target in imported_files(path)}
-        for path in sources(package, "*.py")
-    }
-    bare = frozenset(rel for rel in imports if rel.endswith("__init__.py") and _without_code(package / rel))
-    files = package_modules(REPO)
-    plugin = {
-        path.relative_to(REPO).as_posix(): {files[n].removeprefix("promptpotter/") for n in package_imports(path)}
-        for path in sources(REPO / EXAMPLE_PLUGIN_DIR, "*.py")
-    }
-    return Walked(imports, bare, plugin)
+    root = "promptpotter/"
+    package = {rel.removeprefix(root): rel for rel in files if rel.startswith(root) and rel.endswith(".py")}
+    modules = {module_name(rel): name for name, rel in package.items()}
+
+    def imports(rel: str) -> set[str]:
+        return {modules[n] for n in imported_names(rel, files[rel]) if n in modules}
+
+    return Walked(
+        imports={name: imports(rel) for name, rel in package.items()},
+        bare=frozenset(
+            name for name, rel in package.items() if name.endswith("__init__.py") and _without_code(files[rel])
+        ),
+        plugin={rel: imports(rel) for rel in files if rel.startswith(f"{EXAMPLE_PLUGIN_DIR}/")},
+    )
 
 
 def _counted(walk: Walked) -> set[str]:
@@ -424,7 +425,7 @@ def ladder_knots(edges: list[tuple[str, str]]) -> dict[str, list[str]]:
 
 
 def layering(_: Selection) -> Outcome:
-    walk = walked()
+    walk = walked(tree_files())
     hits = [
         f"{who or 'promptpotter/'}* must not import {' or '.join(banned)} — {source} imports {target}"
         for who, banned, exempt in _LAYERING
