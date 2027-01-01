@@ -1,10 +1,11 @@
 from dataclasses import dataclass
 from functools import cached_property
-from typing import get_args
+from typing import NamedTuple, get_args
 
 from pydantic import Field
 
-from promptpotter.application.pipeline_resolve import Resolution, resolved
+from promptpotter.application.initialization.roots import stands_in
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, resolved
 from promptpotter.domain.arms import ArmStateKind
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.cycle_paths import SubjectKind
@@ -20,6 +21,16 @@ SUBJECT_KIND_LABELS: Worded[SubjectKind, str] = Worded(
     {"campaign": "origin", "cycle": "branch head", "candidate": "searchpoint"}
 )
 assert SUBJECT_KIND_LABELS.keys() == set(get_args(SubjectKind))
+
+
+class Side(NamedTuple):
+    """What a replicate runs again, whole: one apart in any of it is another side of a comparison."""
+
+    # The origin's content, its models and training rows in its hash.
+    start: str
+    treatment: str
+    # The bank its search drew on.
+    rows: str
 
 
 @dataclass(frozen=True, eq=False)
@@ -45,6 +56,28 @@ class RootRead:
     def declared_grading_id(self) -> str:
         """Its root cycle's, whatever a rewind since runs under."""
         return resolved(self.stores, self.campaign.root_cycle).grading_id(self.campaign.root_content_hash)
+
+    @cached_property
+    def sources(self) -> list[Campaign]:
+        """The roots it reads in place of, nearest first."""
+        line = self.stores.campaigns.standing(self.campaign)
+        placed = {} if line is None else stands_in(self.stores, line.campaign_name)
+        found, at = list[Campaign](), self.campaign.campaign_id
+        while (at := placed.get(at, "")) != "":
+            found.append(self.stores.campaigns.campaign(at))
+        return found
+
+    @property
+    def place(self) -> Campaign:
+        """The root it reads as, itself where it reads in no other's place."""
+        return [self.campaign, *self.sources][-1]
+
+    @property
+    def side(self) -> Side:
+        # The goal is the campaign's own, so no treatment digest holds it.
+        treatment = f"{self.place.treatment.digest} {self.place.declaration.spec.config.goal}"
+        drawn = drawn_partition(self.stores.campaigns, self.live.hop)
+        return Side(self.place.root_content_hash, treatment, drawn.dataset_hash)
 
 
 class CellMean(StrictModel):
@@ -112,8 +145,6 @@ class SubjectCycle(StrictModel):
     """The cycle a subject's point was read in, shared by every subject of that cycle."""
 
     address: str = Field(description="The cycle's hierarchy address.")
-    # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
-    arm_id: str
     # The bank its cycle drew, by content: what two subjects compare on. `dataset_name` labels it.
     dataset_hash: str
     dataset_name: str
@@ -130,12 +161,9 @@ class SubjectReading(StrictModel):
     candidate_id: str
     label: str
     cycle: SubjectCycle
-    # The model each target node ran at this point: a replicate holds the bank and these.
-    models: dict[str, str]
     created_at: str
     # `None` is UNKNOWN (an unstamped ruler): never render it as `True`.
     comparable: bool | None
-    comparable_note: str
     mask: SubjectMask | None
     # What the mask did to this branch (`scenario_said`), on a masked cycle alone.
     scenario: Said | None

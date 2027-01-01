@@ -7,6 +7,7 @@ import { PLACEHOLDER } from "@/lib/format";
 import { readyData } from "@/lib/hooks/useRead";
 import type { LeaderEvidence, RosterEntry } from "@/lib/hooks/useLeaderEvidence";
 import { pin } from "@/lib/state/workspace";
+import { EvidenceSaid } from "./EvidenceSaid";
 import { PinMask } from "./PinMask";
 
 type Row = RosterEntry & { reading: SubjectReading | null; lead: string };
@@ -84,13 +85,8 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
   return (
     <section className="stack-6" aria-label="What Leader reads">
       <DataTable ariaLabel="What Leader reads" columns={columns} rows={rows} getRowId={(r) => pinText(r.pin)} maxHeight="40vh" />
-      {evidence?.comparability.roster_note && <p className="note-info">{evidence.comparability.roster_note}</p>}
       {rows.map((r) => r.refused && <Said key={pinText(r.pin)} tone="warn" label={`${r.pin.address}: ${r.refused}`} />)}
-      {rows.map((r) =>
-        r.reading?.comparable_note && !evidence?.comparability.roster_note ? (
-          <Said key={pinText(r.pin)} tone="warn" label={`${r.reading.label}: ${r.reading.comparable_note}`} />
-        ) : null,
-      )}
+      {evidence && <EvidenceSaid evidence={evidence} keys={(k) => k.startsWith("level:")} />}
       {masking && target && (
         <PinMask
           // Keyed: unkeyed, the next pin opens holding this one's local draft.
