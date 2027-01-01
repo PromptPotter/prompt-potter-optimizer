@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "promptpotter"
-version = "0.9.3"
+version = "0.9.4"
 description = "Automatic prompt optimization for LLMs that you can check: your examples, one grader, one bill"
 readme = "README.md"
 # MIT plus a revocation clause, so not the SPDX "MIT": the text is the LICENSE file.
