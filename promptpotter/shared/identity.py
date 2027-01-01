@@ -29,7 +29,9 @@ CAMPAIGN_RUN_CAP = "campaign.run"
 CAMPAIGN_CREATE_CAP = "campaign.create"
 CAMPAIGN_BUDGET_CAP = "campaign.budget"
 CAMPAIGN_LIFECYCLE_CAP = "campaign.lifecycle"
-CAMPAIGN_BABYSIT_CAP = "campaign.babysit"
+# A steer outside what the campaign permits, which marks its branch hands-on.
+CAMPAIGN_HANDS_ON_CAP = "campaign.hands_on"
+# Its own rung: it spends the BOX's shared provider rate bucket, not a campaign budget.
 CAMPAIGN_LOOKAHEAD_CAP = "campaign.lookahead"
 
 CAMPAIGN_CAP_BY_NAME: dict[str, str] = {
@@ -38,8 +40,7 @@ CAMPAIGN_CAP_BY_NAME: dict[str, str] = {
     "create": CAMPAIGN_CREATE_CAP,
     "budget": CAMPAIGN_BUDGET_CAP,
     "lifecycle": CAMPAIGN_LIFECYCLE_CAP,
-    "babysit": CAMPAIGN_BABYSIT_CAP,
-    # Its own rung: it spends the BOX's shared provider rate bucket, not a campaign budget.
+    "hands_on": CAMPAIGN_HANDS_ON_CAP,
     "lookahead": CAMPAIGN_LOOKAHEAD_CAP,
 }
 
@@ -53,24 +54,18 @@ ACCOUNT_TOKENS_CAP = "account.tokens"
 # delegate, a bearer nor a blocked account presses it.
 ACCOUNT_SELF_CAP = "account.self"
 OWNER_COMMAND_CAPABILITIES = DELEGABLE_CAPABILITIES | {ACCOUNT_KEYS_CAP, ACCOUNT_TOKENS_CAP, ACCOUNT_SELF_CAP}
-_NAME_OF_CAPABILITY = {cap: name for name, cap in CAMPAIGN_CAP_BY_NAME.items()}
 
 
 def capability_names(capabilities: Iterable[str]) -> list[str]:
     """The `grant-delegation` names of *capabilities*, sorted: the inverse of `capabilities_from_names`."""
-    return sorted(_NAME_OF_CAPABILITY[cap] for cap in capabilities)
+    return sorted(cap.removeprefix("campaign.") for cap in capabilities)
 
 
 def capabilities_from_names(names: Iterable[str]) -> frozenset[str]:
-    caps: set[str] = set()
-    for raw in names:
-        name = raw.strip().lower()
-        if not name:
-            continue
-        if name not in CAMPAIGN_CAP_BY_NAME:
-            raise ValueError(f"unknown capability {name!r}; choose from {sorted(CAMPAIGN_CAP_BY_NAME)}")
-        caps.add(CAMPAIGN_CAP_BY_NAME[name])
-    return frozenset(caps)
+    asked = {raw.strip().lower() for raw in names} - {""}
+    if unknown := sorted(asked - CAMPAIGN_CAP_BY_NAME.keys()):
+        raise ValueError(f"unknown capability {unknown[0]!r}; choose from {sorted(CAMPAIGN_CAP_BY_NAME)}")
+    return frozenset(CAMPAIGN_CAP_BY_NAME[name] for name in asked)
 
 
 # Whoever runs the server: the terminal's account and the declared host's sign-in's, its tree `projects/default/`.

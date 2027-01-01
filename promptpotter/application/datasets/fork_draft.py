@@ -66,7 +66,7 @@ def _beneath(
 
 def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> Resolution:
     """A fork of *at* laid before its cut, its cycle as its mint reads back (`bench/fork.py::fork_config`), over what it
-    stands on (`_beneath`) and what a pool it moves keeps. Refused where its asker may not babysit its steer
+    stands on (`_beneath`) and what a pool it moves keeps. Refused where its asker may not steer hands-on
     (decisions.md § 0005), then by the lay itself: a setting the rounds it keeps would overrule, an evaluator that asks
     another reply than they were sent under or a grader they hold no reply of, a pool path that keeps nothing, an
     unknown candidate, a knob its optimizer does not take, and of what is typed a clear of nothing and a value off the

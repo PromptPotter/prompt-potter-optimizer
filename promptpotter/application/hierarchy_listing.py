@@ -9,6 +9,7 @@ from pydantic import JsonValue
 
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench
+from promptpotter.application.command_reading import by_hand
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admissions, launch_ask, open_jobs
@@ -300,7 +301,7 @@ def cycle_entry(
     line, bench = (line_config(stores, at), None) if held_line is None else held_line
     limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its declared cap binds.
-    cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
+    cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.rounds
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
@@ -412,7 +413,12 @@ def campaign_entry(
     hops = dict.fromkeys((holder, *(hop for hop, _ in held)))
     runs = _runs(stores, campaign, hops)
     states = {
-        hop: HierarchyState.of(run, indexes.get(hop.cycle_id), lifecycle=campaign.lifecycle_status, admission=admission)
+        hop: HierarchyState.of(
+            run,
+            by_hand(stores, hop) if hop.cycle_id in indexes else [],
+            lifecycle=campaign.lifecycle_status,
+            admission=admission,
+        )
         for hop, (run, admission) in runs.items()
     }
     # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.

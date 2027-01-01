@@ -12,7 +12,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import OnDivergence, RunMode
@@ -84,26 +84,33 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
             current_outcome=div.current_outcome,
             diagnostics={"evaluator_id": evaluator.id},
         )
+    done = [] if rewind is None else [(ArmAct.REWIND, resumed_from_round)]
     if rewind is not None:
         append(session.store, hop, RoundEnteredRecord(round=resumed_from_round, rewound=True))
-        session.act(ArmAct.REWIND)
     if accept:
-        session.act(ArmAct.NO_DIVERGENCE_CHECK)
+        done.append((ArmAct.NO_DIVERGENCE_CHECK, resumed_from_round))
+    if found is not None and not found[1]:
+        # The operator's flag ran the line past a divergence it halts on.
+        done.append((ArmAct.FORK_ON_DIVERGENCE, found[0].round_num))
+    holder = campaign_store.holder(hop)
+    command = None if holder is None else holder.job.command
+    pressed = None if command is None else command.command_id
+    acts = [ArmActRecord(act=act, round=at, command_id=pressed) for act, at in done]
+    if found is not None:
+        return await _branch(cycle, prior, found[0], acts)
+    if acts:
+        append(session.store, hop, *acts)
+    return None
 
-    return None if found is None else await _branch(cycle, prior, *found)
 
-
-async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused: bool) -> CycleHop:
-    session = cycle.session
+async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, acts: list[ArmActRecord]) -> CycleHop:
     fork = await asyncio.to_thread(
         cut_run_fork,
-        session,
+        cycle.session,
         div.round_num,
         ForkSpec(trigger=ForkTrigger.SCORING_DIVERGENCE, reason=f"resume_divergence:{div.kind}"),
+        acts=acts,
     )
-    if not caused:
-        # The operator's flag ran the line past a divergence it halts on.
-        session.act(ArmAct.FORK_ON_DIVERGENCE)
     cycle.replay_priors([t for t in prior if t.round < div.round_num])
     return fork
 

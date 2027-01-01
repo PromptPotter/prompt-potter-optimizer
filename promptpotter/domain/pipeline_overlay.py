@@ -16,8 +16,8 @@ from promptpotter.domain.pipeline_schema import (
     runs_at,
 )
 
-# What a steer outside its permitted set meets (decisions.md § 0005): `campaign.babysit` caps its cells at B.
-SteerOutside = Literal["babysat", "refused"]
+# What a steer outside its permitted set meets (decisions.md § 0005): `campaign.hands_on` caps its cells at B.
+SteerOutside = Literal["hands_on", "refused"]
 SteerVerdict = Literal["clean", SteerOutside]
 
 
@@ -75,7 +75,7 @@ def overlay_is_locked_axis_only(overlay: Mapping[str, Mapping[str, object]]) -> 
 
 
 def steers_disallowed_model(permitted: Mapping[str, list[str]], overlay: Mapping[str, Mapping[str, object]]) -> bool:
-    """The babysit trigger: *overlay* moves a key past what a bound steer may pick, a model past its node's
+    """The hands-on trigger: *overlay* moves a key past what a bound steer may pick, a model past its node's
     *permitted* list (`pipeline_resolve.py::permitted_models`); a ``null`` clears, and moves nothing past either."""
     return any(
         (pick := pickable(key, steer_bound=True)) == "none"

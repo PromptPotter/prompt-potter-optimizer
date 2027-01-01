@@ -12,13 +12,13 @@ from typing import Any
 import httpx
 
 from promptpotter.application import health, notices
-from promptpotter.application.account import blocked_emails, grants
 from promptpotter.application.jobs.install_spend import read_install_spend
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.infrastructure.identity.grants import IdentityPaths, list_blocked, list_grants
 from promptpotter.infrastructure.identity.outbound import notify_operator
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
@@ -81,7 +81,7 @@ def handle_command(root: Root, command: str, argument: str) -> str:
 
 
 def _blocked(root: Root) -> str:
-    emails = blocked_emails(root)
+    emails = list_blocked(IdentityPaths(root.projects_root).blocklist)
     return "Blocked:\n" + ("\n".join(emails) if emails else "(nobody)")
 
 
@@ -114,7 +114,7 @@ def _clipped(reply: str) -> str:
 
 
 def _grants(root: Root) -> str:
-    held = grants(root)
+    held = list_grants(IdentityPaths(root.projects_root).grants)
     if not held:
         return "Delegations: (none)"
     lines = [
