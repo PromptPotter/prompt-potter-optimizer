@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from promptpotter.config import paths
-from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, WorkspaceDir, validate_path_component
 from promptpotter.infrastructure.identity.user_store import Account, UserStore
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
@@ -10,7 +9,6 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
 from promptpotter.infrastructure.store.io import refuse_off_workspace
-from promptpotter.infrastructure.store.layout import ArchiveHome, archive_home
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.root import DatasetRoots, Root, inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.ruler_store import RulerStore
@@ -25,7 +23,6 @@ class Stores(Account):
     # Of the home's projects, or of an inner tree's under it (``projects_root``).
     base_dir: WorkspaceDir
     projects_root: Path
-    archive_home: ArchiveHome
     tenant_datasets: TenantDatasetStore
     ruler: RulerStore
     campaigns: CampaignStore
@@ -64,9 +61,7 @@ def build_stores(
     write in is refused (`io.py::refuse_off_workspace`)."""
     projects_root = root.projects_root if projects_root is None else projects_root
     refuse_off_workspace(tenant_dir := tenant_workspace(projects_root, identity.tenant_id))
-    shared = root.projects_root
-    home = archive_home(identity, settings.SHARED_ARCHIVE, shared_root=shared)
-    owner_dir = tenant_workspace(shared, identity.tenant_id)
+    owner_dir = tenant_workspace(root.projects_root, identity.tenant_id)
     commands = CommandLog(owner_dir, root.jobs_dir)
     # The account's, never an inner tree's: an L4 inner run spends from the wallet of its owner.
     charges = ChargeBook(owner_dir)
@@ -77,7 +72,6 @@ def build_stores(
         users=UserStore(owner_dir),
         base_dir=tenant_dir,
         projects_root=projects_root,
-        archive_home=home,
         # Rooted at the account beside the caches: an inner tree isolates campaign STATE, and a
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(owner_dir),
@@ -85,9 +79,9 @@ def build_stores(
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
         # An inner run writes no draft: they are the account's.
         drafts=DraftStore(owner_dir),
-        archive=MeasurementArchive(home.root),
-        optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
-        evaluator_reuse=LLMReuseCache(home.root, paths.EVALUATOR_REUSE_DIR),
+        archive=MeasurementArchive(owner_dir),
+        optimizer_reuse=LLMReuseCache(owner_dir, paths.OPTIMIZER_REUSE_DIR),
+        evaluator_reuse=LLMReuseCache(owner_dir, paths.EVALUATOR_REUSE_DIR),
         api_keys=TenantApiKeyStore(owner_dir),
         charges=charges,
         commands=commands,

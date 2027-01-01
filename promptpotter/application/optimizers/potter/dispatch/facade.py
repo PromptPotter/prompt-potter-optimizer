@@ -285,13 +285,12 @@ class PotterView:
     @property
     def rebase_offered(self) -> bool:
         """Whether the fork directive renders: a TIGHT budget builds on the parent, never forks."""
-        held = self.ctx.knobs(EscalationKnobs).rebase_capability and shows(self.panels, Shown.FORK)
-        return held and self.exploration_budget != ExplorationBudget.TIGHT
+        return shows(self.panels, Shown.FORK) and self.exploration_budget != ExplorationBudget.TIGHT
 
     @functools.cached_property
     def reelect_offer(self) -> dict[str, StandOn]:
         """What `fork_proposal.stand_on` may name, by label; empty withdraws the panel and the field."""
-        if not (self.rebase_offered and self.ctx.knobs(EscalationKnobs).reelect_capability):
+        if not self.rebase_offered:
             return {}
         return {
             label: StandOn(at, self.lineage.stood_on_reading(at))
@@ -301,7 +300,7 @@ class PotterView:
     @property
     def terminate_offer(self) -> str | None:
         """The evidence-starved node a stop must name; ``None`` withdraws the directive and the field."""
-        if not (self.ctx.knobs(EscalationKnobs).terminate_capability and shows(self.panels, Shown.STOP)):
+        if not shows(self.panels, Shown.STOP):
             return None
         return evidence_starved_node(self.latest.health.node_failure_rates)
 

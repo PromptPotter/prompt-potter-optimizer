@@ -43,7 +43,6 @@ Each of these decides where the next dollar buys the most evidence:
 
 - **`sp_budget_origin`** is how many samples the origin is scored on. Its rows replay free into every candidate, fork and resume, so origin breadth is paid for once per config.
 - **`epsilon`** stops measuring a candidate once its probability of being the round's best drops too low: [candidate elimination](../methods/candidate-elimination.md).
-- **`lives`** is opt-in. A run banks a life for each round that improves, loses one for each that does not, and stops at zero.
 - **Prior results** replay at zero spend: resume a campaign and no sample it already paid for is bought twice.
 - **`set-limits`** caps the run in dollars and in tokens; whichever trips first halts it.
 

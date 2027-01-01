@@ -35,7 +35,7 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
     pipeline = draft_pipeline(built_stores, draft, served)
     content = build_origin_consultation(draft, pipeline).user_content
-    bench_rows = partition_bank(checkin_bank, DatasetSplit(bench=30, demo=0, validation=0, tolerance=0), seed=0).bench
+    bench_rows = partition_bank(checkin_bank, DatasetSplit(bench=30, demo=0, tolerance=0), seed=0).bench
     assert not [s.id for s in bench_rows if f'"{s.query}"' in content], "a bench row reached the resolver"
 
     async def opened_schema() -> object:

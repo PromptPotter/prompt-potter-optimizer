@@ -4,14 +4,13 @@ it; and THE menu, which model is offered at which seat (`registry.py::menu`). Th
 `<data root>/model_catalogue.yaml`, key by key, so a model arrives, or a measured row moves, with no release."""
 
 from pathlib import Path
-from typing import Literal, Self
+from typing import Literal
 
-from pydantic import Field, TypeAdapter, ValidationError, model_validator
+from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.layer_fold import Layer, fold_layers, rules_of
 from promptpotter.domain.pipeline_overlay import normalize_model_id
-from promptpotter.domain.pipeline_params import SAMPLING_KEYS
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import read_yaml_optional
 from promptpotter.infrastructure.store.lines import derived
@@ -34,26 +33,11 @@ class Profile(FrozenModel):
     default_route: tuple[str, ...] = ()
 
 
-class StatedRange(FrozenModel):
-    """The closed interval a model's row states a sampling key's value lies in."""
-
-    low: float
-    high: float
-
-    @model_validator(mode="after")
-    def _ordered(self) -> Self:
-        if self.low > self.high:
-            raise ValueError(f"a stated range runs low to high, not {self.low}..{self.high}")
-        return self
-
-
 class Accepts(FrozenModel):
     """Claimed, laid over the fetched card field by field; `None` leaves the card's answer."""
 
     reasoning_efforts: list[str] | None = None
     context_length: int | None = None
-    # Per sampling key (`pipeline_params.py::SAMPLING_KEYS`); a key with none is unknown, never judged.
-    ranges: dict[str, StatedRange] = Field(default_factory=dict)
 
 
 class RowRate(FrozenModel):
@@ -102,10 +86,6 @@ def _read(path: Path) -> CatalogueFile:
         raise FileUnreadableError(
             FileKind.STORED_CONFIG, path=str(path), reason=validation_reason(exc, shown=3)
         ) from exc
-    for model, row in read.models.items():
-        if unranged := sorted(set(row.accepts.ranges) - SAMPLING_KEYS):
-            reason = f"models.{model}.accepts.ranges: {unranged} is no sampling key ({sorted(SAMPLING_KEYS)})"
-            raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason=reason)
     return CatalogueFile(models={normalize_model_id(m): row for m, row in read.models.items()}, menu=read.menu)
 
 

@@ -1,26 +1,17 @@
-import { useState } from "react";
 import { PotterMark } from "@/components/brand/PotterMark";
 import { CopyButton } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
-import { softwareApplicationLd } from "@/lib/brand-of";
 import { healthRead, read } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { formatDiagnostics, useIncidents } from "@/lib/diagnostics";
-import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 
 export function AccountAboutTab() {
-  const [showHow, setShowHow] = useState(false);
-  const [showRaw, setShowRaw] = useState(false);
-
   const health = readyData(useRead(healthRead()));
   const version = health?.version ?? null;
   // The host's alone: an account that cannot upgrade the install hears of it by the host's bulletin.
   const release = readyData(useRead(read("me")))?.release ?? null;
   const incidents = useIncidents();
-
-  const verified = BRAND.verification === "verified";
-  const raw = JSON.stringify(softwareApplicationLd(BRAND), null, 2);
 
   return (
     <>
@@ -32,7 +23,6 @@ export function AccountAboutTab() {
           <span className="about-unit-name">{BRAND.name}</span>
           <span className="about-unit-tagline">{BRAND.description}</span>
         </div>
-        <ProvenancePill verified={verified} />
       </div>
 
       <div className="account-row">
@@ -71,50 +61,6 @@ export function AccountAboutTab() {
       </div>
 
       <div className="account-row">
-        <span className="account-label">Provenance</span>
-        <div className="account-row-main">
-          <ProvenancePill verified={verified} />
-          <p className="account-muted">
-            {verified
-              ? "This unit carries a signed, origin-bound credential, verified at load."
-              : "This unit declares its identity through the standard surfaces below. Cryptographic verification (a signed, origin-bound credential) is the next step on the roadmap — not in place yet."}
-          </p>
-          <button
-            type="button"
-            className="about-unit-disclosure-trigger"
-            aria-expanded={showHow}
-            onClick={() => setShowHow((v) => !v)}
-          >
-            <span className={cx("about-unit-caret", showHow && "open")} aria-hidden="true">
-              ›
-            </span>
-            How this works
-          </button>
-          <div className={cx("about-unit-disclosure", showHow && "open")}>
-            <div className="about-unit-disclosure-inner">
-              <p>
-                This unit declares who makes it through the same standards any web
-                app uses: a{" "}
-                <span className="about-unit-mono">schema.org/SoftwareApplication</span>{" "}
-                record embedded in the page (readable by crawlers and agents) and a
-                Web App Manifest the browser reads. Both name two distinct parties —
-                the <strong>provider</strong> that powers the unit and the{" "}
-                <strong>publisher</strong> that distributes it.
-              </p>
-              <p>
-                Today that declaration is <strong>self-declared</strong>: the unit
-                states its identity and these surfaces render it faithfully. The
-                roadmap upgrades this to a verifiable <strong>certificate</strong> — a
-                content hash plus a signed, origin-bound token — at which point this
-                panel can show a <em>verified</em> state backed by a signature rather
-                than a declaration.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="account-row">
         <span className="account-label">Resources</span>
         <div className="account-row-main">
           <ul className="stack-6">
@@ -135,45 +81,9 @@ export function AccountAboutTab() {
       </div>
 
       <div className="account-row">
-        <span className="account-label">Provenance record</span>
-        <div className="account-row-main">
-          <div className="about-unit-manifest-controls">
-            <button
-              type="button"
-              className="about-unit-disclosure-trigger"
-              aria-expanded={showRaw}
-              onClick={() => setShowRaw((v) => !v)}
-            >
-              <span
-                className={cx("about-unit-caret", showRaw && "open")}
-                aria-hidden="true"
-              >
-                ›
-              </span>
-              View JSON-LD
-            </button>
-            {showRaw ? (
-              <CopyButton data={raw} title="Copy the JSON-LD record">
-                Copy
-              </CopyButton>
-            ) : null}
-          </div>
-          <div className={cx("about-unit-disclosure", showRaw && "open")}>
-            <div className="about-unit-disclosure-inner">
-              <pre className="about-unit-code">{raw}</pre>
-              <p className="account-muted">
-                The same <span className="about-unit-mono">schema.org/SoftwareApplication</span>{" "}
-                record embedded in this page&rsquo;s <span className="about-unit-mono">&lt;head&gt;</span>.
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="account-row">
         <span className="account-label">Diagnostics</span>
         <div className="account-row-main">
-          <div className="about-unit-manifest-controls">
+          <div className="about-unit-controls">
             <span className="about-unit-mono">
               {incidents.length === 0
                 ? "No recent failures"
@@ -217,17 +127,6 @@ function ResourceLink({ href, label }: { href: string; label: string }) {
       {label}
       <span aria-hidden="true"> ↗</span>
     </a>
-  );
-}
-
-function ProvenancePill({ verified }: { verified: boolean }) {
-  return (
-    <span className={cx("about-unit-pill", verified ? "verified" : "declared")}>
-      <span className="about-unit-pill-icon" aria-hidden="true">
-        {verified ? "✓" : "ⓘ"}
-      </span>
-      {verified ? "Verified" : "Self-declared"}
-    </span>
   );
 }
 

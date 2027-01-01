@@ -10,9 +10,9 @@ from typing import NamedTuple
 
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job, ScoringPass
+from promptpotter.domain.job import Job, JobAsked, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
-from promptpotter.domain.records.box import Box, BoxFault, BoxFold, BoxLine, JobAsked, told_line
+from promptpotter.domain.records.box import Box, BoxFault, BoxFold, BoxLine, told_line
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure import producer_lock

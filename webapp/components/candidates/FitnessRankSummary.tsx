@@ -7,7 +7,6 @@ export function FitnessRankSummary({
   part,
   views,
   shift,
-  laid,
   criterion,
 }: {
   // The part each level here is read under, by its served name.
@@ -15,9 +14,7 @@ export function FitnessRankSummary({
   views: CandidateBar[];
   // served: `CycleEntryFacts.lens_shift` — the top by that part, not the arm its round elected.
   shift: LensShift | null;
-  // The address carries a lens.
-  laid: boolean;
-  // served: `CycleDeep.lens_criterion`: null under a lens naming no part (`abort:`), which re-scores nothing.
+  // served: `CycleDeep.lens_criterion`: null without a lens.
   criterion: string | null;
 }) {
   if (views.length === 0) {
@@ -27,11 +24,7 @@ export function FitnessRankSummary({
   }
   if (criterion === null) {
     return (
-      <span className="empty">
-        {laid
-          ? "This lens re-scores no candidate: it re-decides the elections alone."
-          : "No criterion yet: pull a dial above, or type one in Expression mode."}
-      </span>
+      <span className="empty">No criterion yet: pull a dial above, or type one in Expression mode.</span>
     );
   }
   return (

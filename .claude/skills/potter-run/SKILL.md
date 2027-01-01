@@ -32,7 +32,7 @@ shipped `promptpotter/assets/datasets/`), a raw file path ([onboarding.md](refer
 3. That cycle's `readout.log` tail.
 
 Then **one line**: `mode · what's live · next action`. Nothing before it. Node I/O:
-`GET …/rounds/{n}/audit`. Hand a result on with `export --tier <prompt|chat|report|curl|preset|notebook|deploy>`.
+`GET …/rounds/{n}/audit`. Hand a result on with `export --tier <prompt|chat|report|curl|preset|deploy>`.
 
 | State | Go to |
 |---|---|

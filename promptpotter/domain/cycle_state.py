@@ -14,7 +14,6 @@ from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 from promptpotter.domain.activity import ActivityAt, ArmsHeld
 from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
 from promptpotter.domain.bench import BenchScore
-from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.change import drafts_of
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
@@ -100,7 +99,7 @@ from promptpotter.domain.records.run_wiring import (
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
-from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
+from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
 from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.domain.treatment import Treatment
@@ -332,12 +331,6 @@ class StandingRounds(NamedTuple):
     @property
     def last_closed(self) -> int | None:
         return max(self.rounds, default=None)
-
-    def lives(self, config: LivesConfig | None) -> LivesReading | None:
-        """The life bank the line leaves under the reader's *config*; ``None`` where none banks."""
-        if config is None:
-            return None
-        return LivesReading(left=stalls_left([*self.rounds.values()], config.bank), cap=config.cap)
 
     @property
     def standing(self) -> RunStanding | None:
