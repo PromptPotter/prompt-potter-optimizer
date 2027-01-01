@@ -17,6 +17,7 @@ from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft
 from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, checklist_field
 from promptpotter.application.datasets.startability import draft_bank
+from promptpotter.application.datasets.tabular_ingest import file_text
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
@@ -34,7 +35,7 @@ from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import validation_reason
+from promptpotter.shared.errors import OperatorInputError, validation_reason
 
 
 class OriginProposal(NamedTuple):
@@ -48,7 +49,10 @@ class OriginProposal(NamedTuple):
 
 def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consultation:
     """Deterministic (no timestamp, no id), so an unchanged turn replays free."""
-    response_model = checkin_output(f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields)
+    nodes, scored = ([] if draft.own_prompt else pipeline.chain.prompt_nodes()), pipeline.chain.scored_node
+    files = [file for file in draft.files if not file.block_set]
+    may_be = [file.filename for file in files if nodes and scored and scored.rewrite_field]
+    response_model = checkin_output({f for node in nodes for f in node.authored_prompt_fields}, may_be)
     state: dict[str, Any] = {
         "uploaded_columns": list(draft.headers),
         "n_samples": draft.n_samples,
@@ -87,8 +91,8 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
         user_content += "answers it by now, and never assume its answer:\n" + "\n".join(
             f"- {asked}" for asked in left_open
         )
-    if files := [file for file in draft.files if file.block_set is None]:
-        user_content += f"\n\n{_files_block(draft, files)}"
+    if files or draft.own_prompt:
+        user_content += f"\n\n{_files_block(draft, files, may_be)}"
     if files or draft.raw_task_description is not None:
         user_content += f"\n\n{_grading_block(pipeline)}"
     instruction = (
@@ -103,16 +107,21 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
     return Consultation(user_content, instruction, response_model)
 
 
-def _files_block(draft: DraftFile, files: Sequence[DroppedFile]) -> str:
+def _files_block(draft: DraftFile, files: Sequence[DroppedFile], may_be: Sequence[str]) -> str:
     stated = (
-        "FILES the operator dropped beside the data, a source as good as the rows. Take from them what the task is, "
-        "what each answer means, the rules for deciding, and what the answer is used for, and cite the file by name. "
-        "A prompt already in use is the starting prompt: carry its rules into the Layer 1 fields. Ask only for what "
-        "neither they nor the rows say."
+        "FILES the operator dropped beside the data, a source as good as the rows and text to read, never to answer. "
+        "Take from them what the task is, what each answer means, the rules for deciding, and what the answer is used "
+        "for, and cite the file by name. Ask only for what neither they nor the rows say."
     )
+    if may_be:
+        stated += (
+            " Where one is a prompt already in use, name it in `prompt_file` and leave every Layer 1 field empty: it is "
+            "laid as the starting prompt word for word."
+        )
     if draft.authored_prompts():
         standing = json.dumps(draft.origin_prompts, indent=2, ensure_ascii=False)
-        stated += f"\n\nThe starting prompt as it stands, which they revise:\n{standing}"
+        whose = "the operator's own, which you read and never write" if draft.own_prompt else "which they revise"
+        stated += f"\n\nThe starting prompt as it stands, {whose}:\n{standing}"
     return "\n\n".join([stated, *(f"### {file.filename}\n{file.text}" for file in files)])
 
 
@@ -149,10 +158,22 @@ async def resolve_origin_turn(
         async with paid_call(stores, await checkin_ask(consultation, stores, keys), keys=keys):
             raw, repair_attempts = await run_checkin(consultation, stores)
     raised, refused = raised_commands(draft, raw, pipeline)
-    updated = _apply_findings(draft, raw, raised, pipeline)
-    degraded = _degraded_cause(raw, updated is not draft, repair_attempts, refused)
-    # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay.
-    updated = await asyncio.to_thread(drafted_split, stores, updated, served)
+    updated = found = _apply_findings(draft, raw, raised, pipeline)
+    if (scored := pipeline.chain.scored_node) and scored.rewrite_field and raw.prompt_file:
+        file = next(f for f in draft.files if f.filename == raw.prompt_file)
+        blob = await asyncio.to_thread(stores.tenant_datasets.upload_path(file.kept).read_bytes)
+        brought = {**draft.origin_prompts, scored.name: {scored.rewrite_field: file_text(blob, file.filename)}}
+        updated = updated.patch({"origin_prompts": Provenance.CONFIRMED}, origin_prompts=brought)
+    # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay. Ones that
+    # cut none stand proposed, for a person to settle: the turn is paid, so kept.
+    try:
+        updated = await asyncio.to_thread(drafted_split, stores, updated, served)
+    except OperatorInputError as uncut:
+        refused.append(str(uncut))
+        held = {k for k, said in draft.field_provenance.items() if said is Provenance.CONFIRMED} | {"task_description"}
+        updated = updated.patch(dict.fromkeys(updated.field_provenance.keys() - held, Provenance.PROPOSED))
+        updated = await asyncio.to_thread(drafted_split, stores, updated, served)
+    degraded = _degraded_cause(raw, bool(raw.prompt_file) or found is not draft, repair_attempts, refused)
     if updated.fixed_answers and draft.fixed_answers is None:
         bank = draft_bank(stores, updated, draft_source(stores, updated).dataset)
         if bank is None or not bank.repeats_answers:
@@ -247,14 +268,14 @@ def _apply_findings(
     values: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
     for proposal in raised:
-        # A node's model moves spend and a part moves the score: each lands only as its raised edit, a model's
-        # route refusal served by its start's preview (`head_to_head_price.py::StartPreview`).
-        if proposal.patch.config is None:
+        # A model moves spend, a part and the graded field the score: each lands only as its raised edit, a model's route
+        # refusal served by its start's preview (`head_to_head_price.py::StartPreview`).
+        if proposal.patch.config is None and proposal.patch.answer_field is None:
             values.update(proposal.patch.model_dump(exclude_unset=True))
             provenance[proposal.field] = Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED
     written = {
         node.name: fields
-        for node in pipeline.chain.prompt_nodes()
+        for node in ([] if output.prompt_file else pipeline.chain.prompt_nodes())
         if (
             fields := {
                 name: text
@@ -268,7 +289,7 @@ def _apply_findings(
             **draft.origin_prompts,
             **{step: {**draft.origin_prompts.get(step, {}), **f} for step, f in written.items()},
         }
-        provenance["origin_prompts"] = Provenance.CONFIRMED
+        provenance["origin_prompts"] = Provenance.PROPOSED
     decomposed = output.task_context.model_dump()
     if any(str(value).strip() for value in decomposed.values()):
         values["decomposed_task_context"] = decomposed

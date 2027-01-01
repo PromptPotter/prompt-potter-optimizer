@@ -5,8 +5,8 @@ No campaign, no loader, or a cold machine. A registered benchmark skips all of i
 ## The flow — files → context → origin → select · modify · start
 
 One check-in, one origin, no hand-written loader. Web: `#/new` → drop the rows and whatever says how the task is
-done → a durable draft at `#/d/<draft id>` → one `checkin` turn proposes column map, prompt fields and
-`task_context`, asking only what neither the rows nor the files say → a checklist gate (no LLM)
+done → a durable draft at `#/d/<draft id>` → one `checkin` turn proposes column map, prompt fields
+(where nobody brought a prompt) and `task_context`, asking only what neither the rows nor the files say → a checklist gate (no LLM)
 blocks mint until query + ground_truth + framing are CONFIRMED, answers that look like a fixed set of labels are
 said to be one or not (`fixed_answers`: by the turn where the rows or files show it, else by you), and every active
 LLM node owns a model → C0 → the picker → mint. The CLI
@@ -17,7 +17,11 @@ python -m promptpotter new <file.csv> --file guide.md --file prompt-in-use.txt
 ```
 
 `--file` takes any text or table, again on the kept draft (`new --draft <draft_id> --file more.md`), and each buys
-a turn that reads them all. A row one of them quotes is left out of what the model reads. A saved dataset takes the
+a turn that reads them all. A row one of them quotes is left out of what the model reads. **A prompt in use is laid
+word for word** on the step that answers (the turn names the file, the program lays it), as `--set origin_prompts…`
+is: no turn rewrites either, or lays a later file over it, until it is emptied. A JSON schema of an object is laid as
+that step's answer shape the same way. A backend whose node declares no `rewrite_field` takes no whole prompt, so
+there the turn still writes the fields. A saved dataset takes the
 same steps from `open-dataset-draft <name>`.
 
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own

@@ -81,7 +81,7 @@ class MatingKnobs(StrictModel):
     blocks_per_field: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
         description="The most blocks of one field a donor drawn from `block_pool` joins, in the order "
-        "the pool lists them.",
+        "the run's seed draws them.",
     )
     left_empty: Annotated[float, Knob(Estimand.SEARCH)] = Field(
         ge=0,
@@ -145,7 +145,8 @@ class Mating(optimizer_contract.Proposer):
         out = list(proposals.proposals)
         answers = Counter[str]()
         if lays:
-            answers.update({block.id: block.answers for block in asked(target.pool_blocks, lineage.rounds)})
+            pool = dict.fromkeys(block for node in target.schema.prompt_nodes() for block in target.pool_blocks(node))
+            answers.update({block.id: block.answers for block in asked(pool, lineage.rounds)})
         # What a block drawn this round is about to be asked: as many rows as an arm of the last round.
         due = max((fold.walked for fold in lineage.rounds[-1].folds.values()), default=1)
         for _ in range(knobs.offspring if mains else 0):
@@ -173,11 +174,12 @@ def drawn_blocks(
 ) -> dict[Locus, list[PoolEntry]]:
     """What a donor of blocks gives *main*: for each open prompt field 1 to `blocks_per_field` of the pool's, any number
     alike likely, and of the fields that differ `donor_take`'s minority; under `left_empty`, in every field the places
-    it fills, by the fewest *answers*."""
+    it fills, by the fewest *answers*. None that its node would be refused for."""
     drawn, stands = {}, main.loci()
     for node in target.schema.prompt_nodes():
         for locus in (Locus(node.name, field) for field in node.open_prompt_fields):
-            if not (held := [block for block in target.pool_blocks if block.field == locus.key]):
+            fits = [block for block in target.pool_blocks(node) if block.field == locus.key]
+            if not (held := [b for b in fits if not target.schema.drops_name(node.name, stands.get(locus), b.text)]):
                 continue
             if knobs.left_empty == 1:
                 drawn[locus] = rng.sample(held, rng.randint(1, min(knobs.blocks_per_field, len(held))))
@@ -193,7 +195,7 @@ def drawn_blocks(
 def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
     """The loci the donor can give the main: each the two differ on, shots left to
     `shot_crossover`, and of the config loci those the donor sets and a search may move: a key the
-    fold laid (a model's route) follows its model."""
+    fold laid (a model's route) follows its model; no prompt that drops a name its backend fills."""
     first, second = cross.main.loci(), cross.donor.loci()
     movable = schema.node_param_keys()
     return [
@@ -202,6 +204,7 @@ def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
         if (kind := schema.locus_kind(*locus)) != "shots"
         and first.get(locus) != second.get(locus)
         and (kind != "config" or (locus in second and locus.key in movable.get(locus.node, ())))
+        and not (kind == "prompt" and schema.drops_name(locus.node, first.get(locus), second.get(locus)))
     ]
 
 

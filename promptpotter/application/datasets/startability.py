@@ -6,6 +6,7 @@ verifier-graded bank launches from `new`. The listing and the draft both read th
 (`loaders.held_bank`), and no row is read before the extra its connector runs through is installed.
 """
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never
@@ -141,7 +142,18 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
 
 def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
     """The definition names the kept upload and the cut; the rows stay in the upload alone."""
-    return {"recipe": "table", "upload": upload.kept, "query": draft.column_query, "truth": draft.column_ground_truth}
+    cut = {"recipe": "table", "upload": upload.kept, "query": draft.column_query, "truth": draft.column_ground_truth}
+    said = {"keeps": list(draft.keeps), "leaves_out": list(draft.given_away)}
+    return cut | {key: named for key, named in said.items() if named}
+
+
+def quoted(text: str, inputs: Sequence[str]) -> tuple[re.Pattern[str], tuple[int, ...]]:
+    """What finds each of the rows' *inputs* *text* quotes, and those rows, from 1. A quote stands apart, no word beside
+    it, so a text keeps its own words where the inputs are terms; one word alone is none."""
+    held = sorted((cell for cell in {*inputs} if len(cell.split()) > 1 and cell in text), key=len, reverse=True)
+    quotes = re.compile(rf"(?<!\w)(?<!\w )(?:{'|'.join(map(re.escape, held)) or '(?!)'})(?! ?\w)")
+    told = {*quotes.findall(text)}
+    return quotes, tuple(number for number, cell in enumerate(inputs, start=1) if cell in told)
 
 
 def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> Bank | None:

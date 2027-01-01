@@ -46,7 +46,9 @@ class BlockPoolInitializer(_PoolInitializer):
         return selected.knobs_of(self.name, BlockPoolKnobs).active
 
     def initialize(self, ctx: NodeContext) -> None:
-        ctx.put(BlockPool(entries=ctx.read(Target).pool_blocks))
+        target = ctx.read(Target)
+        blocks = (block for node in target.schema.prompt_nodes() for block in target.pool_blocks(node))
+        ctx.put(BlockPool(entries=tuple(dict.fromkeys(blocks))))
 
 
 class DemoPoolInitializer(_PoolInitializer):

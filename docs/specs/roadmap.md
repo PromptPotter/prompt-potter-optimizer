@@ -95,7 +95,7 @@ names the five entry points. `→` chains, `·` runs abreast.
    - *A setup lives on the server:* its roots, its limits and a steered fork do; the conversation follows.
    - *Beside it:* TermNorm serving `/version`, then the probe that reads it.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · the route
-   roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
+   roster on `Resolution` · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**
    - The induced judge ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101)).
    - After window B and the keep-rule and sampler node kinds (so a preset is yaml over shared kinds, and the peers'
@@ -411,8 +411,7 @@ manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed whi
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). **A block set is a
 plugin** (operator, 2026-12-29): mostly private, written by its user or fetched from anywhere, never required to sit in
-this repository; a start names the sets it draws on, each a file handed in. Owed before (1): a block may
-name what each question brings (`{{context}}`, `{{labels}}`; operator, 2026-12-29: "absolutely required"). A large
+this repository; a start names the sets it draws on, each a file handed in. A large
 set is screened before anyone picks from it (`mating.left_empty`), which is PAID and waits for his word.
 
 ## Survey round
