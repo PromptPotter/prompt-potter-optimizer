@@ -107,7 +107,7 @@ def questions_read(stores: Stores, dataset: RunnableDefinition) -> frozenset[str
 class Launch:
     store: Stores
     backend_client: BackendClient[Connector]
-    # Recorded whole by `record_resolved_run`, at the mint and at every `init_cycle`.
+    # Recorded whole by `record_resolved_run`, at the mint and at every opening (`open_cycle.py`).
     pipeline_read: PipelineRead
     # What init read of the backend's revision; `None` where its connector checks none.
     backend_revision: BackendRevision | None = None
