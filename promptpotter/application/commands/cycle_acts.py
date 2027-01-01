@@ -29,11 +29,13 @@ from promptpotter.domain.command_payloads import (
     SkipSearchpointPayload,
     SubmitArmsPayload,
 )
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK, RunPhase
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import MONEY_AXES
+from promptpotter.domain.strict_model import served_json
 from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.io import Listening, read_yaml
 from promptpotter.shared.errors import ConflictError, CycleBusyError, NotFoundError, OperatorInputError
@@ -113,8 +115,14 @@ def pause_cycle(dispatched: DispatchedToLoop[PauseCyclePayload]) -> StandingEffe
 
 
 def submit_arms(dispatched: DispatchedToLoop[SubmitArmsPayload]) -> StandingEffect:
-    state = dispatched.dispatcher.stores.campaigns.run_state(dispatched.at.hop)
-    refusal = state.arms_refusal(dispatched.payload.keep, authored=len(dispatched.payload.arms))
+    campaigns, hop = dispatched.dispatcher.stores.campaigns, dispatched.at.hop
+    state, keep, arms = campaigns.run_state(hop), dispatched.payload.keep, dispatched.payload.arms
+    refusal = state.arms_refusal([*keep, *(a.draft for a in arms if a.draft is not None)], authored=len(arms))
+    held = None if keep or arms else campaigns.state(hop, CycleState.arms_held)
+    if refusal is not None and held is not None:
+        # What an arm changing a draft sends back.
+        texts = (f"draft {i} prompt_fields: {served_json(d.prompt_fields).decode()}" for i, d in enumerate(held.drafts))
+        refusal = refusal.model_copy(update={"notes": (*refusal.notes, *texts)})
     return accepted_standing(dispatched.hold, refusal, ARMS_NO_GATE)
 
 
