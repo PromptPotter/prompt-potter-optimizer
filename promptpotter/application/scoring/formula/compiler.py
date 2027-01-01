@@ -889,24 +889,21 @@ def unit_said(compiled: CompiledExpression, facts: EvaluatorFacts, units: Mappin
 
 def own_parts(graded_parts: GradedParts) -> set[str]:
     """The parts a map need not write, where the knob names them: `_with_own_parts` does."""
-    return ({"objective"} & {graded_parts.composite} | {"hit"} & {graded_parts.hit}) - {graded_parts.fitness}
+    return {"hit"} & {graded_parts.hit} - {graded_parts.fitness}
 
 
 def _with_own_parts(
     texts: Mapping[str, str], graded_parts: GradedParts, bindings: Mapping[str, CellBinding]
 ) -> dict[str, CompiledExpression]:
-    """Each part of the map, and those it leaves unwritten (`own_parts`): `objective` reads the `fitness` role's part,
-    and `hit` reads it at its derived top, so a moved role leaves no text behind."""
+    """Each part of the map, and the `hit` it leaves unwritten (`own_parts`): the `fitness` role's part at its derived
+    top, so a moved role leaves no text behind."""
     parts = _compiled(texts)
     fitness = graded_parts.fitness
-    if fitness not in parts:
+    if fitness not in parts or not own_parts(graded_parts) - parts.keys():
         return parts
-    unwritten = own_parts(graded_parts) - parts.keys()
-    own = {"objective": fitness} if "objective" in unwritten else {}
-    if "hit" in unwritten:
-        top = _ranges(_closure(fitness, parts), parts, bindings)[fitness].hi
-        own["hit"] = f"{fitness} >= {_shown(top)}" if math.isfinite(top) else fitness
-    # Beside the part they read, before the parts no role names.
+    top = _ranges(_closure(fitness, parts), parts, bindings)[fitness].hi
+    own = {"hit": f"{fitness} >= {_shown(top)}" if math.isfinite(top) else fitness}
+    # Beside the part it reads, before the parts no role names.
     return {fitness: parts[fitness], **_compiled(own)} | parts
 
 
@@ -920,7 +917,6 @@ def compile_evaluator(
     bound_values: Mapping[str, float],
     nodes: Sequence[PipelineNode],
     replies: ReplyRead | None = None,
-    elects_on: str | None = None,
 ) -> Evaluator:
     """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values*
     each aggregate over a selection with a value (filed, or live for a lens) by what it reads, the parts it names
@@ -955,11 +951,8 @@ def compile_evaluator(
     # Each grader by the model its one `model` call names (J7): a reading of its part, scored or absent (J21).
     models = {name: _model_of(parts[name]) for name in numbered if parts[name].sends}
     sending = frozenset(models)
-    elected = elects_on if elects_on in numbered and elects_on not in knob else None
     # A grader's absence is filed, and so is that of each part reading one, whether or not a role reads it (J10).
-    filed = frozenset().union(
-        *(closures[n] for n in {*knob, elected} - {None}), (n for n in numbered if sending & set(closures[n]))
-    )
+    filed = frozenset().union(*(closures[n] for n in knob), (n for n in numbered if sending & set(closures[n])))
     facts = {
         name: PartFacts(
             id=closure_id(said[name]),
@@ -1000,13 +993,12 @@ def compile_evaluator(
     map_id = evaluator_id({n: f.id for n, f in facts.items()}, graded_parts)
     bottoms, ran = {n: f.lo for n, f in facts.items()}, [node.model_dump(mode="json") for node in nodes]
     return Evaluator(
-        digest=stable_hash([map_id, elected, bottoms, verifier_graded, labels, ran]),
+        digest=stable_hash([map_id, bottoms, verifier_graded, labels, ran]),
         facts=EvaluatorFacts(
             id=map_id,
             parts=facts,
             graded_parts=graded_parts,
             value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
-            elected=elected,
         ),
         labels=labels,
         texts={name: part.text for name, part in parts.items()},
@@ -1179,7 +1171,7 @@ def _refuse_render(name: str, call: ast.Call, parts: Mapping[str, CompiledExpres
 def _refuse_roles(
     graded_parts: GradedParts, parts: Mapping[str, CompiledExpression], ranges: Mapping[str, Range]
 ) -> None:
-    for word in ("fitness", "composite", "hit"):
+    for word in get_args(RoleWord):
         name, held = graded_parts.part(word), ranges[graded_parts.part(word)]
         if parts[name].mapped:
             _refused(f"the {word} role's part {name!r} is not one number per cell")

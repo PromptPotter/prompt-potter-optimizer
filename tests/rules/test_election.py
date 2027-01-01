@@ -8,7 +8,7 @@ from factories import PARENT, arm_key, arm_state, fact_root, measurements, round
 
 from promptpotter.application.optimizer_contract import RankedCells, RankedWinner
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
-from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner
+from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.potter.escalation import stand_decline
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
@@ -18,7 +18,7 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fork import Declined, ForkDecline
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.round import InRunCells
-from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.round_ending import Chosen, Decided, RoundEnding, RunGoal, Taken
 from promptpotter.domain.run_standing import declared_selection, line_reference
 from promptpotter.domain.scoring import CellSheet
 from rules.scoring_values import _PAIRS
@@ -32,11 +32,11 @@ def election_knobs() -> ElectionKnobs:
 
 def _winner(arms: list[ArmKey], adopted: ArmKey) -> RoundWinner:
     return RoundWinner(
-        arms=arms, coverage_floor=6, crown=election_knobs().crown, admission=0.85, elects_on="fitness", next_parent="crowned", adopted=adopted, pairs=_PAIRS
+        arms=arms, coverage_floor=6, crown=election_knobs().crown, admission=0.85, elects_on="fitness", goal=None, taken={}, next_parent="crowned", adopted=adopted, pairs=_PAIRS
     )  # fmt: skip
 
 
-def _decide(vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], adopted: CellSheet) -> RoundDecision:
+def _decide(vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], adopted: CellSheet) -> tuple[Decided, Chosen]:
     def member(key: ArmKey, held: CellSheet) -> MemberRows:
         return vote.pairs.member(key, held, name=None, role=None, cut=False)
 
@@ -73,13 +73,15 @@ def test_a_re_election_onto_an_arm_under_the_arm_stood_on_is_declined_with_its_r
     assert isinstance(under, ReadPair) and isinstance(level, ReadPair), "guard: both read"
     walked = arm_state("c1", position=ArmPosition(round=1, idx=0, total=1))
     cut = arm_state("c1", position=ArmPosition(round=1, idx=0, total=1), cut="eliminated")
-    for arm, reading, declined in (
-        (walked, under, Declined(ForkDecline.BELOW, under.decided_text)),
-        (walked, level, None),
-        (walked, apart, Declined(ForkDecline.UNPAIRED, apart.state.value)),
+    goal, half = RunGoal(right=1, then="price", more_right=6), Taken(arm=1, in_hand=2)
+    for arm, reading, took, declined in (
+        (walked, under, None, Declined(ForkDecline.BELOW, under.decided_text)),
+        (walked, under, half, None),
+        (walked, level, None, None),
+        (walked, apart, half, Declined(ForkDecline.UNPAIRED, apart.state.value)),
+        (cut, level, half, Declined(ForkDecline.CUT)),
     ):
-        assert stand_decline(arm, reading) == declined, (arm, reading.state, declined)
-    assert stand_decline(cut, level) == Declined(ForkDecline.CUT), "a cut arm stood a re-election"
+        assert stand_decline(c1, arm, reading, goal, took) == declined, (arm, reading.state, took, declined)
 
 
 def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
@@ -102,8 +104,8 @@ def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
         ("a net panel loss", [a], flipped, None),
     ]
     for case, arms, on, crowned in table:
-        decided = _decide(_winner(arms, parent), on, on[parent])
-        assert (decided.leading if decided.ending is RoundEnding.CROWNED else None) == crowned, case
+        ending, won = _decide(_winner(arms, parent), on, on[parent])
+        assert (won.leading if ending is RoundEnding.CROWNED else None) == crowned, case
 
     # A round crowning none hands on its leader and keeps its crown.
     c0, c1, origin = arm_key("c0"), arm_key("c1"), ArmKey("origin")
@@ -128,7 +130,7 @@ def test_a_ranking_crowns_its_best_arm_only_strictly_above_the_incumbent() -> No
     # (case, whether the incumbent stands, each one's fitness by cell, the arm that leads, the arm crowned)
     table: list[tuple[str, bool, dict[ArmKey, list[float]], ArmKey | None, ArmKey | None]] = [
         ("the first walked holds a tie at the top", True, {inc: [0.0] * 4, a: whole, b: whole}, a, a),
-        ("a tie with the incumbent never advances", True, {inc: whole, a: whole}, a, None),
+        ("a tie with the incumbent never wins where no goal names a price", True, {inc: whole, a: whole}, a, None),
         ("an incumbent no cell reads holds", True, {inc: [], a: whole}, a, None),
         ("an incumbent replaced bars no one", False, {inc: [1.0] * 4, a: whole}, a, a),
         ("an arm short of a ranked cell is unread", True, {inc: [0.0] * 4, a: short, b: whole}, b, b),
@@ -137,6 +139,9 @@ def test_a_ranking_crowns_its_best_arm_only_strictly_above_the_incumbent() -> No
     for case, stands, fitness, leading, crowned in table:
         sheets = {key: sheet(measurements(read)) for key, read in fitness.items()}
         arms = [key for key in fitness if key != inc]
-        inputs = RankedWinner(arms=arms, incumbent=inc if stands else None, elects_on="fitness", whole_line=False)
+        inputs = RankedWinner(
+            arms=arms, incumbent=inc if stands else None, elects_on="fitness", goal=None, taken={}, whole_line=False
+        )
         cells = RankedCells(keys=[cell.key for cell in sheet(measurements(whole))])
-        assert inputs.decide(sheets, cells)[:2] == (leading, crowned), case
+        won = inputs.decide(sheets, cells)
+        assert (won.leading, won.leading if won.crowned else None) == (leading, crowned), case

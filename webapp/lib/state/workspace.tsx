@@ -240,12 +240,8 @@ function unservedLens(screen: Address, viewed: ViewedCycle | null): Address {
   const { lens } = screen.keys;
   const dash = lens === null ? null : shownData(peek(viewedDashRead(screen, viewed)));
   if (!dash || lens === null) return screen;
-  const served = {
-    fitness: dash.graded_parts?.fitness ?? null,
-    composite: dash.graded_parts?.composite ?? null,
-    formula: dash.composite_formula,
-  };
-  return spellsServed(lens, served) ?{ ...screen, keys: { ...screen.keys, lens: null } } : screen;
+  const served = { fitness: dash.graded_parts?.fitness ?? null, formula: dash.fitness_formula };
+  return spellsServed(lens, served) ? { ...screen, keys: { ...screen.keys, lens: null } } : screen;
 }
 
 // The one writer: every move is reconciled with the followed run and the reads of the screen it

@@ -10,7 +10,7 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { navigate, pickCandidate, useKeys, usePick, useViewed } from "@/lib/state/workspace";
-import { candidatesOf, cycleAt, electedColumns, primaryMetric, shownMetrics } from "@/lib/derivations";
+import { candidatesOf, cycleAt } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { ActButton } from "@/components/act/ActMenu";
 import { TreePairing } from "./TreePairing";
@@ -27,9 +27,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const cycle = useViewedCycle();
   const facts = cycle?.facts;
   const selection = facts?.standing?.selection ?? null;
-  const { metrics, samples } = useKeys();
-  const picked = !!samples?.length;
-  const metric = picked ? "fitness" : primaryMetric(shownMetrics(metrics, dash.display_metric), electedColumns(facts));
+  const picked = !!useKeys().samples?.length;
   const { tree, index, answered } = useViewedLineage();
   const { expanded, onLaneActivate } = useCampaignForest();
   const candidates = tree?.facts.deep?.candidates ?? null;
@@ -48,9 +46,9 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
       isPicked: (n) => n.node.address === pick,
       onPickCandidate: (n) => pickCandidate(n.node.address === pick ? null : n.node.address),
       // Under picked samples, the bars' own level (`ServedDashboard.compared`): none off the viewed line.
-      levelOf: ({ node }) => (picked ? compared.get(node.address) : node.facts.reading.own?.[metric]?.point) ?? PLACEHOLDER,
+      levelOf: ({ node }) => (picked ? compared.get(node.address) : node.facts.reading.own?.fitness?.point) ?? PLACEHOLDER,
     };
-  }, [address, pick, pins, answered, dash.line, picked, metric]);
+  }, [address, pick, pins, answered, dash.line, picked]);
 
   return (
     <section className="box-full" aria-label="Campaign lineage">
@@ -79,7 +77,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           {tree && (
             <Forest
               tree={tree}
-              part={facts?.graded_parts?.[metric] ?? PLACEHOLDER}
+              part={facts?.graded_parts?.fitness ?? PLACEHOLDER}
               expanded={expanded}
               onLaneActivate={onLaneActivate}
               ctx={ctx}

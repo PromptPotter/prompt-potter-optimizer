@@ -1,9 +1,7 @@
-import { metricInkToken } from "./series";
 import type { useCandidateBars } from "./useCandidateBars";
 import {
   Badge,
   Chip,
-  ChipGroup,
   CopyButton,
   Term,
   HoverCard,
@@ -18,17 +16,12 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { exportText, exportUrl } from "@/lib/api/campaign-reads";
-import {
-  BENCH_COLUMN_INFO,
-  EXPORT_TIER_INFO,
-  type ServedDashboard,
-} from "@/lib/api/types";
+import { EXPORT_TIER_INFO, type ServedDashboard } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
-import { electedColumns, shownMetrics, toggledMetrics } from "@/lib/derivations";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
-import { fitnessLens, lensOf, type ServedScoring } from "@/lib/state/scoring-mask";
-import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
+import { lensOf } from "@/lib/state/scoring-mask";
+import { useViewedLineage } from "@/lib/state/lineage";
 import { setDevice, setViewState, useDevice, useViewState } from "@/lib/state/view-state";
 import { pickCandidate, pin, setViewKeys, useKeys, usePick, usePins, useViewed } from "@/lib/state/workspace";
 
@@ -36,23 +29,17 @@ type Bars = ReturnType<typeof useCandidateBars>;
 
 type LensOption = { value?: string; label?: string; heading?: string };
 
-// The scoring preset is the served knob's (`fitnessLens`). A lens no preset names (the criterion
-// panel's) is ticked as itself: one lens, one reading.
-function lensOptionsWith(lens: string | null, served: ServedScoring): readonly LensOption[] {
-  const preset = fitnessLens(served);
-  const options: LensOption[] = [
-    { value: "", label: "Realized" },
-    ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: served.fitness ?? preset }]),
-  ];
-  if (lens === null || options.some((o) => o.value === lens)) return options;
-  return [...options, { heading: "Custom" }, { value: lens, label: lens }];
+// The criterion panel's lens is ticked as itself: one lens, one reading.
+function lensOptionsWith(lens: string | null): readonly LensOption[] {
+  const realized = { value: "", label: "Realized" };
+  return lens === null ? [realized] : [realized, { heading: "Custom" }, { value: lens, label: lens }];
 }
 
 export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboard; bars: Bars; drilled: boolean }) {
   const keys = useKeys();
   const { lens } = keys;
   const { tree, readUnder } = useViewedLineage();
-  const { areCycles, picked, sampleUniverse, viewedNode } = bars;
+  const { areCycles, sampleUniverse, viewedNode } = bars;
   const pick = usePick();
   const pins = usePins();
   const served = useServedCriterion();
@@ -60,8 +47,6 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const showCache = useDevice("showCache");
   const every = useDevice("everyCandidate");
   const address = useViewed()?.address ?? null;
-  const metrics = shownMetrics(keys.metrics, dash.display_metric);
-  const elected = electedColumns(useViewedCycle()?.facts);
   const replayed = dash.line_replayed;
   const picking = keys.samples != null && !areCycles;
   // The pick under the viewed samples is the pin this toggle writes; a candidate takes no lens
@@ -87,42 +72,26 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
         </Term>
       )}
       <ToolbarSep />
-      <ChipGroup label="Bars" joined>
-        {wordRows(BENCH_COLUMN_INFO).map(([id, d]) => (
-          <Chip
-            key={id}
-            icon
-            on={metrics.has(id) && !picked}
-            disabled={picked}
-            ink={`var(${metricInkToken(id, elected)})`}
-            ariaLabel={served[id] ?? d.title}
-            title={d.title}
-            onClick={() => setViewKeys({ metrics: toggledMetrics(id, metrics, dash.display_metric) })}
-          >
-            {d.glyph}
-          </Chip>
-        ))}
-        <HoverCard
-          content={
-            areCycles
-              ? "Bars are runs: open one to compare its candidates"
-              : picking
-                ? "Drop the picked set."
-                : "Pick a set of cells and read every candidate that answered all of it on that one basis."
-          }
+      <HoverCard
+        content={
+          areCycles
+            ? "Bars are runs: open one to compare its candidates"
+            : picking
+              ? "Drop the picked set."
+              : "Pick a set of cells and read every candidate that answered all of it on that one basis."
+        }
+      >
+        <Chip
+          icon
+          on={picking}
+          ink="var(--color-new)"
+          disabled={areCycles || sampleUniverse.length === 0}
+          ariaLabel="Read the candidates on a picked set of cells"
+          onClick={() => setViewKeys({ samples: picking ? null : sampleUniverse })}
         >
-          <Chip
-            icon
-            on={picking}
-            ink="var(--color-new)"
-            disabled={areCycles || sampleUniverse.length === 0}
-            ariaLabel="Read the candidates on a picked set of cells"
-            onClick={() => setViewKeys({ samples: picking ? null : sampleUniverse })}
-          >
-            ∩
-          </Chip>
-        </HoverCard>
-      </ChipGroup>
+          ∩
+        </Chip>
+      </HoverCard>
       <ToolbarSpacer />
       <ToolbarFold
         label="More candidate options"
@@ -134,11 +103,11 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
             <MenuRadioGroup
               label="Lens"
               value={lens ?? ""}
-              options={lensOptionsWith(lens, served)}
+              options={lensOptionsWith(lens)}
               onChange={(next) => setViewKeys({ lens: lensOf(next, served) })}
             />
             <MenuSep />
-            <HoverCard content="Pick per-cell terms and reweight them to re-read every score under a criterion you choose.">
+            <HoverCard content="Type a criterion to re-read every score under it.">
               <MenuCheck on={maskOpen} onClick={() => setViewState(tree?.address ?? null, { maskOpen: !maskOpen })}>
                 Scoring mask
               </MenuCheck>

@@ -53,7 +53,6 @@ def _round(
         adopted=None if ending is RoundEnding.ADOPTED else RoundArm(round=max(rnd - 1, 0), arm=adopted),
         electable=[key for key in pairs if key not in refused],
         vs_reference=pairs,
-        elects_on="fitness",
         crowned_at=None,
     )
     return round_result(rnd).model_copy(update={"election": election})

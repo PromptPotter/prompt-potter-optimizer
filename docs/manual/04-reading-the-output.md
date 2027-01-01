@@ -35,10 +35,10 @@ ROUND 3/10
   L2 after stalled rounds  3
 ...
   SCOREBOARD
-  #   Label    Cells    fitness         95% CI   objective      Delta
-  1   C3.1        50        74%     [60%, 85%]         74%  +16.0 pts  *
-  2   C2.1        50        58%     [43%, 72%]         58%        ---
-  3   C3.3     14/50        57%     [29%, 82%]         57%        ---  (eliminated)
+  #   Label    Cells    fitness         95% CI      Delta
+  1   C3.1        50        74%     [60%, 85%]  +16.0 pts  *
+  2   C2.1        50        58%     [43%, 72%]        ---
+  3   C3.3     14/50        57%     [29%, 82%]        ---  (eliminated)
   ✓ C3.1: Won round 3: 74% against C2.1's 58% on 50 cells.
   · C3.3: Stopped after 14 of 50 cells. The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea.
   decided on 50 shared, lift +16.0 pts [+4.0, +28.0]  |  separated by the exact sign test

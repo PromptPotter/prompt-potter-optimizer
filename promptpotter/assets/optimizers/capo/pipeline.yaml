@@ -97,11 +97,10 @@ nodes:
     type: measurement
     config: {}
   # The race's survivors ranked best first on each one's mean raw score over every cell it was
-  # evaluated on (§4): `fitness`, uncharged for length.
+  # evaluated on (§4), uncharged for length.
   population:
     member: population
-    config:
-      elects_on: fitness
+    config: {}
   # μ = 10 (App. C.4): the population kept, and the arms the `paired_t` race keeps.
   survival:
     member: survival

@@ -173,7 +173,7 @@ type CandidateSeries = Literal["mask", "overlap", "verify", "bench", "cached"]
 CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
     {
         "mask": Wording(
-            "masked", "Every score re-read under the criterion you built — the on-disk composite is untouched."
+            "masked", "Every score re-read under the criterion you built — the scores on disk are untouched."
         ),
         "overlap": Wording(
             "overlap",

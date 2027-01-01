@@ -88,20 +88,6 @@ export const IconTarget = ({ size }: GlyphProps) => (
   </Icon>
 );
 
-export const IconWarning = ({ size }: GlyphProps) => (
-  <Icon size={size} strokeWidth={1.6}>
-    <path d="M12 3 2 21h20L12 3z" />
-    <path d="M12 10v5" />
-    <circle cx="12" cy="18" r="0.6" fill="currentColor" />
-  </Icon>
-);
-
-export const IconPulse = ({ size }: GlyphProps) => (
-  <Icon size={size} strokeWidth={1.6}>
-    <path d="M3 12h4l2-6 4 12 2-6h6" />
-  </Icon>
-);
-
 export const IconBolt = ({ size }: GlyphProps) => (
   <Icon size={size} strokeWidth={1.6}>
     <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z" fill="currentColor" fillOpacity={0.15} />
@@ -132,12 +118,6 @@ export const IconCoin = ({ size }: GlyphProps) => (
   </Icon>
 );
 
-export const IconCirclePlus = ({ size }: GlyphProps) => (
-  <Icon size={size} strokeWidth={1.6}>
-    <circle cx="12" cy="12" r="8" />
-    <path d="M9 12h6M12 9v6" />
-  </Icon>
-);
 
 export const IconAttach = () => (
   <Icon size={18} viewBox="0 0 18 18" strokeWidth={1.5}>

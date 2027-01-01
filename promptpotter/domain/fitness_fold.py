@@ -207,7 +207,7 @@ class ArmFold(FrozenModel):
     # A part's level, a map-valued part's per key; the `fitness` role part's alone carries a band.
     levels: dict[str, Level]
     graded_parts: GradedParts
-    # The bindings the `composite` role part's closure reads that hold a level, its own parts aside.
+    # The bindings the `fitness` role part's closure reads that hold a level, its own parts aside.
     criterion_reads: list[str]
     # The cells holding the `fitness` role's part, a deprecated one included as a miss.
     total: int
@@ -261,14 +261,14 @@ def filed_record(cell: GradedCell, nodes: Sequence[PipelineNode]) -> dict[str, o
     return {**cell_record(cell.facts, _rank(cell.grade), nodes), **cell.grade.parts}
 
 
-# The bindings every arm's fold means, whatever its `composite` role part reads.
+# The bindings every arm's fold means, whatever its `fitness` role part reads.
 _ALWAYS_MEANED = frozenset({"latency", "cost", "tokens", "errored", "degraded"})
 
 
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
     """THE fold of one arm's cells (B20): each part's level (`part_level`), the `fitness` role part's alone banded, and
-    each binding of `_ALWAYS_MEANED` and each the `composite` role part reads, meaned over every cell binding it. Never
-    re-scored: f(mean) is not mean(f)."""
+    each binding of `_ALWAYS_MEANED` and each that part reads, meaned over every cell binding it. Never re-scored:
+    f(mean) is not mean(f)."""
     facts = sheet.evaluator
     records = {id(cell): filed_record(cell, nodes) for cell in sheet.cells}
 
@@ -279,7 +279,7 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
     for name in facts.parts:
         if (held := part_level((sheet,), name, banded=name == facts.graded_parts.fitness)) is not None:
             levels[name] = held
-    reads = facts.role("composite").reads
+    reads = facts.role("fitness").reads
     for name in sorted(reads | _ALWAYS_MEANED):
         if values := [v for cell in sheet.cells if (v := bound(cell, name)) is not None]:
             levels[name] = Estimate.unbanded(sum(values) / len(values), n=len(values), unit=_binding_unit(name))
