@@ -20,7 +20,7 @@ from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign import CampaignCycle, Compare, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, fold_fitness
+from promptpotter.domain.phase_acts import InitClosed, InitOpened, fold_fitness
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
@@ -84,7 +84,7 @@ def launch_header(session: Session) -> list[str]:
     connector is never dialled, so no URL is claimed for it."""
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
-    chain = session.bound_resolution.chain
+    chain, goal = session.bound_resolution.chain, session.bound_resolution.cycle.config.goal
     prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
     moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
@@ -98,6 +98,7 @@ def launch_header(session: Session) -> list[str]:
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
+        *([] if connector.self_optimization else [f"  goal      {goal.said}"]),
         f"  pipeline  {nodes}",
         f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",
         f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
@@ -224,7 +225,7 @@ async def _enter_init(origin: Concluded, session: Session) -> None:
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="enter",
-            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.evaluator)),
+            act=InitOpened(warnings=warnings, formula=session.evaluator.text("fitness")),
         )
     )
 
@@ -245,7 +246,7 @@ def close_init(cycle: Cycle) -> None:
     """On the scope's ledger, which a fork rescoped: INIT exits on the cycle the loop runs."""
     session = cycle.session
     partition = session.drawn
-    # A RUNNING cycle's readout reads its formula off this bracket (`composite_formula`).
+    # A RUNNING cycle's readout reads its formula off this bracket (`fitness_formula`).
     append_record(
         PhaseRecord(
             phase=CampaignPhase.INIT,
@@ -259,7 +260,7 @@ def close_init(cycle: Cycle) -> None:
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(session.framing),
-                formula=CellFormula.of(session.evaluator),
+                formula=session.evaluator.text("fitness"),
             ),
         )
     )

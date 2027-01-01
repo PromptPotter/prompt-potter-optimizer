@@ -29,6 +29,7 @@ import {
 import { DatasetPreview } from "./DatasetPreview";
 import { SetupFields, patchAt, stepAnswer, type Commit } from "./SetupFields";
 import { ComposerTools } from "./ComposerTools";
+import { GoalStep } from "./GoalStep";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
 import { OptimizerSetupSection } from "./OptimizerSetupSection";
@@ -207,6 +208,8 @@ export function IngestComposer() {
       attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
+      // An open setup holds the step among its own.
+      under={onRun || flow.served ? null : <div className="chat-goal"><GoalStep /></div>}
     />
   );
 }
@@ -294,6 +297,8 @@ function ReadyBlock() {
           <DatasetPreview held={draft.held} />
         </SetupStep>
       )}
+
+      <GoalStep gapped={gapped} />
 
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
         <ScoringSection draft={draft} onCommit={commit} />

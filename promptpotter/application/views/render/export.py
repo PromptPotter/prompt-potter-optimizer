@@ -162,9 +162,7 @@ def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit, chang
     """One block per candidate in round order, every number a served one under its served name."""
     arms = _live(cycle, line)
     label_of = {c.address: c.label for c, _ in arms}
-    lines = [
-        f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
-    ]
+    lines = [f"candidates of {cycle.label} · {len(arms)} rows · in round order"]
     for c, served in arms:
         lines += ["", *_arm_lines(c, served, label_of, unit, changed.get(c.facts.reading.arm.key))]
     return "\n".join(lines) + "\n"
@@ -194,7 +192,6 @@ def _arm_lines(
     if (own := r.own) is not None:
         band = "" if own.fitness is None or own.fitness.band is None else f" {own.fitness.band}"
         levels = f" · {level_said(own.graded_parts.fitness, own.fitness)}{band}"
-        levels += f" · {level_said(own.graded_parts.composite, own.composite)}"
     out.append(f"  {walk}{cells}{levels}")
 
     if r.why is not None:
@@ -208,7 +205,7 @@ def _arm_lines(
 
     extras: list[str] = []
     if isinstance(bench := served.bench and served.bench.read_on(r.arm), BenchReading):
-        shown = "—" if bench.level is None else bench.level.text
+        shown = "—" if bench.fitness is None else bench.fitness.text
         extras.append(f"bench {shown} n={bench.n} held out")
     if isinstance(verify := served.verify and served.verify.reading, VerifyReading):
         fresh = level_said(verify.fresh.graded_parts.fitness, verify.fresh.fitness)

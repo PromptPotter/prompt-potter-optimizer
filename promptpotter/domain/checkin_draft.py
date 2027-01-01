@@ -57,6 +57,7 @@ class SetupStep(StrEnum):
 
     OPTIMIZER = "optimizer"
     DATA = "data"
+    GOAL = "goal"
     SCORING = "scoring"
     PIPELINE = "pipeline"
     RUN = "run"

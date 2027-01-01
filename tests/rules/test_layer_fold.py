@@ -8,7 +8,7 @@ def test_an_evaluator_map_lays_name_by_name() -> None:
     # An evaluator map lays name by name: one name replaces one name and its siblings stand, a null removes it.
     rule = rules_of(CampaignConfig)
     for under, patch, folded in (
-        ({"fitness": "a", "objective": "fitness"}, {"objective": "c"}, {"fitness": "a", "objective": "c"}),
+        ({"fitness": "a", "bonus": "b"}, {"bonus": "c"}, {"fitness": "a", "bonus": "c"}),
         ({"fitness": "a"}, {"bonus": "b"}, {"fitness": "a", "bonus": "b"}),
         ({"fitness": "a", "bonus": "b"}, {"bonus": None}, {"fitness": "a"}),
     ):

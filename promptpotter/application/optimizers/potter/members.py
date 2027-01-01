@@ -111,7 +111,7 @@ from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.run_standing import rounds_without_advance
-from promptpotter.domain.scoring import CellSheet, GradedParts
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
@@ -337,9 +337,6 @@ class PairedElection(optimizer_contract.Selector):
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = ElectionKnobs
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Parts, Replay})
-
-    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
-        return selected.knobs_of(self.name, ElectionKnobs).elects_on
 
     def admission(self, selected: SelectedOptimizer) -> float:
         return selected.knobs_of(self.name, ElectionKnobs).admission

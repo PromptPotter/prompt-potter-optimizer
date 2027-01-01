@@ -19,7 +19,6 @@ from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
-    BENCH_HEADLINE,
     HELD_OUT_SHARE,
     PASS_REFUSAL_INFO,
     RAISED_LIMIT_INFO,
@@ -202,7 +201,7 @@ def _read_pass(
     if len(bench_pass.sample_keys) - scored > tolerance:
         return _GradedPass(bench_pass, sheet, ReadingState.PAST_TOLERANCE, None)
     # Rows on several datasets read no level: two datasets' levels never average.
-    own = dict(own_level(sheet)) | ({} if len(bench_pass.by_dataset()) < 2 else {"fitness": None, "composite": None})
+    own = dict(own_level(sheet)) | ({} if len(bench_pass.by_dataset()) < 2 else {"fitness": None})
     reading = BenchReading(arm=bench_pass.arm, reelection=reelection, sp_hash=bench_pass.sp_hash, **own)
     return _GradedPass(bench_pass, sheet, ReadingState.READ, reading)
 
@@ -322,7 +321,7 @@ def read_curve(
         ),
         ReadingState.READ,
     )
-    columns = {key: {} if held is None else held.sheet.column(BENCH_HEADLINE) for key, held in reads.items()}
+    columns = {key: {} if held is None else held.sheet.column("fitness") for key, held in reads.items()}
     rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
     paired = [
         scored
@@ -335,7 +334,7 @@ def read_curve(
         state = ReadingState.UNDER_TWO_CELLS
     area = (
         mean_lift(
-            next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE),
+            next(m for m in grade_measurands(evaluator) if m.key == "fitness"),
             [r[0] for r in paired],
             [fmean(r[1:]) for r in paired],
             pooled=len(standing) > 1,
@@ -345,7 +344,7 @@ def read_curve(
     )
 
     def level(key: ArmKey) -> Estimate | None:
-        return None if (held := reads[key]) is None or held.reading is None else held.reading.level
+        return None if (held := reads[key]) is None or held.reading is None else held.reading.fitness
 
     return BenchCurve(state=state, origin=level(origin), levels=[level(key) for key in standing], area=area, rows=rows)
 
@@ -388,10 +387,7 @@ def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_key
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        graded_parts=sheet.evaluator.graded_parts,
-        fitness=role_level("fitness", sheet),
-        composite=role_level("composite", sheet),
-        n=len(sheet.scoreable),
+        graded_parts=sheet.evaluator.graded_parts, fitness=role_level("fitness", sheet), n=len(sheet.scoreable)
     )
 
 

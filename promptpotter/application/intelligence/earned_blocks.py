@@ -23,7 +23,7 @@ assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
 
 
 def _credible_lift(reading: ReadPair) -> float | None:
-    """Fitness, never the composite: blocks pool across campaigns, each pricing cells its own way."""
+    """Fitness, never the run's timed lead: blocks pool across campaigns, each with a goal of its own."""
     lift = reading.on_whole_set
     if lift is None or lift.estimate.ci_lo is None or lift.estimate.ci_lo <= 0:
         return None

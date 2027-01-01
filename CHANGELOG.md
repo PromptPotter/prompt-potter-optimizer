@@ -18,6 +18,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The price always counts when a round's winner is picked**, and more the dearer a prompt gets: twice the price must buy more than 3 more right in 100, and a prompt at half the price wins with up to 3 fewer. `--set config.goal.more_right=<number>` changes the 3; `null` lets the price decide only between prompts as right, as until now.
 - **`compact-archive` is `delete-answers`**, which deletes every answer one dataset measured. While a campaign stands on one of them it refuses, preview and press alike, and names the campaigns to delete first. The compressed copy of the archive is gone, and `compact`, `restore` and `purge-cold` with it: it freed about 2%.
 - **A start or a round with a fifth or more of its answers cut off at their token limit says so**, and names what to change. Such a start waits for your word. Until now it read as healthy, or blamed the form of the replies.
 - **A setting is locked by one switch**: `--set config.optimizer_narrowing.<node>.<setting>.open=true` at a terminal, the padlock on the page. `allowed` beside it lists the values. A single allowed value no longer closes a setting, and opening one the dataset does not offer is refused by name. A definition or script that states `param_keys` or `param_allowed_values` under `optimizer_narrowing` says it this way now.

@@ -12,7 +12,6 @@ from promptpotter.application.optimizer_contract import (
     Children,
     ClosingRound,
     CycleRead,
-    ElectsOnKnobs,
     Lineage,
     MeasuredRound,
     NodeContext,
@@ -41,7 +40,7 @@ from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.round import OptimizerFact, walked_labels
-from promptpotter.domain.scoring import CellSheet, EvaluatorFacts, GradedCell, GradedParts
+from promptpotter.domain.scoring import CellSheet, EvaluatorFacts, GradedCell
 from promptpotter.domain.strict_model import StrictModel
 
 
@@ -215,19 +214,14 @@ class Pareto(optimizer_contract.RankingSelector):
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({RankedCells, ParetoScores})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores})
-    knobs: ClassVar[type[StrictModel]] = ElectsOnKnobs
 
-    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
-        return selected.knobs_of(self.name, ElectsOnKnobs).elects_on
-
-    def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         banked, adopted = closing.round.closed_state, closing.round.election.adopted
         scores, pareto_set = banked.slice(ParetoScores).scores, banked.slice(RankedCells).keys
-        if closing.round.round > 0 and adopted is not None:
-            part = compile_expression(selected.knobs_of(self.name, ElectsOnKnobs).elects_on, source="pareto.elects_on")
-            if short := len(set(pareto_set) - part.cells(closing.round.rows(adopted.arm)).keys()):
-                said = f"held: {short} of the incumbent's {len(pareto_set)} Pareto cells ungraded"
-                return [stat_fact("pareto_front", "Pareto front", said, None)]
+        graded = {} if adopted is None else closing.round.rows(adopted.arm).column("fitness")
+        if closing.round.round > 0 and adopted is not None and (short := len(set(pareto_set) - graded.keys())):
+            said = f"held: {short} of the incumbent's {len(pareto_set)} Pareto cells ungraded"
+            return [stat_fact("pareto_front", "Pareto front", said, None)]
         if not scores:
             return []
         arms = closing.round.proposed.values()
@@ -254,8 +248,7 @@ class Pareto(optimizer_contract.RankingSelector):
         incumbent = measured.adopted.individual
         if incumbent.id not in candidates:
             offered.insert(0, (incumbent, measured.adopted.rows))
-        elects_on = ctx.knobs(ElectsOnKnobs).elects_on
-        part = compile_expression(elects_on, source="pareto.elects_on")
+        part = compile_expression(measured.elects_on, source="elects_on")
         for ind, sheet in offered:
             graded = part.cells(sheet)
             # An aggregate over fewer cells is no aggregate, for the seat as for every child.
@@ -270,7 +263,7 @@ class Pareto(optimizer_contract.RankingSelector):
             candidates[ind.id] = {key: graded[key] for key in pareto_set}
         parent_id = draw_parent(candidates, pareto_set, replay.rng()) if candidates else None
         ctx.put(ParetoScores(scores=candidates, parent_id=parent_id))
-        return Ranking(elects_on=elects_on, arms=measured.electable, ranked=kept)
+        return Ranking(arms=measured.electable, ranked=kept)
 
 
 MEMBERS = (Minibatch(), GepaReflect(), Race(StageGate), Pareto())
