@@ -42,9 +42,9 @@ class CommandInput(CommandAddressed, ReadInput):
 
 
 class EvidenceInput(ReadInput):
-    """The cross-subject read: the bench side by side, roster, comparability, replicates and
-    decomposition, then a merged interval per subject with every pairwise test under the selected
-    metric."""
+    """The cross-subject read: campaigns head to head on the bench, the roster, whether its levels
+    compare, and decomposition, then a merged interval per subject with every pairwise test inside
+    one search under the selected metric."""
 
     cli_spellings: ClassVar[dict[str, str]] = {"dataset": "dataset"}
 
@@ -55,7 +55,7 @@ class EvidenceInput(ReadInput):
             "`<campaign_id>` (its root origin), `<campaign_id>::<cycle_id>` "
             "(one branch, read at its last elected winner) or "
             "`<campaign_id>::<cycle_id>/r<round>/<candidate_id>` (one searchpoint, at its round). May span "
-            "campaigns and datasets, which the comparability verdict then reports on. "
+            "campaigns and datasets, and the answer says whether their levels compare. "
             "An L4 inner run's opens on its owner cycle's address and a `~`.\n\n"
             "A MASK rides the address, `;`-separated, so the record and the "
             "counterfactual can be two channels of one read: `;samples=3,7,11` restricts "
