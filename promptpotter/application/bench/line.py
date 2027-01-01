@@ -155,7 +155,7 @@ class BenchLine(NamedTuple):
     # The cycle holding the campaign's line, ``None`` where that is the one read.
     held_by: str | None
     run: LiveCycleRun
-    # Whether the read's reader may file `held-out` (`command_kinds.py::filable`).
+    # Whether the read's reader may file `final-test` (`command_kinds.py::filable`).
     files: bool
 
     def refusal(self, bench_size: int, state: ReadingState) -> PassRefusal | None:
@@ -777,7 +777,7 @@ def live_cycle_run(stores: Stores, hop: CycleHop, *, ending: StopReason | None =
     return LiveCycleRun(
         selecting=attached and not passing and ending is None,
         passing=passing,
-        # The bracket, not the holder alone: `held-out` reads this under its own pass's job.
+        # The bracket, not the holder alone: `final-test` reads this under its own pass's job.
         pass_open=attached and LedgerIndex.of(stores.campaigns.ledger(hop)).view(BenchOpenFold),
         ending=ending or stores.campaigns.state(hop, CycleState.facts).stop_reason,
         standing=stores.campaigns.state(hop, CycleState.run_standing),
@@ -801,7 +801,7 @@ def cycle_bench(
         refused=_refused(stores, campaign),
         held_by=None if holder == hop else holder.cycle_id,
         run=live_cycle_run(stores, hop, ending=ending),
-        files=CommandKind.HELD_OUT in filable(stores.identity),
+        files=CommandKind.FINAL_TEST in filable(stores.identity),
     )
     passes = line_passes(stores, campaign) if line.held_by is None else None
     facts = stores.campaigns.state(hop, CycleState.facts)

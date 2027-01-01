@@ -174,7 +174,7 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
 
 BenchSubject = Literal["origin", "selected"]
 
-# `manual`: both passes set aside, neither sent until asked (`held-out`); `at_end`: the origin at launch, the
+# `manual`: both passes set aside, neither sent until asked (`final-test`); `at_end`: the origin at launch, the
 # selection at the end; `every_adoption`: as `at_end`, the end grading every selection the line adopted.
 BenchTrigger = Literal["manual", "at_end", "every_adoption"]
 

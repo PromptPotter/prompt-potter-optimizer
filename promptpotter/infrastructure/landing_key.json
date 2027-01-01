@@ -16,8 +16,8 @@
     "edit-campaign": "9196429f5ffbd840",
     "edit-draft-campaign": "004d254d503e373c",
     "edit-rows": "b3ef3b255cccd32a",
+    "final-test": "10900ce44c099abb",
     "grant-delegation": "5a77c9fc3b62d085",
-    "held-out": "6a8c22469c03dd3d",
     "ingest-upload": "b2713228b5387473",
     "mint-api-token": "b4c44c34d5c8436a",
     "mint-campaign": "e40a7f1810d4a15e",
@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "76e80361de812007",
+  "key": "bf09cc2c4c09e8da",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -62,17 +62,17 @@
     "bank labels": "c1415ffc7c80a0a4",
     "blocklist": "6c8529362a920cd0",
     "blocklist audit": "6baeb2c915770b07",
-    "box log": "3316b41f730c9a0a",
+    "box log": "857a914968d6f738",
     "bulletins": "ef6efcbd666bdb0b",
     "campaign manifest": "1a4ff9207bf855b1",
     "charges": "634ec0d79dab106e",
     "check-in manifest": "f374f1150608eab8",
-    "command log": "e63acb87d09c3e28",
+    "command log": "0951581939829602",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "79c804f5da6e4124",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "6ce5e29dcdfb04b8",
+    "cycle ledger": "3e73ae0081a76691",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -90,7 +90,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "0a749275c8fa7e8b",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "5996d5032d23bbed",
+    "draft ledger": "e0896ca83471a14c",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -131,7 +131,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "57fc89837ecf1a59"
+    "workspace ledger": "94e0b7ce5389b1a9"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -174,7 +174,7 @@
     "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "053e7fca8fca5a38",
+    "record": "23871e8536b752e6",
     "reply": "ff570e83a8232950",
     "state": "cc63e8304fd65b08"
   }

@@ -121,7 +121,7 @@ from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
 from promptpotter.domain.command_payloads import (
     ChangeRunLimitsPayload,
     CommandPayload,
-    HeldOutPayload,
+    FinalTestPayload,
     MintCampaignPayload,
     OpenForkDraftPayload,
     PauseCyclePayload,
@@ -657,7 +657,7 @@ async def offer_pressed(stores: Stores, hop: CycleHop, backend: FakeBackend) -> 
     its press billed another."""
     export = parse_prompt_export(stores.campaigns.layout(hop).export.read_text(encoding="utf-8"))
     offer, sent = export.bench.offer, backend.measured_usd
-    await _pressed(stores, HeldOutPayload(campaign_id=hop.campaign_id))
+    await _pressed(stores, FinalTestPayload(campaign_id=hop.campaign_id))
     billed = backend.measured_usd - sent
     if offer is None or offer.usd is None or not billed or not math.isclose(offer.usd, billed):
         raise SystemExit(f"offline run: the ending offered {offer}, its press billed ${billed}")

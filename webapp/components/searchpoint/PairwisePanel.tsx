@@ -10,7 +10,7 @@ export function PairwisePanel({ evidence }: { evidence: Evidence }) {
   const rows = evidence.metric.pairwise;
   const names = new Map(evidence.subjects.map((s) => [s.key, s.label]));
   if (rows.length === 0) {
-    return <Empty>One subject read — a pairwise comparison needs two.</Empty>;
+    return <Empty>This table needs two points of one search. Campaigns compare in the head-to-head.</Empty>;
   }
   return (
     <>
@@ -75,7 +75,7 @@ function pairColumns(names: ReadonlyMap<string, string>): Column<PairwiseCompari
       label: "settings changed",
       width: "minmax(20ch, 1fr)",
       wrap: true,
-      cell: (row) => <ChangeList changes={row.differs_on} />,
+      cell: (row) => <ChangeList changes={row.settings_changed} />,
     },
   ];
 }
