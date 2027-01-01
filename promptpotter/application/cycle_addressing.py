@@ -1,8 +1,8 @@
 from pydantic import Field
 
+from promptpotter.application.dataset_listing import no_dataset_hint
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject

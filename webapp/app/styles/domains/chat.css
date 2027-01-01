@@ -62,8 +62,9 @@
 .ingest-picklist-scroll{max-height:284px;overflow-y:auto;padding-right:var(--space-4)}
 .ingest-pick-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);background:var(--color-background-secondary);border:1px solid var(--color-border);border-radius:var(--border-radius-md);padding:var(--space-6) var(--space-12);font-size:var(--text-md);color:var(--color-text-primary);cursor:pointer;text-align:left;transition:background .15s,border-color .15s}
 .ingest-pick-btn:hover:not(:disabled){background:var(--color-background-hover);border-color:var(--color-accent)}
-.ingest-pick-meta{flex-shrink:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
-.ingest-pick-why{margin:var(--space-4) 0 0;padding:0 var(--space-12);font-size:var(--text-sm);line-height:1.45;color:var(--color-text-secondary)}
+.ingest-pick-meta{flex-shrink:0;white-space:nowrap;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.ingest-pick-why{max-width:60ch;display:grid;gap:var(--space-6);font-size:var(--text-sm)}
+.ingest-pick-why>p+p{color:var(--color-text-secondary)}
 .setup-step > summary{padding:var(--space-10) 0}
 .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);padding:var(--space-8) 0}
 .toggle-row .row-text{display:flex;align-items:center;gap:var(--space-10);min-width:0;flex:1}

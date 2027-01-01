@@ -23,7 +23,7 @@ START_BLOCK_WORDS: Worded[StartBlock, str] = Worded(
         "labelled answer, so it is launched from the command line, not from here.",
         StartBlock.EMPTY: "It holds no row with both a query and an answer.",
         StartBlock.MISSING_EXTRA: "It runs through a Python extra this install lacks.",
-        StartBlock.UNREADABLE: "Its samples could not be read on this install.",
+        StartBlock.UNREADABLE: "This release cannot read it. An older one made it, or one of its files is wrong or gone.",
         StartBlock.BACKEND_UNREACHABLE: "Its backend is not answering; it opens once the backend is up.",
         StartBlock.SOURCE_UNREACHABLE: "This install could not fetch its rows from their source.",
     }
