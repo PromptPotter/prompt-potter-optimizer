@@ -18,14 +18,16 @@ export function useCapDrafts(address: string | null, caps: CapReading[]) {
   }
 
   const text = (cap: CapReading) => typed[cap.axis] ?? armedText(cap);
-  // Only a CHANGED axis is named: an unnamed one stays as it stands; a lift is named `unbounded`.
+  // Only a CHANGED axis is named: an unnamed one stays as it stands; a lift is named `unbounded`. By its text, since
+  // seconds shown in minutes do not multiply back.
   const budget: Budget = {};
   const refused: CapAxis[] = [];
   for (const cap of caps) {
+    if (text(cap) === armedText(cap)) continue;
     const row = capSetting(cap.axis);
     const value = settingValue(row, text(cap));
     if (settingRefusal(row)(text(cap)) !== null) refused.push(cap.axis);
-    else if (typeof value === "number" && value !== cap.armed) budget[cap.axis] = value;
+    else if (typeof value === "number") budget[cap.axis] = value;
   }
   return { key, text, setTyped, budget, refused };
 }

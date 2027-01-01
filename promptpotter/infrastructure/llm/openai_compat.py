@@ -192,20 +192,10 @@ class ProviderSpec:
 
 
 def gateway_body(
-    spec: ProviderSpec | None,
-    provider: str,
-    *,
-    route_order: Sequence[str] | None,
-    reasoning_effort: str | None,
-    max_price: PriceTier | None,
+    spec: ProviderSpec, *, route_order: Sequence[str] | None, reasoning_effort: str | None, max_price: PriceTier | None
 ) -> dict[str, Any] | None:
     """A route names the hosts that may answer, and no other steps in for them; ``max_price`` caps what any may ask."""
-    if spec is None or not spec.gateway:
-        if route_order:
-            raise ValueError(
-                f"route_order names a gateway's hosts, and {provider!r} is not a gateway. Unset "
-                "it on the node, or name a gateway as its `provider`."
-            )
+    if not spec.gateway:
         return None
     body: dict[str, Any] = {}
     route: dict[str, Any] = {}
@@ -299,7 +289,7 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
 _LISTED_AS = {"response_format": "structured_outputs"}
 
 
-def sent_request(spec: ProviderSpec, provider: str, request: ChatRequest, ceiling: RateCeiling | None) -> SentRequest:
+def sent_request(spec: ProviderSpec, request: ChatRequest, ceiling: RateCeiling | None) -> SentRequest:
     """*request* exactly as *spec*'s wire is sent it."""
     seed, top_p = request.seed, request.top_p
     request_params: dict[str, Any] = {"model": request.model, "messages": _wire_messages(request.messages)}
@@ -311,7 +301,6 @@ def sent_request(spec: ProviderSpec, provider: str, request: ChatRequest, ceilin
         request_params[spec.max_tokens_key] = request.max_tokens
     body = gateway_body(
         spec,
-        provider,
         route_order=request.route_order,
         reasoning_effort=request.reasoning_effort,
         max_price=None if ceiling is None else ceiling.dearest(),
@@ -354,7 +343,7 @@ async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: 
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
     holds it."""
     ceiling = await _sent_ceiling(home, provider, request)
-    return _sent_bound(spec, sent_request(spec, provider, request, ceiling), ceiling)
+    return _sent_bound(spec, sent_request(spec, request, ceiling), ceiling)
 
 
 class OpenAICompatibleClient:
@@ -484,7 +473,7 @@ class OpenAICompatibleClient:
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
         ceiling = await _sent_ceiling(self._home, self._provider, request)
-        sent = sent_request(self._spec, self._provider, request, ceiling)
+        sent = sent_request(self._spec, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             sent, request.response_model, label, ceiling
         )
