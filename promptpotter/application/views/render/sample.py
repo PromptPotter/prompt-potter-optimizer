@@ -1,7 +1,6 @@
-from promptpotter.application.views.render.primitives import DIM, RESET, YELLOW, _step_tag
+from promptpotter.application.views.render.primitives import RESET, YELLOW, _step_tag
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.l4.inner_facts import series_reason_head
-from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
+from promptpotter.domain.l4.proxies import outer_proxies_of
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import EvaluatorFacts, Grade, GradedCell, graded_answer, sample_status
 from promptpotter.domain.units import level_text
@@ -77,16 +76,11 @@ def fmt_query_result(
 
     # An L4 outer sample never reaches the HIT threshold and its ground truth is a placeholder.
     # The connector's report rides the ledger, so a live tape and its replay read one line.
-    if (scored := outer_proxies_of(pd)) is not None and (inner := inner_facts_of(pd)) is not None:
+    if (scored := outer_proxies_of(pd)) is not None:
         fitness, unit = evaluator.part("fitness"), evaluator.role("fitness").unit
         fit_col = f" fit {level_text(cell.value(fitness), unit)}" if cell.scored(fitness) else ""
-        delta_col = f" θ Δ {'—' if inner.mean_round_delta is None else inner.mean_round_delta.point}"
         lift_col = "floored" if scored.held_out_lift is None else f"test set {scored.held_out_lift.text}"
-        line = f"{indent}{time_col} {sid_col} {lift_col}{delta_col}{fit_col}{step_block}{tok_col} q:{q!r}"
-        if inner.series_reason is None:
-            return line
-        under = " " * len(indent) or "      "
-        return f"{line}\n{under}{DIM}Δ withheld: {series_reason_head(inner.series_reason)}{RESET}"
+        return f"{indent}{time_col} {sid_col} {lift_col}{fit_col}{step_block}{tok_col} q:{q!r}"
 
     # A verifier-graded cell has no label: `predicted` is the `NO_RESULT` sentinel.
     if facts.verifier_graded:

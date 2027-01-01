@@ -57,8 +57,7 @@ from promptpotter.domain.records.money import Bill, CallPrice, PriceRead, Replay
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.round_health import DegradationHealth
-from promptpotter.domain.ruler import AbilityReading, LevelSeries, RulerScope, RulerStamp, ThetaCaveat, flat_ruler_id
-from promptpotter.domain.run_standing import LiftLevels, RoundClocks
+from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts, MeasuredCell, RoleWord, WalkedCell
 from promptpotter.domain.spend import Spend, TokenUsageKind
 from promptpotter.domain.stop import CycleResult, RunEnd
@@ -501,70 +500,11 @@ def round_result(
     return Round(**(base | overrides))
 
 
-def level_series(
-    origin: float | None,
-    levels: Sequence[float | None],
-    *,
-    origin_se: float = 0.2,
-    ses: Sequence[float] | None = None,
-    cold: bool = False,
-    caveat: ThetaCaveat | None = None,
-) -> LevelSeries:
-    """Round 0 the origin, then one round per level; ``None`` is a round with no level on the scale.
-
-    ``cold`` and ``caveat`` (every level's) are set apart: `theta_caveat` ranks other states above
-    a cold scale."""
-    stamp = RulerStamp(
-        id=flat_ruler_id(RulerScope(part="acc", dataset="ds")) if cold else "warm",
-        version=1,
-        own=None,
-        scope=RulerScope(part="acc", dataset="ds"),
-        excluded=(),
-    )
-
-    def read(theta: float | None, se: float) -> AbilityReading | None:
-        if theta is None:
-            return None
-        return AbilityReading(
-            theta=theta,
-            se=se,
-            ruler=stamp,
-            cells=1,
-            ruler_span=None,
-            round_span=None,
-            calibration_model=None if cold else "1PL",
-            caveat=caveat,
-            unlinked=0,
-            pinned_share=None,
-        )
-
-    per_round = [origin_se] * len(levels) if ses is None else ses
-    return LevelSeries(
-        stamp=stamp,
-        levels={0: read(origin, origin_se)}
-        | {rnd: read(theta, se) for rnd, (theta, se) in enumerate(zip(levels, per_round, strict=True), start=1)},
-    )
-
-
 def cycle_result(
-    levels: list[float | None],
-    origin: float | None,
-    rounds: list[Round],
-    *,
-    stop_reason: StopReason = StopReason.ROUNDS_BUDGET,
-    vs_origin: PairedReading | None = None,
-    origin_se: float = 0.2,
-    ses: list[float] | None = None,
-    cold: bool = False,
-    caveat: ThetaCaveat | None = None,
-    round_budget: int | None = None,
-    picks: dict[int, float | None] | None = None,
+    rounds: list[Round], *, stop_reason: StopReason = StopReason.ROUNDS_BUDGET, vs_origin: PairedReading | None = None
 ) -> CycleResult:
-    """L1 rounds only in `rounds`/`levels`; `picks` each round's level on the paired-lift ladder (none: no ladder read).
-
-    The held-out pair defaults to the origin over itself, so a test bending only the θ side still
-    scores; an unread *vs_origin* is a bench that read nothing.
-    """
+    """L1 rounds only in `rounds`. The held-out pair defaults to the origin over itself, which scores; an unread
+    *vs_origin* is a bench that read nothing."""
     pair = UnreadPair(state=ReadingState.SAME_INDIVIDUAL) if vs_origin is None else vs_origin
     level = Estimate.unbanded(0.5, n=2, unit="rate")
     own = BenchReading(
@@ -584,14 +524,8 @@ def cycle_result(
         final=CycleFinal(
             result_fitness=Estimate.unbanded(0.5, n=None, unit="rate"),
             result_round=len(rounds),
-            origin=None
-            if origin is None
-            else OwnLevel(
-                graded_parts=LABEL_PARTS,
-                fitness=Estimate(value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"),
-                n=1,
-            ),
-            round_budget=len(levels) if round_budget is None else round_budget,
+            origin=OwnLevel(graded_parts=LABEL_PARTS, fitness=level, n=2),
+            round_budget=len(rounds),
             result_prompt_fields={},
             wall_clock=WallClock(elapsed_s=None),
             prompt_hashes={},
@@ -600,7 +534,7 @@ def cycle_result(
         n_rounds_after_origin=len(rounds),
         clocks=RoundClocks(rounds_to_separable=None, rounds_to_improved=None),
         bench=bench,
-        level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),
-        lift_levels=None if picks is None else LiftLevels({}, picks, {}),
+        level_series=None,
+        lift_levels=None,
         spend=Spend(),
     )

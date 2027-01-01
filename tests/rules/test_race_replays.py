@@ -89,7 +89,7 @@ def _winner(arms: list[ArmKey], adopted: ArmKey, *, coverage_floor: int, next_pa
         crown="any_gain",
         admission=0.85,
         elects_on="fitness",
-        goal=None,
+        goal=RunGoal(right=1, then="price"),
         taken={},
         next_parent=next_parent,
         adopted=adopted,
