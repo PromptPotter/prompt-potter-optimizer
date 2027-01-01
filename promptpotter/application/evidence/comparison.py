@@ -151,8 +151,8 @@ def levels_apart(rows: list[SubjectReading]) -> dict[str, GuardDifference]:
     """Why a level is not one quantity with most of *rows*', by its subject's key; one that is has none."""
     bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
     stamped = [r.ability for r in rows if isinstance(r.ability, AbilityReading)]
-    scales = Counter(a.ruler.id for a in stamped).most_common(1)
-    scale = next((a for a in stamped if a.ruler.id == scales[0][0]), None)
+    on = Counter(a.ruler.id for a in stamped)
+    scale = max(stamped, key=lambda a: on[a.ruler.id], default=None)
 
     def apart(row: SubjectReading) -> GuardDifference | None:
         if row.cycle.dataset_hash != bank:

@@ -171,7 +171,7 @@ def _said(
             say("levels", said, warn=True)
         if not unknown:
             named = ", ".join(r.label for r in e.subjects if apart.get(r.key) is d)
-            say(f"level:{d.value}", f"Apart from most levels here: {named}.", f"{GUARD_DIFFERENCE_INFO[d]}.", warn=True)
+            say(f"level:{d.value}", f"These levels stand apart: {named}.", f"{GUARD_DIFFERENCE_INFO[d]}.", warn=True)
     runs = defaultdict[Side, list[tuple[float, str]]](list)
     for r in e.subjects:
         if r.kind == "campaign" and r.estimate is not None:
@@ -183,7 +183,7 @@ def _said(
             ran = f"Arm {arm} ran {len(same)} times, spread {at(max(read) - min(read))}."
             drift = f"Not a replicate: {instruments} measurement identities, so the spread is engine drift."
             noise = "A replicate: that spread is noise." if instruments == 1 else drift
-            say(f"replicate:{arm}", ran, noise, warn=instruments > 1)
+            say(":".join(("replicate", *side)), ran, noise, warn=instruments > 1)
     if v is not None:
         over = f"Over {v.n_cells} cell(s) all {v.n_subjects} subjects measured, a mean scatters by "
         null = f"{at(v.null_subject_scatter)} under the null:"
