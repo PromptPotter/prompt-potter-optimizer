@@ -70,8 +70,7 @@ The run ends on a stopping rule, or when fewer questions are left than one race 
 ## Escalation
 
 Potter's controller chooses between its manifest's `pipelines:` entries round by round; the bench decides
-nothing on it. Lazy; higher layers constrain lower ones; no layer rewrites `task_context` — no L1/L2/L3 wire
-schema has a field for it. **Rules route, never diagnose or stop**: pure predicates over a frozen snapshot,
+nothing on it. Lazy; higher layers constrain lower ones; no layer rewrites `task_context`. **Rules route, never diagnose or stop**: pure predicates over a frozen snapshot,
 first match wins, once per round. Which preemptors fire L2 before patience runs out:
 [`dispatch-hub.md`](dispatch-hub.md) § Trigger — when L2 fires.
 
@@ -87,8 +86,8 @@ readout), and the operator fixes the backend and `resume`s.
 ## Origin and check-in
 
 **Origin = C0**, resolved to an `OptSearchPoint` — the same type every candidate is; for a fork, the point
-it branches from. Round 0 *is* C0, measured. Each arm's lift is read against its **reference** (the
-adopted, the last crowned candidate, which need not be its parent): [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
+it branches from. Round 0 *is* C0, measured. Each arm's lift is read against the last crowned
+candidate: [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
 
 **Check-in completes the origin and gates it**, and it is the bench's, so every optimizer starts from the same
 resolved origin. An upload is not an origin until the pipeline's required inputs resolve, so origin is

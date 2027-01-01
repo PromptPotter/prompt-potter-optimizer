@@ -272,7 +272,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   stepped its parent one to three times, its search-row rate up +0.10 to +0.275 over C0 (in-sample,
   so partly the winner's curse; no moved parent is graded held-out). Each crown tests one round's
   leader against that round's parent on 40 rows, never against the adopted prompt, so small steps
-  never add up to an adoption: the election is Window B's, which now goes first.
+  never add up to an adoption.
   **At the 600-row seats** (WB1c, 2026-12-10; draws of 120, bench 100 sealed), C0 on `promptpotter-self/trec`
   (`trec-coarse-8b`, 12 search seats) delivers about 3× the held-out lift of `promptpotter-self/multistep-gen`, which sat
   flat on 7 of 12 seats, so trec became the L4 instrument. Two authored rounds on it, with the analysis frozen first

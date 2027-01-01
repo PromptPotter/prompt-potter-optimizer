@@ -5,7 +5,7 @@ that argues about a *field* has no owner there. The one exception is
 [`docs/research/landscape.md`](../docs/research/landscape.md), the argument against the peers,
 which the public `README.md` links; the manuscript cites it and keeps no second copy.
 
-**What the preprint is, and its rules — owned by [`roadmap.md`](../docs/specs/roadmap.md) § Sequence.**
+**What the preprint is, and its rules — owned by [`roadmap.md`](../docs/specs/roadmap.md) § The bench.**
 Read it there. **The subject changed when the bench came first:** the contribution is
 that the stopping rule and the comparability guard are *executable* here and that every peer ran
 under them. Pricing a lift in wall clock and dollars is the evidence for that, no longer the claim.
@@ -60,7 +60,7 @@ them; copying one here is what makes two of them.
 Stages close on a verification. **If something has to give, the benchmark count gives, never the
 rigor** — two benchmarks with a held-out split are citable, five with selection-biased numbers are
 the gap this paper writes about. The bench's comparability run and budget dimension
-([`../docs/specs/roadmap.md`](../docs/specs/roadmap.md) § The bench, stages 5–6) are
+([`../docs/specs/roadmap.md`](../docs/specs/roadmap.md) § The bench, items 1 and 2) are
 the matrix; what follows is what the paper needs beside them.
 
 1. **The unlock — nothing runs unattended before it.** The per-cell wall-clock and spend envelope and
