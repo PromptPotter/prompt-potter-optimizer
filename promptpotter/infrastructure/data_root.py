@@ -27,7 +27,6 @@ from promptpotter.config.paths import (
 )
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveEntry
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR
@@ -37,6 +36,7 @@ from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import ChargeLine
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.infrastructure.identity.bulletin_board import BulletinBoard
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
 from promptpotter.infrastructure.identity.oidc import ProviderConfigBundle, SessionData
 from promptpotter.infrastructure.identity.outbound import NOTICES_FILE, FiledNotice, filed_notice
@@ -114,14 +114,7 @@ from promptpotter.infrastructure.store.tenant_dataset_store import (
     read_bank,
     read_task_context,
 )
-from promptpotter.infrastructure.store.wallet_store import (
-    API_KEYS_FILE,
-    CHARGES_FILE,
-    GRANT_FILE,
-    CouponGrant,
-    SealedKeys,
-    SpentCoupons,
-)
+from promptpotter.infrastructure.store.wallet_store import API_KEYS_FILE, CHARGES_FILE, SealedKeys, SpentCoupons
 
 
 def _no_reader(_raw: bytes) -> None:
@@ -198,9 +191,10 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 
 _DATASETS = "datasets"
 _WS = Scope.WORKSPACE
-# The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
-# is the face `grant.json` keeps).
+# The account's charge book, its coupon's `Granted` line with it: a survivor, a billed number is never erased unasked.
 CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _SURVIVOR, FoldedLines(charge_book_fold, ChargeLine))
+# What a release up to 0.9.3 restated the coupon in: kept as it is, and proven to stand on the book as it lands.
+RESTATED_COUPON = Kind("restated coupon", Scope.ACCOUNT, "grant.json", _SURVIVOR, Opaque("read off the charge book"))
 _DEFINITION = Parsed(definition_layer, DefinitionLayer | None)
 _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # An account dataset's starting prompts: their reader's proof in the landing reads them as Start does, beside their
@@ -224,12 +218,12 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("user", USER_FILE, _SURVIVOR, TypeAdapter(User)),
         # A terms acceptance is its line alone (`UserStore.accepted_terms`).
         ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
-        ("grant", GRANT_FILE, _SURVIVOR, TypeAdapter(CouponGrant)),
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
         _SET_ASIDE,
         ("older run", f"{OLDER_RUNS_DIR}/**", _RUN, Opaque("what an older release made, set aside whole")),
     ),
     CHARGES,
+    RESTATED_COUPON,
     *rows(
         Scope.ACCOUNT,
         ("bank", f"{BANKS_DIR}/*.json", Fate.CACHE, Parsed(read_bank, Bank)),

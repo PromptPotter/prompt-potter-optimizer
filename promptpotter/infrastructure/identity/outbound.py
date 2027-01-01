@@ -11,7 +11,7 @@ import httpx
 
 from promptpotter.config.log_redaction import REDACTED
 from promptpotter.config.settings import N8N_WEBHOOK_HEADER, settings
-from promptpotter.domain.visit_device import Device
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.store.io import append_jsonl
 from promptpotter.infrastructure.store.lines import read_rows
 from promptpotter.infrastructure.store.root import Root

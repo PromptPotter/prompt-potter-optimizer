@@ -527,7 +527,7 @@ async def _fork(
     args: argparse.Namespace, dispatcher: CommandDispatcher, payload: OpenForkDraftPayload
 ) -> CommandResult:
     """The fork *payload* opens as a draft, started here, or dropped where it does not start. C0 is INHERITED; a steer
-    to a non-PERMITTED model needs ``campaign.babysit``, else only warned. The cap is the authorization; the prompt is
+    to a non-PERMITTED model needs ``campaign.hands_on``, else only warned. The cap is the authorization; the prompt is
     a courtesy, and a non-TTY run (None) proceeds on it."""
     opened = await dispatcher.answer(campaign_acts.open_fork_draft, CommandCall(payload, door=Door.TERMINAL))
     draft_id, fork, config = opened.result.draft_id, opened.result.fork, payload.start.config

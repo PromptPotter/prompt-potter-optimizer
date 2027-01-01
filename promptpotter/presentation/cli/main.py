@@ -152,10 +152,7 @@ GLOBAL_ARGS = (
     Arg(
         "--tenant",
         default=None,
-        help=(
-            "Tenant partition under .promptpotter/projects/. Unset → the account HOST_ADMIN_EMAIL declares, once it "
-            "signed in, else 'default'. Pass a slug to override."
-        ),
+        help="The account to act as, by its folder under .promptpotter/projects/. Unset: the host's, 'default'.",
     ),
     Arg("-v", "--verbose", action="store_true", help="Verbose logs (timestamps, module tags, every INFO line)"),
     Arg(
@@ -443,7 +440,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "config.goal.within_s=2`, an answer within 2 s, `--set config.goal.within_usd=0.0001`, one at $0.0001 or "
                 "less, `--set config.goal.then=time`, the faster of two as right, "
                 "`--set config.goal.more_right=20`, twice the price (or time) only for 20 more right in 100, "
-                "`--set config.dataset_split.bench=N`, rows held out of every search, `--set config.run_seed=N`, the "
+                "`--set config.dataset_split.bench=N`, the test set's size, `--set config.run_seed=N`, the "
                 "seed that draws it, `--set config.pipeline_overlay.<node>.<param>=null` to clear the dataset's own; a "
                 "launch's bound is `--max-*`'s. The file form also confirms an origin field, by a check-in edit's own "
                 "path (`EditDraftPatch`), e.g. `--set raw_task_description='map names to codes'` or `--set "
@@ -543,7 +540,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "config.pipeline_overlay.llm_only.temperature=0.2`, `--set "
                 "config.optimizer_narrowing.llm_only.model.open=false`. A number, bool or object is spelled as JSON, "
                 "and `null` clears a value, whichever layer set it. Steering a node to a gateway or to a model it does not permit is a hands-on act: "
-                "it requires the `campaign.babysit` capability and caps the fork's cells at grade B.",
+                "it requires the `campaign.hands_on` capability and caps the fork's cells at grade B.",
             ),
             Arg(
                 "--keys",
@@ -599,10 +596,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "held-out",
         "cli.commands.measure:cmd_held_out",
         welcome=True,
-        help="Run the final test: grade the campaign's origin and its selection on the held-out bench rows and bank the "
-        "headline. A run sends it only when asked, by default, and says its price as it ends, each root of a "
-        "comparison its own. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out and a selection already graded — the served status's own answer "
-        "(the cycle's `facts.bench`). Spends: two passes over the bench rows, none with `--skip`.",
+        help="Run the final test: ask the campaign's start prompt and its winner the test set, and bank the "
+        "final result. A run sends it only when asked, by default, and says its price as it ends, each root of a "
+        "comparison its own. Reuses a pass the line already holds; refuses a line with a run in flight, a campaign with no test set and a winner already tested — the served status's own answer "
+        "(the cycle's `facts.bench`). Spends: two passes over the test set, none with `--skip`.",
         args=(
             Arg("campaign_id", nargs="?", default="", help="The campaign (default: the latest launch's)."),
             *_model_args(HeldOutPayload, "campaign_id"),
@@ -837,9 +834,9 @@ def main() -> None:
         # The process's one open of its root; its refusal is this one catch's to say, as a verb's is.
         root = landing.entry_root()
         # Each verb is handed the account it opens on that root; bare `promptpotter` asks it for its latest launch.
-        account = importlib.import_module("promptpotter.application.account")
+        identity = importlib.import_module("promptpotter.shared.identity")
         stores = importlib.import_module("promptpotter.infrastructure.store.stores")
-        args.stores = stores.build_stores(account.registered_or_default_identity(root, args.tenant), root=root)
+        args.stores = stores.build_stores(identity.default_identity(args.tenant), root=root)
         if args.command is None:
             listing = importlib.import_module("promptpotter.application.cycle_addressing")
             if listing.latest_launch(args.stores) is None:

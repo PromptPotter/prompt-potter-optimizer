@@ -30,7 +30,7 @@ class RoundOverBank(FrozenModel):
     def detail(self) -> str:
         m = self.bank
         return (
-            f"The bank (full train split) has only {m} samples, so every round scores on all {m} and the sampler has "
+            f"The training set has only {m} samples, so every round scores on all {m} and the sampler has "
             f"nothing to select from. Lower its per-round budget to below {m}, or grow the dataset."
         )
 
@@ -145,8 +145,8 @@ class CapUnderRound(FrozenModel):
         if self.billed:
             priced = f"a cell of this dataset has billed {usd_text(self.price)} on these models"
         return (
-            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off the {self.search} search "
-            f"rows, and {priced}, so a full round is expected to cost {usd_text(self.need)} and this run to stop "
+            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off a training set of "
+            f"{self.search}, and {priced}, so a full round is expected to cost {usd_text(self.need)} and this run to stop "
             "on `spend_budget` inside round 1 unless an eliminator cuts arms short. Raise its `budget.usd`, or narrow "
             "the round in `optimization.nodes`."
         )

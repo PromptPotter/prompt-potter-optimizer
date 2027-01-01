@@ -89,7 +89,7 @@ def merge_cells(values: dict[str, float], metric: MetricSpec) -> Estimate | None
 
 _DESCRIPTIONS = {
     "final_lift": "Where the seed's inner campaign ENDED on its paired-lift ladder: each pick's paired fitness lift over "
-    "the prompt it was read against, summed from its own origin. Not the held-out lift the loop scores.",
+    "the prompt it was read against, summed from its own origin. Not the test-set lift the loop scores.",
     "peak_lift": "The highest the seed's inner campaign ever stood on its paired-lift ladder, over its own origin.",
     "rounds": "How many L1 rounds each seed's inner campaign got through before it stopped.",
     "round_budget": "How many L1 rounds each seed's inner campaign was GIVEN. Read beside Rounds run: two of two is a "

@@ -40,7 +40,7 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           columns={ARM_COLUMNS}
           rows={h2h.rows}
           getRowId={(r) => r.subject}
-          ariaLabel={`Each arm on the held-out bench, in ${h2h.headline}, and what it spent`}
+          ariaLabel={`Each arm on the test set, in ${h2h.headline}, and what it spent`}
         />
       )}
       {h2h.contrasts.length > 0 && (
@@ -48,15 +48,13 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           columns={CONTRAST_COLUMNS}
           rows={h2h.contrasts}
           getRowId={contrastId}
-          ariaLabel={`The arm × arm matrix on the bench rows every replicate scored, in ${h2h.headline}`}
+          ariaLabel={`The arm × arm matrix on the test questions every replicate scored, in ${h2h.headline}`}
         />
       )}
     </>
   );
 }
 
-// Each arm's selection on the bench: its level and lift over origin, and its spend in every meter, its tokens
-// the bill alone hides among them.
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
@@ -67,7 +65,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
       <span className="text-dim">
         {s.arm.label}
         {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `re-elected by ${s.reelection.by.display}` }} /></>} ·{s.fitness?.band ?? PLACEHOLDER} · {s.n}/
-        {bench.bench_size} rows
+        {bench.bench_size} asked
       </span>
     </span>
   );
@@ -84,8 +82,7 @@ function BenchLift({ row }: { row: HeadToHeadRow }) {
 function LiftPerUsd({ row }: { row: HeadToHeadRow }) {
   const { absent } = row.bench.cost;
   if (absent !== null) return COST_ABSENCE_WORDS[absent];
-  const per = row.bench.lift_per_usd_text;
-  return per === null ? PLACEHOLDER : `${per} per $`;
+  return row.bench.lift_per_usd_text ?? PLACEHOLDER;
 }
 
 function Spent({ row }: { row: HeadToHeadRow }) {
@@ -118,15 +115,15 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
       <span className="ev-badges">
         {r.root_name ?? r.optimizer}
         <GuardBadge guard={r.guard} />
-        {r.bench_set === null && <Badge>no headline</Badge>}
+        {r.bench_set === null && <Badge>no final result</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (
           <Badge tone="danger">{STOP_REASON_INFO[r.status.stop_reason].label}</Badge>
         )}
       </span>
     ),
   },
-  { id: "bench", label: "bench level", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
-  { id: "lift", label: "lift over origin", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
+  { id: "bench", label: "final result", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
+  { id: "lift", label: "lift vs start", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
   {
     id: "swapped",
     label: "swapped in",
@@ -134,7 +131,7 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     wrap: true,
     cell: (r) => r.swapped_in.join(", "),
   },
-  { id: "per-usd", label: "lift / USD", width: "minmax(8rem, 1fr)", cell: (r) => <LiftPerUsd row={r} /> },
+  { id: "per-usd", label: "lift per $", width: "minmax(8rem, 1fr)", cell: (r) => <LiftPerUsd row={r} /> },
   { id: "spent", label: "spent", width: "minmax(14rem, 3fr)", wrap: true, cell: (r) => <Spent row={r} /> },
   { id: "tokens", label: "tokens beside the bill", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <Tokens row={r} /> },
   { id: "worked", label: "worked", width: "7rem", align: "end", cell: (r) => fmtDuration(r.worked_s) },

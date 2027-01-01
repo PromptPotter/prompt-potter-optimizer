@@ -698,7 +698,7 @@ def root_plans(
     _refuse_unalike(plans)
     if any(isinstance(plan.purpose, Compare) and not plan.partition.bench for plan in plans):
         raise OperatorInputError(
-            "A comparison grades on rows kept for the final check, which no root's search reads, and this start keeps none.",
+            "A comparison is graded on the test set, which no root's search reads, and this start has none.",
             code="roots_hold_out_none",
             next_acts=(PlainAct(field="config.dataset_split.bench", value="N"),),
         )

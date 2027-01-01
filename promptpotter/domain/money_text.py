@@ -98,7 +98,7 @@ def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> s
     parts = (
         (count.billed, billed),
         (count.unreported, f"unreported — price unknown — {held}"),
-        (count.set_aside, "set aside for the bench"),
+        (count.set_aside, "set aside for the final test"),
     )
 
     def said(part: MeterAmount) -> str:

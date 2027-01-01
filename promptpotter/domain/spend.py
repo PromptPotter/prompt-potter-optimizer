@@ -24,7 +24,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
 from promptpotter.domain.units import level_text
 from promptpotter.domain.wire_record import FLAT, WireRecord
-from promptpotter.shared.identity import TERMINAL_IDENTITY_ID
+from promptpotter.shared.identity import HOST_ACCOUNT_ID
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
@@ -197,6 +197,7 @@ if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
 # names it.
 KeySource = str
 HOST: KeySource = "host"
+_HOSTS_OWN = "your key"
 
 
 def draws_coupon(paid_by: KeySource | None) -> bool:
@@ -205,17 +206,18 @@ def draws_coupon(paid_by: KeySource | None) -> bool:
 
 
 def key_said(key: KeySource, tenant_id: str) -> str:
-    """*key* as a surface names it to *tenant_id*: a payer's (`KeySource`), or as `CampaignConfig.keys` names it. Where
-    nobody signed in, the box's key is its one person's."""
-    host = "your key" if tenant_id == TERMINAL_IDENTITY_ID else "host key"
+    """*key* as a surface names it to *tenant_id*: a payer's (`KeySource`), or as `CampaignConfig.keys` names it. The
+    box's key is the host's own."""
+    host = _HOSTS_OWN if tenant_id == HOST_ACCOUNT_ID else "host key"
     return host if key.rpartition("/")[2] == HOST else f"own key {key}"
 
 
 def keys_unnamed[M: BaseModel](row: M) -> M:
-    """A served *row* as a follower of the account reads it: `key_said`'s own keys by no name."""
+    """A served *row* as a follower of the account reads it: `key_said`'s own keys by no name, the host's as the host's."""
     texts = {at: text for at in ("label", "sub", "detail") if (text := getattr(row, at, None))}
     own = re.compile(r"\bown key [a-z]+(/[A-Za-z0-9._-]+)?")
-    return row.model_copy(update={at: own.sub("an own key", text) for at, text in texts.items()})
+    said = {at: own.sub("an own key", text).replace(_HOSTS_OWN, "host key") for at, text in texts.items()}
+    return row.model_copy(update=said)
 
 
 def key_provider(key: str) -> str:
@@ -466,7 +468,7 @@ class SpendCount(FrozenModel):
         description="Parts at no known price or token count, and the calls out past their run's end, each at its hold's "
         "or replay's bound; null where nothing bounds one."
     )
-    set_aside: MeterAmount = Field(description="Held back for the bench's passes.")
+    set_aside: MeterAmount = Field(description="Held back for the final test.")
     out: MeterAmount = Field(description="What the calls and cells still out hold.")
 
     @classmethod

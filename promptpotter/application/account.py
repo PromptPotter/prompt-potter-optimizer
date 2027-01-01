@@ -1,4 +1,4 @@
-"""What an account is: its arrival, sign-in, terms and settings, its tokens, and the host's grants and blocks.
+"""What an account is: its arrival, sign-in, terms and settings, its tokens.
 
 It takes an `Account` and knows no campaign, job or charge; what an account has here is `account_holdings.py`'s. Each
 fact is stamped ONCE and written to the account's consent trail before ``user.json``, so no account exists without
@@ -18,19 +18,11 @@ from promptpotter.config.settings import TERMS_VERSION, auth_is_open, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, tokens
-from promptpotter.infrastructure.identity import grants as grant_files
-from promptpotter.infrastructure.identity.grants import (
-    IdentityPaths,
-    PrincipalGrant,
-    grant_principal,
-    list_grants,
-    revoke_principal,
-)
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.user_store import Account, ConsentEvent, ConsentLine, User, count_accounts
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.store.lines import asked_at_once
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
     ConflictError,
@@ -42,13 +34,11 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.identity import (
     ACCOUNT_TOKENS_CAP,
     DELEGABLE_CAPABILITIES,
-    TERMINAL_IDENTITY_ID,
     AccessState,
     IdentityContext,
     acting_principal,
     capabilities_from_names,
     capability_names,
-    default_identity,
     display_name,
     require_capability,
 )
@@ -76,7 +66,6 @@ SignInRefusal = Literal[
     "callback_missing_params",
     "signin_unavailable",
     "accounts_full",
-    "box_held",
 ]
 
 
@@ -101,11 +90,6 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
         "accounts_full": SignInRefusalInfo(
             "This server has reached its account limit, so it can't open a new account. "
             "If you already have one, sign in with it.",
-            "warn",
-        ),
-        "box_held": SignInRefusalInfo(
-            "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their "
-            "folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.",
             "warn",
         ),
     }
@@ -212,7 +196,7 @@ def me(account: Account, user: User | None, *, configured: Iterable[str]) -> MeR
         capabilities=sorted(identity.capabilities),
         filable=list(filable(identity)),
         access_state=identity.access_state,
-        terms_version=None if identity.tenant_id == TERMINAL_IDENTITY_ID else TERMS_VERSION,
+        terms_version=None if identity.carried_by is None else TERMS_VERSION,
         terms_accepted_version=None if user is None else account.users.accepted_terms(acting_principal(identity).id),
         deletable=user is not None and not identity.host,
         release=held_release() if identity.host else None,
@@ -258,13 +242,6 @@ def accept_terms(account: Account) -> TermsConsent:
     return TermsConsent(terms_version=TERMS_VERSION, terms_accepted_version=TERMS_VERSION)
 
 
-def registered_or_default_identity(root: Root, explicit_tenant: str | None = None) -> IdentityContext:
-    if explicit_tenant:
-        return default_identity(tenant_id=explicit_tenant)
-    uid = accounts.host_user_id(root.projects_root)
-    return default_identity(tenant_id=uid) if uid else default_identity()
-
-
 def require_host(account: Account, door: Door) -> None:
     """The host's administration of the box (decisions § 0004): never an inbound route, so the API
     door refuses it; every capability-holder reaches the kind, only the host's terminal or bot acts."""
@@ -272,42 +249,6 @@ def require_host(account: Account, door: Door) -> None:
         raise OperatorInputError(
             "Only whoever runs this box administers it, from its terminal or its bot.", code="administered_by_host"
         )
-
-
-def blocked_emails(root: Root) -> list[str]:
-    return grant_files.list_blocked(IdentityPaths(root.projects_root).blocklist)
-
-
-def block_email(root: Root, email: str, *, actor: str) -> list[str]:
-    paths = IdentityPaths(root.projects_root)
-    return grant_files.block_email(paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit)
-
-
-def unblock_email(root: Root, email: str, *, actor: str) -> list[str]:
-    paths = IdentityPaths(root.projects_root)
-    return grant_files.unblock_email(paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit)
-
-
-def grants(root: Root) -> dict[str, PrincipalGrant]:
-    return list_grants(IdentityPaths(root.projects_root).grants)
-
-
-def revoke_grant(root: Root, sub_user_id: str, *, actor: str) -> bool:
-    paths = IdentityPaths(root.projects_root)
-    return revoke_principal(paths.grants, sub_principal_user_id=sub_user_id, actor=actor, audit_path=paths.grants_audit)
-
-
-def grant(root: Root, sub_user_id: str, *, delegator: str, capabilities: frozenset[str], actor: str) -> None:
-    paths = IdentityPaths(root.projects_root)
-    grant_principal(
-        paths.grants,
-        sub_principal_user_id=sub_user_id,
-        delegated_by_user_id=delegator,
-        capabilities=capabilities,
-        note=f"via {actor}",
-        actor=actor,
-        audit_path=paths.grants_audit,
-    )
 
 
 class TokenEntry(StrictModel):

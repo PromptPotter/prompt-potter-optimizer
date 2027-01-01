@@ -25,6 +25,7 @@ from promptpotter.domain.money_text import bill_text, usd_said
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Bills, Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
@@ -50,7 +51,7 @@ class RootPrice(StrictModel):
     search_cells: int | None = Field(
         description="Cells the budget buys this root's search, the origin's in; null where unmeasured."
     )
-    pass_cells: int = Field(description="Its origin's replicates and its held-out passes, set aside from its rounds.")
+    pass_cells: int = Field(description="Its origin's replicates and its final tests, set aside from its rounds.")
     usd: float | None = Field(
         description="Its cells at the cell price, plus its round price per round it opens, each round taken to elect a "
         "new pick; null where unmeasured."
@@ -165,8 +166,8 @@ def costs_text(
 ) -> tuple[dict[str, str], str]:
     """A start's words by the setting each is about, and its warnings: each cap under one round, and what it would run
     without. On its dollar cap: the most its roots may bill, every call counted; the free tier's limit where that is
-    what binds (*tiered*); an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows, where an *uploaded*
-    bank sets them, else on the cap: how its questions are split, and what is set aside for the held-out ones."""
+    what binds (*tiered*); an L4 start's estimate (*panel*, `panel_estimate`). On its test set, where an *uploaded*
+    bank sets it, else on the cap: how its questions are split, and what is set aside for the final test."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
@@ -178,17 +179,17 @@ def costs_text(
     about = {cap: " ".join(filter(None, (said, panel)))}
     sides: list[str] = []
     if part := next((plan.partition for plan in plans if plan.partition.shown), None):
-        test = f", {len(part.bench)} to test" if part.bench else ""
-        sides.append(f"Its questions: {len(part.shown)} to learn from, {len(part.search)} to race on{test}.")
+        test = f", test set {len(part.bench)}" if part.bench else ""
+        sides.append(f"Its questions: the writer reads {len(part.shown)}, training set {len(part.search)}{test}.")
     session, rows, trigger = plans[0].session, len(plans[0].partition.bench), plans[0].cycle.config.bench_trigger
     if rows and trigger != "every_adoption":
         cell = measured_cell_price(session)
         cut = len(session.bank.asked) - len(plans[0].partition.bank)
-        held_out = f"{rows} of the {rows + cut}" if cut else f"the {rows}"
+        asked = f"{rows} of the {numbered(rows + cut, 'question')}" if cut else f"the {numbered(rows, 'question')}"
         passes = plans[0].held_out_passes(plans[0].budget.rounds) or 0
         price = "" if cell is None else f", about {usd_said(passes * rows * len(plans) * cell.usd)} of the cost"
         why = f": {HELD_OUT_SHARE:.0%} of its budget pays no more" if cut else ""
-        said = f"The start prompt and the winner are each asked {held_out} rows the search never sees{price}{why}."
+        said = f"The start prompt and the winner are each asked {asked} of the test set{price}{why}."
         if trigger == "manual":
             aside = "" if most is None else "The price of this test is set aside once the first cells are measured. "
             said += f" {aside}None of it is sent until you ask for it at the end."
@@ -347,7 +348,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
         sent = _Passes.of(plan, budget.rounds)
         if sent.elected_bench is None:
             raise OperatorInputError(
-                "every adoption is graded on the held-out rows, and this budget bounds no round: name `rounds`.",
+                "every adoption is graded on the test set, and this budget bounds no round: name `rounds`.",
                 code="budget_unbounded",
             )
         pass_cells = sent.replicates + sent.origin_bench + sent.elected_bench

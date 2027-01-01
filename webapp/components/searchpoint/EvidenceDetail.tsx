@@ -287,7 +287,7 @@ function Ranking({ evidence }: { evidence: Evidence }) {
   return (
     <>
       <DataTable
-        ariaLabel="Edits ranked over their origin"
+        ariaLabel="Edits ranked over their start"
         columns={rankColumns(evidence.metric.spec.label)}
         rows={evidence.edits}
         // Keyed on both halves: two campaigns can share one `sp_hash`.
@@ -305,7 +305,7 @@ function rankColumns(label: string): Column<RankedEdit>[] {
   return [
     measured("rank", (row) => row.rank),
     measured("candidate", (row) => ({ label: `${row.sp_hash} ${row.label} · ${row.campaign_label}`, title: `${row.label} · ${row.campaign_id}` })),
-    measured("lift", (row) => ({ reading: row.reading, reference: null }), `${label} over its origin · 95% CI`),
+    measured("lift", (row) => ({ reading: row.reading, reference: null }), `${label} over its start · 95% CI`),
     measured("cells", (row) => {
       const pair = readPaired(row.reading);
       return pair.read ? pair.cells : null;

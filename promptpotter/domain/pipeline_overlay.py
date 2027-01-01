@@ -16,7 +16,7 @@ from promptpotter.domain.pipeline_schema import (
     runs_at,
 )
 
-# What a steer outside its permitted set meets (decisions.md § 0005): `campaign.babysit` caps its cells at B.
+# What a steer outside its permitted set meets (decisions.md § 0005): `campaign.hands_on` caps its cells at B.
 SteerOutside = Literal["hands_on", "refused"]
 SteerVerdict = Literal["clean", SteerOutside]
 

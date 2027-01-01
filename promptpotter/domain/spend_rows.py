@@ -195,7 +195,7 @@ class StopSpend(FrozenModel):
         on, count = (self.purse, self.cycle) if own else (self.cap, self.campaign)
         said = count_text(count, meter, on=on)
         aside = budget_text(Budget(**dict(kept)), on=on)
-        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the held-out test"
+        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the final test"
         whose = "budget its run brought" if own else "campaign cap"
         return f"the {whose} of {budget_text(on)} counted {said}{kept_said}"
 
@@ -213,7 +213,7 @@ class StopSpend(FrozenModel):
             raised = budget_text(Budget(**dict(MeterAmount(usd=cap.usd, tokens=cap.tokens).plus(taken))), on=cap)
             least = "the least cap a resume needs to run another cell is not known"
             return f"{least}; a cap of {raised} leaves it {budget_text(cap)} again"
-        aside = f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the bench again,"
+        aside = f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the final test again,"
         need, again = budget_text(Budget(**dict(taken)), on=cap), "" if holds == NOTHING_METERED else aside
         return f"a cap past {need}{again} by the most its next call may cost lets a resume run another cell"
 

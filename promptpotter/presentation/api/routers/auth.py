@@ -12,9 +12,9 @@ from fastapi import APIRouter, BackgroundTasks, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from promptpotter.application import account, browser_sign_in
-from promptpotter.domain.visit_device import device_of
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.oidc import CodeExchangeError, IDTokenInvalidError
+from promptpotter.infrastructure.identity.visit_device import device_of
 from promptpotter.presentation.api.middleware.oidc import (
     OWNER_DEVICE_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -151,7 +151,7 @@ async def callback(
         return _redirect_with_error(refused, back)
 
     device = device_of(request.headers.get("sec-ch-ua-mobile"), request.headers.get("user-agent"))
-    # Off the loop: an arrival and the default's claim wait on the accounts lock.
+    # Off the loop: an arrival waits on the accounts lock.
     root = served_root(request)
     signed = await asyncio.to_thread(browser_sign_in.sign_in_oidc, bundle, identity, root, device=device)
     background.add_task(browser_sign_in.ring, signed, bundle, root)

@@ -112,7 +112,7 @@ class StartAsked(StrictModel):
     roots: list[RootStart] = Field(
         default_factory=list,
         max_length=16,
-        description="Two or more are one comparison, each on the act's budget and graded on one bench set. One from a "
+        description="Two or more are one comparison, each on the act's budget and graded on one test set. One from a "
         "root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
     )
     into: RootName | None = Field(

@@ -1216,7 +1216,7 @@ class PipelineSchema(FrozenModel):
         """COMPLETE by contract — filter downstream. *laid* is the param fold a node runs (empty on
         a declared read: each node its own config); *declared* is the schema BEFORE narrowing;
         *steer_bound* whether a steer binds its reader to what `pickable` leaves it: a
-        campaign read by an account without `campaign.babysit`."""
+        campaign read by an account without `campaign.hands_on`."""
         # A model row joins the carrier only when no node OWNS a model: an outer L4 search evolves
         # one model fanned across every node, so the carrier is the chain's first that tunes an llm.
         model_declared = any("model" in n.param_keys or n.current_config.model is not None for n in self.declared_nodes)

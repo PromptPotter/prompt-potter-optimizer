@@ -1,5 +1,5 @@
-"""An account's three wallet files: what the host grants it on the box's keys, the keys it holds,
-and what its sends were charged; and the install's one, `SpentCouponStore`'s.
+"""An account's two wallet files: the keys it holds, and what its sends were charged beside what the host grants it on
+the box's keys; and the install's one, `SpentCouponStore`'s.
 
 None holds a balance: what the coupon has left is a fold of the charges
 (`store/account_spend.py::account_bill`), never a counter beside them.
@@ -38,26 +38,8 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
-GRANT_FILE = "grant.json"
 API_KEYS_FILE = "api_keys.json"
 CHARGES_FILE = "money_book.jsonl"
-
-
-class CouponGrant(FrozenModel):
-    """The host's coupon for one account (`ChargeBook.grant`), replacing the box's default face in both units."""
-
-    face: Budget = Field(description="The coupon's face per unit; an axis left unset is unbounded on the box's keys.")
-    granted_at: str = Field(
-        description="Where the coupon draws from: each charge at or after it counts against the "
-        "face (`account_spend.py::account_bill`)."
-    )
-
-
-class GrantStore(Doc[CouponGrant]):
-    """Absent is the box's default coupon (`settings.HOST_COUPON`); corrupt raises, never reads as it."""
-
-    def __init__(self, account_dir: Path) -> None:
-        super().__init__(account_dir / GRANT_FILE, CouponGrant)
 
 
 class HeldKey(FrozenModel):
@@ -298,19 +280,17 @@ class ChargeBook:
         self._log.append(*closing)
         return bills
 
-    def grant(self, face: Budget, *, afresh: bool) -> CouponGrant:
+    def grant(self, face: Budget, *, afresh: bool) -> None:
         """THE door that moves the coupon: its face filed on the book, which every coupon read takes it off
-        (`Money.granted`), then restated in `grant.json`, so a crash between leaves the file stale, never the book. It
-        keeps the window the book draws from (its whole life, so from its first line, where no grant stands); *afresh*
-        starts it now, so nothing the account was charged before counts against *face*."""
-        kept = GrantStore(self.account_dir)
-        with kept.editing():
+        (`Money.granted`). It keeps the window the book draws from (its whole life, so from its first line, where no
+        grant stands); *afresh* starts it now, so nothing the account was charged before counts against *face*."""
+
+        def granted() -> list[Granted]:
             standing, lines = self.folded.granted, read_lines(self.path)
             ever = json.loads(lines[0])["timestamp"] if lines else utcnow_iso()
-            since = utcnow_iso() if afresh else ever if standing is None else standing.since
-            self._log.append(Granted(face=face, since=since))
-            kept.save(grant := CouponGrant(face=face, granted_at=since))
-        return grant
+            return [Granted(face=face, since=utcnow_iso() if afresh else ever if standing is None else standing.since)]
+
+        self._log.append_made(granted, durable=True)
 
     def begin(self, before: BankedSpend, *, at: str) -> None:
         """An account opening *at*'s first line, laid once: a book that holds a line is an opening's cut short, or one

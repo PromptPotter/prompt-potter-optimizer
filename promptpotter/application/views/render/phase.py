@@ -19,7 +19,7 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.config.paths import short_form
-from promptpotter.domain.bench import bench_said
+from promptpotter.domain.bench import RAISED_LIMIT_INFO, BenchScore, bench_said, level_on
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_result import CycleFinal
@@ -80,6 +80,18 @@ def stop_next_lines(stop_reason: StopReason, found: str = "") -> list[str]:
     return [*([f"next: {step}"] if (step := found or info.next_step) else []), *acts_line(info.next_acts)]
 
 
+def final_result(bench: BenchScore, campaign_id: str) -> Said:
+    """`bench_said` at a terminal: beside its words, the commands that answer it where its test can be asked for."""
+    said, test = bench_said(bench), f"python -m promptpotter held-out {campaign_id}"
+    if bench.refusal is not None:
+        return said
+    acts = f"Run the test: `{test}`."
+    if (offer := bench.offer) is not None:
+        raised = f"python -m promptpotter resume {campaign_id} {RAISED_LIMIT_INFO[offer.raises].flag}"
+        acts += f" Raise the limit and search on: `{raised}`. Skip the test: `{test} --skip`."
+    return said.model_copy(update={"detail": f"{said.detail} {acts}"})
+
+
 def stop_lines(
     stop_reason: StopReason,
     *,
@@ -90,12 +102,12 @@ def stop_lines(
     error: ErrorRecord | None = None,
 ) -> list[str]:
     """A stop at every surface that names one: its outcome, ``stop_said``, ``stop_next_lines``, then what the stop's
-    line does not say: the bench's status and the error's kind."""
+    line does not say: the final result and the error's kind."""
     said = stop_said(stop_reason, cause=cause, detail=detail)
     outcome = STOP_REASON_INFO[stop_reason].outcome
     lines = [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason, found)]
     if bench is not None:
-        lines.append(f"Bench        {said_text(bench)}")
+        lines.append(said_text(bench))
     if error is not None:
         lines += [f"Error        {error.kind}", *([error.detail] if error.detail else [])]
     return lines
@@ -232,10 +244,11 @@ def render_completion(
     # The rounds that stand on the line, never one a rewind replaced.
     standing = 0 if result.lift_levels is None else closed_after_origin(list(result.lift_levels.picks))
     headline = f"Rounds       {standing:<15d}"
-    if result.final.result_fitness is not None:
-        headline += f"Selected     fitness {result.final.result_fitness.point} (round {result.final.result_round})"
+    if (level := result.final.result_fitness) is not None:
+        trained = level_on(level, level.n, "training question")
+        headline += f"Selected     round {result.final.result_round}, {trained}"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
-    end, bench = result.end, bench_said(result.bench, campaign_dir.name)
+    end, bench = result.end, final_result(result.bench, campaign_dir.name)
     fields = [
         *stop_lines(end.reason, detail=end.detail, found=end.next_step, bench=bench, error=end.error),
         headline,

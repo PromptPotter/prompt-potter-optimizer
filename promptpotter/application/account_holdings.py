@@ -2,7 +2,7 @@
 deletion, each of which asks the campaigns, the jobs or the charges."""
 
 from collections.abc import Collection, Iterable, Iterator, Mapping
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from pathlib import Path
 
 from pydantic import Field, SecretStr
@@ -16,8 +16,7 @@ from promptpotter.domain.money_text import LifetimeSpend
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.spend import HOST, Budget, key_provider
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.visit_device import Device
-from promptpotter.infrastructure.identity import accounts, bulletin_board, tokens
+from promptpotter.infrastructure.identity import bulletin_board, tokens
 from promptpotter.infrastructure.identity.grants import IdentityPaths, list_grants, revoke_principal
 from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.identity.outbound import FiledNotice, filed_notices
@@ -29,6 +28,7 @@ from promptpotter.infrastructure.identity.user_store import (
     read_accounts,
     remove_account,
 )
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import key_ring, start_keys
@@ -45,10 +45,10 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, make_workspace
 from promptpotter.infrastructure.store.root import Root, inner_trees, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant, SpentCouponStore
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, SpentCouponStore
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 from promptpotter.shared.errors import ConflictError, FileUnreadableError, NotFoundError, OperatorInputError, graceful
-from promptpotter.shared.identity import acting_principal, default_identity
+from promptpotter.shared.identity import HOST_ACCOUNT_ID, acting_principal, default_identity
 
 
 @contextmanager
@@ -60,13 +60,13 @@ def _opening_held(projects_root: Path) -> Iterator[JobRegistry]:
         yield registry
 
 
-def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False, claiming: bool = False) -> Arrival:
+def arrive(stores: Stores, *, device: Device | None, signing_in: bool = False) -> Arrival:
     """The ONE place an account comes into being, whichever request reaches it first; its workspace too, but for a
-    sign-in alone, so no act in flight re-makes an erased one. *claiming*: `browser_sign_in.py::claim_box` holds the lock."""
+    sign-in alone, so no act in flight re-makes an erased one."""
     if (user := stores.users.load()) is not None:
         return Arrival(user, opened=False)
     # Held from the count to the write, or two first sign-ins at the ceiling both read room for one.
-    with nullcontext() if claiming else _opening_held(stores.projects_root):
+    with _opening_held(stores.projects_root):
         arrival = arriving(stores)
         if arrival.opened:
             user = arrival.user
@@ -86,8 +86,11 @@ def account_of(stores: Stores) -> User:
     return arrive(stores, device=None).user
 
 
-def sign_in(stores: Stores, *, device: Device | None, claiming: bool = False) -> Arrival:
-    arrival = arrive(stores, device=device, signing_in=True, claiming=claiming)
+def sign_in(stores: Stores, *, device: Device | None) -> Arrival:
+    arrival, email = arrive(stores, device=device, signing_in=True), stores.identity.email
+    # The terminal opened the host's with none.
+    if stores.identity.host and arrival.user.email != email:
+        stores.users.update(lambda user: user.model_copy(update={"email": email}))
     record_consent(stores, "signed_in", at=utcnow_iso(), subject=stores.identity.provider or "", device=device)
     return arrival
 
@@ -291,7 +294,7 @@ def trails_since(root: Root, since: float) -> tuple[list[tuple[str, AccountTrail
     return trails, unreadable
 
 
-def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool) -> CouponGrant:
+def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool) -> None:
     """The host-admin coupon (decisions.md § 0004): *face* per unit, drawing from the window the
     account's grant already draws from; *afresh* starts that window now. The bill stays whole:
     nothing it holds moves, and `/auth/coupon` serves what the coupon has left of the new face, which the account's
@@ -299,7 +302,7 @@ def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool)
     workspace = tenant_workspace(projects_root, user_id)
     if UserStore(workspace).load() is None:
         raise NotFoundError(f"No account {user_id!r} on this install.")
-    return ChargeBook(workspace).grant(face, afresh=afresh)
+    ChargeBook(workspace).grant(face, afresh=afresh)
 
 
 class AccountDeleted(StrictModel):
@@ -340,7 +343,7 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
             raise NotFoundError(f"No account {user_id!r} on this install.")
         # As it is filed, never as it was typed: a file system may match an id in any case.
         user_id = user.user_id
-        if accounts.is_host_account(user_id, user.email):
+        if user_id == HOST_ACCOUNT_ID:
             raise ConflictError("The host's account is never deleted.", code="host_undeletable")
         if live := registry.list_in_flight(user_id=user_id):
             raise ConflictError(
@@ -352,9 +355,9 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
         tokens.drop_account(paths.tokens, user_id)
         for sub, held in list_grants(paths.grants).items():
             if user_id in (sub, held.delegated_by):
-                revoke_principal(paths.grants, sub_principal_user_id=sub, actor=actor, audit_path=paths.grants_audit)
+                revoke_principal(paths, sub, actor=actor)
         OIDCSessionStore(paths.sessions_dir).end_account(user_id)
-        bulletin_board.rekey(paths.bulletins, old_id=user_id, new_id=None)
+        bulletin_board.drop_account(paths.bulletins, user_id)
         remove_account(account_dir)
     sweep_deleted(root)
     return AccountDeleted(user_id=user_id, kept=kept)

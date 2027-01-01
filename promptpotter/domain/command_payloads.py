@@ -21,7 +21,6 @@ from pydantic import (
     model_validator,
 )
 
-from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.command_kinds import CommandKind
@@ -404,12 +403,10 @@ class LiveCyclePayload(CampaignPayload):
 
 
 class HeldOutPayload(LiveCyclePayload, kind=CommandKind.HELD_OUT):
-    """Grade the campaign's origin and its selection on the held-out bench rows, or skip that final test."""
+    """Ask the campaign's start prompt and its winner the test set, or skip that final test."""
 
     skip: bool = Field(
-        default=False,
-        description="Send nothing and drop the offer: the result stays not tested on unseen rows, and a later "
-        "press without it still runs the test.",
+        default=False, description="Send nothing and drop the offer: a later press without it still runs the test."
     )
 
 
@@ -676,7 +673,7 @@ class AcceptTermsPayload(CommandPayload, kind=CommandKind.ACCEPT_TERMS):
 class PostBulletinPayload(CommandPayload, kind=CommandKind.POST_BULLETIN):
     """Post a bulletin to every account on this box; only its host may."""
 
-    text: str = Field(min_length=1, max_length=BULLETIN_TEXT_CHARS)
+    text: str = Field(min_length=1, max_length=2000)
     pops_up: bool = Field(
         default=False, description="Open it at sign-in and on each page load until the account dismisses it."
     )

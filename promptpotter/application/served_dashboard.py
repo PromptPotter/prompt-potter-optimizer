@@ -254,7 +254,7 @@ class ServedDashboard(DashboardFacts):
         description="Why the cycle reads `pausing`, `paused` or `terminal`; null otherwise."
     )
     compared: Compared | None = Field(description="Null with no sample picked.")
-    bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
+    bench_line_n: int | None = Field(description="What each final test asks; null where none ran or they differ.")
     lookahead: SampleLookahead
     spend_metered: MeteredSpend = Field(
         description="The cycle's line's spend under the campaign's ceiling meter: its fork parents' spend up to each cut, then its own."

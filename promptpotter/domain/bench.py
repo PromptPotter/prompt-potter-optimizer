@@ -1,12 +1,13 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from functools import cached_property
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 
 from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.money_text import usd_said
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
@@ -17,6 +18,7 @@ from promptpotter.domain.paired_reading import (
     Estimate,
     PairedReading,
     ReadingState,
+    ReadingStateKind,
     ReadPair,
 )
 from promptpotter.domain.phases import (
@@ -31,7 +33,7 @@ from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.units import lift_text
+from promptpotter.domain.units import lift_text, numbered
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
@@ -43,9 +45,9 @@ if TYPE_CHECKING:
 class DatasetSplit(StrictModel):
     bench: int = Field(
         ge=0,
-        description="Distinct samples the split ranks away from the search as the bench set, with "
-        "every row that repeats one: no optimizer node ever reads one, and the headline is scored "
-        "on them. A row the bank declares `held_out` is held out beside them, never counted here.",
+        description="The test set: how many distinct questions are ranked into it, with every row that repeats "
+        "one. No optimizer node ever reads one, and the final result is read on them. A row the dataset "
+        "declares `held_out` joins them, never counted here.",
     )
     demo: int = Field(
         ge=0,
@@ -54,9 +56,9 @@ class DatasetSplit(StrictModel):
     )
     tolerance: int = Field(
         ge=0,
-        description="Bench rows a pass may end with no verdict on — a provider fault, or a cell "
+        description="Test questions a pass may end with no verdict on — a provider fault, or a cell "
         "the formula cannot grade — and still be a reading. Past it the pass reads nothing: a "
-        "headline over a population other than the one sent is not the bench score.",
+        "result over other questions than those sent is not the final one.",
     )
 
 
@@ -141,8 +143,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
 
     if repeats := sorted(s.id for s in bank if not s.held_out and s.key in declared):
         raise OperatorInputError(
-            f"rows {repeats} repeat the content of a bench-only row, so one sample would sit on "
-            "both sides of the split.",
+            f"rows {repeats} repeat a row the dataset keeps for the test set, so one question would sit in "
+            "both the training set and the test set.",
             code="pipeline_config_invalid",
         )
     keys = sorted({s.key for s in bank if not s.added} - declared, key=rank.__getitem__)
@@ -152,8 +154,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
     training = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
     if held > len(keys) or not training:
         raise OperatorInputError(
-            f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row "
-            f"bank (bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
+            f"`dataset_split` takes {held} of the {len(keys)} distinct questions of a {len(bank)}-row dataset "
+            f"(test set {split.bench}, demo {split.demo}), which leaves the training set none.",
             code="pipeline_config_invalid",
         )
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
@@ -195,6 +197,12 @@ class PassStop(FrozenModel):
         return WALK_END_WORDS[cause] if isinstance(cause, WalkEnd) else STOP_REASON_INFO[cause].label
 
 
+def level_on(level: Estimate | None, n: int | None, noun: str) -> str:
+    """A level, and on how many of which questions."""
+    read = "— of" if level is None else f"{level.point} {'of' if level.unit == 'rate' else 'over'}"
+    return f"{read} {numbered(n, noun)}"
+
+
 class OwnLevel(FrozenModel):
     """One individual's own level on one set of rows; never one side of a pair."""
 
@@ -215,6 +223,10 @@ class BenchReading(OwnLevel):
         """THE wording of whom it graded: its arm, and who re-elected it there."""
         stated = self.reelection
         return self.arm.label + ("" if stated is None else f", re-elected by {stated.by.display}")
+
+    @property
+    def said(self) -> str:
+        return level_on(self.fitness, self.n, "test question")
 
 
 class LiveCycleRun(NamedTuple):
@@ -254,7 +266,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
     {
         PassRefusal.INNER: "An inner run is one cell of its outer campaign; no command grades its line.",
         PassRefusal.HELD_ELSEWHERE: (
-            "Another cycle (`held_by`) holds this campaign's line, and the bench grades the "
+            "Another cycle (`held_by`) holds this campaign's line, and the final test grades the "
             "campaign's result. Ask for that cycle."
         ),
         PassRefusal.NOT_ACTIVE: (
@@ -299,7 +311,9 @@ COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
 class LiftCost(FrozenModel):
     """The headline lift per USD its SEARCH incurred, or why there is none."""
 
-    lift_per_usd: float | None = Field(description="Priced on INCURRED search spend, never the bill nor the bench's.")
+    lift_per_usd: float | None = Field(
+        description="Priced on INCURRED search spend, never the bill nor the final test's."
+    )
     absent: CostAbsence | None
 
     @model_validator(mode="after")
@@ -320,11 +334,20 @@ class LiftCost(FrozenModel):
         return cls(lift_per_usd=lift / usd, absent=None)
 
 
+#: The one name of the figure a run ends on, read on the test set alone, and its one word while no test ran.
+FINAL_RESULT, NOT_TESTED = "Final result", "not tested yet"
+
+
+def unread_words(state: ReadingState) -> str:
+    waits = state.kind is ReadingStateKind.WAITING or state is ReadingState.SKIPPED
+    return NOT_TESTED if waits else READING_STATE_INFO[state].label
+
+
 def unread_bench(state: ReadingState) -> Said:
     """A bench not read, or read on another cycle: its state worded."""
     info = READING_STATE_INFO[state]
     tone: Tone = "warn" if info.fault else "quiet"
-    return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
+    return Said(key="bench", tone=tone, label=FINAL_RESULT, value=unread_words(state), detail=info.sentence)
 
 
 type RaisedLimit = Literal["usd", "tokens", "rounds", "wall_clock_s"]
@@ -363,18 +386,10 @@ class BenchOffer(FrozenModel):
         costs = "has no known price" if self.usd is None else f"costs about {usd_said(self.usd)}"
         return f"{test}{of} {costs} and is sent only if you ask."
 
-    def commands(self, campaign_id: str) -> str:
-        """The three answers, each as a terminal types it."""
-        potter = "python -m promptpotter"
-        return (
-            f"Run the test: `{potter} held-out {campaign_id}`. Raise the limit and search on: `{potter} resume "
-            f"{campaign_id} {RAISED_LIMIT_INFO[self.raises].flag}`. Skip the test: `{potter} held-out {campaign_id} --skip`."
-        )
-
 
 class BenchScore(FrozenModel):
-    """The headline: the selection and the origin, scored on a bench set no optimizer node read; where the
-    campaign's bench stands, and whether asking for its pass would be admitted."""
+    """The final result: the selection and the origin, scored on the test set no optimizer node read; where the
+    campaign's final test stands, and whether asking for its pass would be admitted."""
 
     refusal: PassRefusal | None = Field(description="Why its pass cannot be asked for now; null where it can.")
     offer: BenchOffer | None = Field(description="The test it ended without, unanswered; null once run or skipped.")
@@ -386,7 +401,7 @@ class BenchScore(FrozenModel):
     scored: int | None
     expected: int | None
     reads_before: int | None = Field(description="Individuals graded on these rows before the selection's pass.")
-    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the bench rows both scored.")
+    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the test questions both scored.")
     cost: LiftCost
     state: ReadingState = Field(description="`read` exactly where both passes read, else why they do not.")
     origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
@@ -405,6 +420,16 @@ class BenchScore(FrozenModel):
         """Its final test is offered, to a reader who may answer now."""
         return self.offer is not None and self.refusal is None
 
+    def final(self, arm: ArmKey) -> str:
+        """*arm*'s final result in words, every surface's: the start's level, then its own on how many test questions;
+        else why it has none."""
+        own = next((r for r in (self.selected, self.origin) if r is not None and r.arm.key == arm), None)
+        if own is None:
+            # Passes that read, read other prompts.
+            return NOT_TESTED if self.state is ReadingState.READ else unread_words(self.state)
+        start = None if self.origin is None or self.origin.arm.key == arm else self.origin.fitness
+        return own.said if start is None else f"{start.point} → {own.said}"
+
     @model_validator(mode="after")
     def _reads_where_both_passes_do(self) -> Self:
         if (self.state is ReadingState.READ) is (self.origin is None or self.selected is None):
@@ -414,39 +439,25 @@ class BenchScore(FrozenModel):
         return self
 
 
-def bench_said(bench: BenchScore, campaign_id: str) -> Said:
-    """*campaign_id*'s bench in words, every surface's. One waited on says who sends its pass: one runs now, the run's
-    end does, or nobody until it is asked for by its command, named wherever its reader may type it. An origin no other
-    prompt stands beside says it stands alone."""
+def bench_said(bench: BenchScore) -> Said:
+    """A campaign's final result in words, every surface's; one not read says why, or who sends its pass. An origin no
+    other prompt stands beside says it stands alone."""
     own, pick = bench.origin, bench.selected
-    alone = bench.state is ReadingState.NO_SELECTION or pick == own
-    if alone and own is not None and own.fitness is not None:
-        label, sub = f"origin's bench {own.graded_parts.fitness}", "no other prompt is selected to compare"
-        detail = f"{own.graded_text}, {own.n} of {bench.bench_size} held-out rows"
-        return Said(key="bench", tone="quiet", label=label, value=own.fitness.point, sub=sub, detail=detail)
+    said = partial(Said, key="bench", tone="quiet", label=FINAL_RESULT)
+    if own is not None and (bench.state is ReadingState.NO_SELECTION or pick == own):
+        sub = "the start prompt: no other is selected to compare"
+        return said(value=bench.final(own.arm.key), sub=sub, detail=f"{own.n} of {bench.bench_size} asked were graded")
     if own is not None and pick is not None:
         lift = bench.vs_origin.lift("fitness")
-        said = "—" if lift is None else lift.estimate.text
-        return Said(
-            key="bench",
-            tone="quiet",
-            label=f"bench {own.graded_parts.fitness}",
-            value=" → ".join("—" if r.fitness is None else r.fitness.point for r in (own, pick)),
-            sub="the start prompt and the winner, both asked rows the search never saw",
-            detail=f"lift {said}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
+        moved = "—" if lift is None else lift.estimate.text
+        return said(
+            value=bench.final(pick.arm.key),
+            sub="the start prompt, then the winner, on the test set, which no round read",
+            detail=f"lift {moved}; {pick.graded_text}, {pick.n} of {bench.bench_size} asked were graded",
         )
-    refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
-    ask = f"`python -m promptpotter held-out {campaign_id}`"
     if bench.refusal is PassRefusal.IN_FLIGHT:
-        value, detail = "running", refused
-    elif bench.state is ReadingState.PENDING:
-        value, detail = "comes at the end", "The run grades it when it ends."
-        detail += f" To have it now: {ask}." if bench.refusal is None else ""
-    elif bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-        never = bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY)
-        value, detail = "not tested on unseen rows", f"{'' if never else f'Ask for it: {ask}. '}{refused}".strip()
-        if bench.offer is not None and bench.waits:
-            detail = f"{bench.offer.said} {bench.offer.commands(campaign_id)}"
-    else:
-        return unread_bench(bench.state)
-    return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)
+        return said(value="running", detail=PASS_REFUSAL_INFO[bench.refusal])
+    unread = unread_bench(bench.state)
+    if bench.offer is None or not bench.waits:
+        return unread
+    return unread.model_copy(update={"detail": bench.offer.said})
