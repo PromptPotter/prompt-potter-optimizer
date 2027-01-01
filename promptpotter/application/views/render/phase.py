@@ -82,7 +82,7 @@ def stop_next_lines(stop_reason: StopReason, found: str = "") -> list[str]:
 
 def final_result(bench: BenchScore, campaign_id: str) -> Said:
     """`bench_said` at a terminal: beside its words, the commands that answer it where its test can be asked for."""
-    said, test = bench_said(bench), f"python -m promptpotter held-out {campaign_id}"
+    said, test = bench_said(bench), f"python -m promptpotter final-test {campaign_id}"
     if bench.refusal is not None:
         return said
     acts = f"Run the test: `{test}`."

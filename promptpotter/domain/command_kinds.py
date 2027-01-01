@@ -249,8 +249,14 @@ class CommandKind(Row, ReprEnum):
     )
     # It restates the line's headline in place. It names a campaign, whose root's live cycle it measures, never an
     # inner hop, so it answers no inner question.
-    HELD_OUT = Row(
-        "held-out", "measuring:held_out", CAMPAIGN_RUN_CAP, anyone("held-out"), True, "task", cancellable_acting=True
+    FINAL_TEST = Row(
+        "final-test",
+        "measuring:final_test",
+        CAMPAIGN_RUN_CAP,
+        anyone("final-test"),
+        True,
+        "task",
+        cancellable_acting=True,
     )
     # Its act is asking: the pass it names reads it as its pause (`run_phase_control.py::RunControl`).
     # Acts under the rung of the command it stops (`dispatcher.py::_rungs`); its own, for none filed.

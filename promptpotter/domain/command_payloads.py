@@ -402,7 +402,7 @@ class LiveCyclePayload(CampaignPayload):
     """Addressed to a campaign, applied to and recorded on the cycle holding its line."""
 
 
-class HeldOutPayload(LiveCyclePayload, kind=CommandKind.HELD_OUT):
+class FinalTestPayload(LiveCyclePayload, kind=CommandKind.FINAL_TEST):
     """Ask the campaign's start prompt and its winner the test set, or skip that final test."""
 
     skip: bool = Field(

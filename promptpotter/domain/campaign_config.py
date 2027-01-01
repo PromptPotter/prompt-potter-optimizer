@@ -264,7 +264,7 @@ class CampaignConfig(StrictModel):
         "winner: the ranked `dataset_split.bench` and every row the dataset declares `held_out`. Both are over as many of those rows as a quarter "
         "of the USD cap pays for in every pass. `manual` (default): a launch sends none, and sets the price of both aside "
         "under the ceiling once its origin is measured; as it ends it offers them at that price, and the operator asks "
-        "for them (`held-out`), raises the limit, or skips them. `at_end`: the origin's pass at launch, the next one's "
+        "for them (`final-test`), raises the limit, or skips them. `at_end`: the origin's pass at launch, the next one's "
         "price set aside, and the selection's once the run ends. "
         "`every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each. "
         "No round is graded on the test set, so no selection reads it."

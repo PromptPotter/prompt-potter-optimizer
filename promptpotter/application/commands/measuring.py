@@ -23,7 +23,7 @@ from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
+from promptpotter.domain.command_payloads import FinalTestPayload, VerifyCandidatePayload
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopReason, stop_refused
@@ -73,7 +73,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     return answered
 
 
-async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
+async def final_test(dispatched: DispatchedToCycle[FinalTestPayload]) -> BenchScore:
     """Answers the line's headline, which its end keeps."""
     stores, at = dispatched.dispatcher.stores, dispatched.at
     if dispatched.payload.skip:

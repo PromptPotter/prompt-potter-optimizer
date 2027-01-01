@@ -314,7 +314,7 @@ class DashboardFold:
         s = self.state
         act = record.act
         if self._bench.value() and not was_open:
-            # Stopped included: `held-out` opens a pass outside any run, and the loop's place stands under it.
+            # Stopped included: `final-test` opens a pass outside any run, and the loop's place stands under it.
             self._in_bench = CampaignPhase.BENCH
         elif record.step == "enter" and not self._ended:
             # An optimizer's own phase (its llm node's) leaves the loop where it is.

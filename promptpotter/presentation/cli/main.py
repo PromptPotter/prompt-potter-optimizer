@@ -31,7 +31,7 @@ from promptpotter.domain.command_payloads import (
     CommandPayload,
     CycleAddressed,
     DeleteAnswersPayload,
-    HeldOutPayload,
+    FinalTestPayload,
     IngestUploadPayload,
     LaunchPayload,
     MintCampaignPayload,
@@ -593,8 +593,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=_model_args(DeleteAnswersPayload),
     ),
     Verb(
-        "held-out",
-        "cli.commands.measure:cmd_held_out",
+        "final-test",
+        "cli.commands.measure:cmd_final_test",
         welcome=True,
         help="Run the final test: ask the campaign's start prompt and its winner the test set, and bank the "
         "final result. A run sends it only when asked, by default, and says its price as it ends, each root of a "
@@ -602,7 +602,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "(the cycle's `facts.bench`). Spends: two passes over the test set, none with `--skip`.",
         args=(
             Arg("campaign_id", nargs="?", default="", help="The campaign (default: the latest launch's)."),
-            *_model_args(HeldOutPayload, "campaign_id"),
+            *_model_args(FinalTestPayload, "campaign_id"),
         ),
     ),
     Verb(
