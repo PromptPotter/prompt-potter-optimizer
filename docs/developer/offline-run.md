@@ -35,7 +35,7 @@ A fact in `tests/journeys/` judges what a leg filed; the leg's own process fails
 | `potter/gate-lost/` | a launch killed with its ledger open at round 1's arms gate, then resumed: no closed round is entered again |
 | `potter/capped/`, `capped-unmeasured/` | the cap lowered with calls out: the search stops past it by at most its last admission's bills; and the same where cells report no cost, so each bill is a floor |
 | `potter/unpriced/` | sends that report tokens and no cost: each priced at its host's listed row, never billed |
-| `potter/upgraded/` | a home the last released engine wrote (`scripts/offline_run.py::RELEASED`), which this tree's entry refuses until `land-data --reset`: the reset drops the runs and keeps accounts and bills byte for byte |
+| `potter/upgraded/` | a home the last released engine wrote (`scripts/offline_run.py::RELEASED`), which this tree lands: each run it cannot read is set aside whole and listed, every file of it and of the accounts byte for byte |
 | `nested/l4/` | the L4 fixture (`promptpotter-self/smoke`) in a copy of potter's straight root: an outer campaign whose every cell runs an inner one. Its inner half is the estimator key's corpus |
 | `potter/l4-forked-in-walk/` | an L4 outer paused as an inner cell sends, then forked: the fork leaves its parent's tree as it found it and replays what that scored |
 | `potter/l4-mixed/` | an L4 outer over potter and CAPO seats: an edit reaches the seat it names, a seat cut in flight is counted and billed |

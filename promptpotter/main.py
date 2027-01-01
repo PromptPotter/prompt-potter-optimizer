@@ -93,7 +93,7 @@ def _open_server(version: str) -> tuple[Root, IdentityBundle, JobRegistry]:
 
     # The registry ends cycles whose JOB is proven dead; the sweep clears dead cycles it never saw.
     registry = JobRegistry.attach(root.jobs_dir)
-    # Held for the server's life, so a reset elsewhere reads it live with no job in flight.
+    # Held for the server's life, so a landing elsewhere reads it live with no job in flight.
     this_producer(registry.jobs_dir)
     return root, bundle, registry
 
