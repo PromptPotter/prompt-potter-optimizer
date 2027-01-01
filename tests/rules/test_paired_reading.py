@@ -29,6 +29,7 @@ from promptpotter.application.evidence.head_to_head import (
     OriginsRead,
     pair_guard,
 )
+from promptpotter.application.evidence.subjects import Side
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, grade_measurands, read_arms
 from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
 from promptpotter.domain.bank import Sample
@@ -362,14 +363,13 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         optimizer_models=("m",),
         hands=(),
         campaign_name=None,
-        dataset_hash="d",
         version=None,
         test_questions={},
         run_seed=None,
         draw=None,
         bench_trigger="manual",
         goal=defaults_config(fact_root()).goal,
-        side=("o", ""),
+        side=Side("o", "", "d"),
         seen=(),
         target_models=frozenset({"m"}),
     )
@@ -381,9 +381,9 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         ({}, unread, [], []),
         ({"bench_set": bench.model_copy(update={"bench_rows": other_rows})}, None, [GuardDifference.BENCH_ROWS], []),
         # Two sides whose picks run two models; one side's replicates may each elect their own.
-        ({"target_models": frozenset({"n"}), "side": ("o", "t")}, alike, [GuardDifference.MODELS], []),
+        ({"target_models": frozenset({"n"}), "side": Side("o", "t", "d")}, alike, [GuardDifference.MODELS], []),
         ({"target_models": frozenset({"n"})}, alike, [], []),
-        ({"dataset_hash": "d2"}, alike, [], [GuardDifference.DATASET_HASH]),
+        ({"side": Side("o", "", "d2")}, alike, [], [GuardDifference.DATASET_HASH]),
         ({"budget": Budget(usd=1.0)}, alike, [], [GuardDifference.BUDGET]),
         ({"bench_defaults": {"run_seed": 1}}, alike, [], [GuardDifference.DEFAULTS]),
         ({"optimizer_models": ("other/model",)}, alike, [], [GuardDifference.OPTIMIZER_MODELS]),
@@ -417,9 +417,10 @@ def test_an_arm_differences_each_rows_replicate_means_and_clusters_on_the_row() 
         for x in (seeded(*lv)[i] for lv in older)
         for y in (seeded(*lv)[i] for lv in newer)
     ]
-    assert (read.se_clustered, read.se_naive) == pytest.approx(
-        (stdev(known.values()) / sqrt(len(known)), stdev(pairs) / sqrt(len(pairs)))
-    ), "the row is the cluster: its replicate pairings are never independent rows"
+    clustered, naive = (stdev(known.values()) / sqrt(len(known)), stdev(pairs) / sqrt(len(pairs)))
+    assert (read.lift.estimate.se, read.design_effect) == pytest.approx((clustered, (clustered / naive) ** 2)), (
+        "the row is the cluster: its replicate pairings are never independent rows"
+    )
 
     # One replicate reads its fitness part's two-valued walk; a mean over two is no 0/1 cell, so the t reads it.
     eight = samples(8, "t", query="w")

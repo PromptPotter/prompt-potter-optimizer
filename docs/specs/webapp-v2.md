@@ -154,7 +154,7 @@ Central pieces come first. Each served field lands in the step whose client-side
   - An unread window stays unread, and `?`, `x` and unmeasured stay distinct.
 - **Pairs.**
   - A pair is read only on shared cells.
-  - `comparable` and its note reach every row.
+  - `comparable` reaches every row; the served sentence names the rows set apart.
   - Every Δ names its floor (I8).
   - A pin keeps its own mask; it never silently follows the viewed one.
 - **Input and motion.**
