@@ -23,12 +23,13 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO
 from promptpotter.domain.bench import (
+    NOT_TESTED,
     PASS_REFUSAL_INFO,
     RAISED_LIMIT_INFO,
+    Asking,
     BenchScore,
     PassRefusal,
-    bench_said,
-    unread_bench,
+    result_said,
 )
 from promptpotter.domain.campaign import (
     CAMPAIGN_UNREAD,
@@ -70,20 +71,12 @@ from promptpotter.domain.hierarchy import (
     UnstartedCampaign,
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
-from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
-    PairedReading,
-    ReadingState,
-    ReadingStateKind,
-    UnreadPair,
-    lift_versus,
-)
+from promptpotter.domain.paired_reading import READING_STATE_INFO, PairedReading, ReadingState, ReadingStateKind
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunState
 from promptpotter.domain.records.lineage import CycleMintedRecord, SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import BookKey, Spend, key_said
-from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
@@ -104,7 +97,7 @@ from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
-_UNSCORED = "Its config did not resolve, so its limits and bench are unread."
+_UNSCORED = "Its config did not resolve, so its limits and its final result are unread."
 
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
@@ -150,47 +143,21 @@ def _lift_row(pair: PairedReading, versus: str) -> Figure:
     return _figure("lift", label, lift.estimate.text, f"{band} · {lift.against(pair.a.label)}")
 
 
-def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
-    """The one lift over the origin a run is given, its final test's, or why it is unknown: with no rows for one, that
-    its leader's full marks on *unchecked* rows no fresh row was asked about."""
-    pair = UnreadPair(state=ReadingState.HELD_ELSEWHERE) if bench is None else bench.vs_origin
-    versus = lift_versus("start", pair.cell_set)
-    if pair.state is ReadingState.NO_HOLDOUT and unchecked is not None:
-        said = f"at full marks on {numbered(unchecked, 'question')}, not checked on fresh ones"
-        return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
-    if pair.state in (ReadingState.PENDING, ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-        said = "It asks the start prompt and the winner the test set, which no round read."
-        return _figure("lift", f"Lift {versus}", "unknown until the final test", said)
-    return _lift_row(pair, versus)
-
-
 def _cycle_figures(
     status: RunStatus,
     facts: CycleEntryFacts,
     cap: int | None,
     runs_with: CampaignRunsWith | None,
     *,
-    on_live_cycle: bool,
     spent: Figure,
-    verifies: frozenset[int],
+    asking: Asking | None,
 ) -> list[Figure]:
-    bench = facts.bench
     rows = [_state_row(status)]
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
-    rows.append(spent)
-    if not on_live_cycle or bench is not None:
-        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench)
-        rows.append(Figure(**dict(said)))
-    rows.append(_rounds_row(facts.rounds_closed, cap))
-    if (standing := facts.standing) is not None:
-        rows.append(_figure("selection", "Leader", standing.selection_name))
-    if not on_live_cycle or bench is not None:
-        pick = None if standing is None or standing.selection is None else standing.selection.round
-        full = None if standing is None or pick in verifies else standing.full_marks
-        rows.append(_lift_over_start(bench, full))
-    return rows
+    result = Figure(**dict(result_said(facts.bench, facts.standing, asking)))
+    return [*rows, spent, result, _rounds_row(facts.rounds_closed, cap)]
 
 
 def _unresolved_lines(ran: Unread[CampaignRunsWith]) -> list[Said]:
@@ -343,9 +310,8 @@ def cycle_entry(
             facts,
             cap,
             runs_with,
-            on_live_cycle=held_line is not None,
             spent=_spend_figure(stores, "spend", "Spend", spent),
-            verifies=read.verifies,
+            asking=stores.campaigns.state(hop, CycleState.asking),
         ),
         lines=[*_start_lines(read.minted), *_cycle_said_lines(ran, line)],
         acts=_cycle_acts(stores, hop, bench),
@@ -562,7 +528,7 @@ def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> Fina
         Act(kind=CommandKind.FINAL_TEST, sends={**here, "skip": True}, label="Skip the test"),
     ]
     files = filable(stores.identity)
-    said = Said(key="offer", tone="quiet", label="Not tested on unseen rows.", sub=offer.said)
+    said = Said(key="offer", tone="quiet", label=f"{NOT_TESTED.capitalize()}.", sub=offer.said)
     return FinalTestOffer(said=said, acts=[act for act in acts if act.kind in files])
 
 

@@ -11,6 +11,7 @@ from promptpotter.config.settings import APP_VERSION
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.bench import level_on, result_said
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
@@ -25,12 +26,12 @@ from promptpotter.domain.export import (
     prompt_text,
 )
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.passes import BenchScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_standing import declared_selection
+from promptpotter.domain.said import said_text
 from promptpotter.domain.search_point import JobSearchPoint, strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.value_tree import visibility_of
@@ -75,23 +76,14 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     if close is None or (fold := close.fold) is None or (level := fold.role("fitness")) is None:
         said.append(f"not scored{' yet' if running else ''}")
     else:
-        of, why = "of" if level.unit == "rate" else "over", "that chose it" if number else "it started on"
-        said.append(f"{fold.graded_parts.fitness} {level.point} {of} the {fold.total} rows {why}")
+        why = "that chose it" if number else "it started on"
+        said.append(f"{fold.graded_parts.fitness} {level_on(level, fold.total, 'training question')} {why}")
         if (goal := (res := resolved(stores, at)).cycle.config.goal).limits:
             slots = drawn_bank(stores, drawn_partition(stores.campaigns, at.hop)).position_of
             if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:
                 said.append(goal.met(closed.rows(close.election.ended_on), slots))
-    if close is not None and (bench := facts.bench) is not None:
-        # A bench the run crowned past graded another prompt: it is no number of this one.
-        read = next((r for r in (bench.selected, bench.origin) if r and r.arm.key == close.election.ended_on), None)
-        if read is not None and (held := read.fitness) is not None:
-            start = bench.origin and bench.origin.fitness
-            beside = f" (start {start.point})" if number and start else ""
-            said.append(
-                f"held out {held.point} {'of' if held.unit == 'rate' else 'over'} {read.n} row{'s' * (read.n != 1)}{beside}"
-            )
-        elif not running and bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-            said.append("not tested on unseen rows")
+    if close is not None and facts.bench is not None:
+        said.append(said_text(result_said(facts.bench, stores.campaigns.state(at.hop, CycleState.run_standing), None)))
     moved = changed_from(arm, rounds.through(number), press_words(stores, named=False))
     said += [state.written.said for state in moved[-1:] if state.written]
     skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"
