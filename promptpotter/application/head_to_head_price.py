@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 from pydantic import Field, computed_field
 
+from promptpotter.application.bench.line import held_out_passes
 from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
@@ -186,12 +187,14 @@ def costs_text(
         cell = measured_cell_price(session)
         cut = len(session.bank.asked) - len(plans[0].partition.bank)
         asked = f"{rows} of the {numbered(rows + cut, 'question')}" if cut else f"the {numbered(rows, 'question')}"
-        passes = plans[0].held_out_passes(plans[0].budget.rounds) or 0
+        passes = held_out_passes(plans[0].cycle.config, plans[0].budget.rounds) or 0
         price = "" if cell is None else f", about {usd_said(passes * rows * len(plans) * cell.usd)} of the cost"
         why = f": {HELD_OUT_SHARE:.0%} of its budget pays no more" if cut else ""
         said = f"The start prompt and the winner are each asked {asked} of the test set{price}{why}."
         if trigger == "manual":
-            aside = "" if most is None else "The price of this test is set aside once the first cells are measured. "
+            fewer = f", at most {HELD_OUT_SHARE:.0%} of the limit: where that pays for fewer questions, fewer are asked"
+            aside = f"Its price is set aside once the first cells are measured{'' if cut else fewer}. "
+            aside = "" if most is None else aside
             said += f" {aside}None of it is sent until you ask for it at the end."
         sides.append(said)
     if sides:
@@ -280,7 +283,7 @@ class _Passes(NamedTuple):
     @classmethod
     def of(cls, plan: CyclePlan, rounds: int | None) -> _Passes:
         config, opening, held_out = plan.cycle.config, len(plan.partition.opening), len(plan.partition.bench)
-        origin, passes = min(config.sp_budget_origin, opening), plan.held_out_passes(rounds)
+        origin, passes = min(config.sp_budget_origin, opening), held_out_passes(config, rounds)
         return cls(
             origin=origin,
             replicates=(config.origin_replicates or 0) * origin,
@@ -311,16 +314,16 @@ def _left_out(plan: CyclePlan, calls: OptimizerRoundPrice | None) -> list[str]:
 def _under_round(plan: CyclePlan) -> str | None:
     """That *plan*'s dollar cap is under what one round is expected to cost, at what a cell billed in the archive; where
     none billed yet this says nothing."""
-    session, search = plan.session, len(plan.partition.search)
+    session = plan.session
     if (cell := measured_cell_price(session)) is None:
         return None
-    short = check_cap_funds_round(session.bound_resolution, plan.budget, search, cell.usd, billed=True)
+    short = check_cap_funds_round(session.bound_resolution, plan.budget, plan.partition, cell.usd, billed=True)
     if short is None:
         return None
     whose = "" if plan.label is None else f" of {plan.label}"
     return (
-        f"One round{whose} is expected to cost about {usd_said(short.need)}, more than the limit of "
-        f"{usd_said(short.cap)}: the run may stop before its first round ends."
+        f"The start and one round{whose} are expected to need a limit of about {usd_said(short.need)}, more than the "
+        f"{usd_said(short.cap)} set: the run may stop before its first round ends."
     )
 
 

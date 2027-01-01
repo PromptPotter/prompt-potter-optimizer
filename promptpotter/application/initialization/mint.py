@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from promptpotter.application.bench.line import held_out_paid
 from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -50,11 +51,11 @@ from promptpotter.application.preflight import (
     route_refusal,
     unpriced_refusal,
 )
-from promptpotter.application.scoring.sample_measurement import measured_cell_price, refuse_unsendable
+from promptpotter.application.scoring.sample_measurement import refuse_unsendable
 from promptpotter.application.session import Launch, Session, read_before, root_source
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, bench_split, partition_bank
+from promptpotter.domain.bench import BankPartition, partition_bank, ranked
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -166,41 +167,20 @@ class CyclePlan:
     def framed(self, framing: TaskDecomposition) -> CyclePlan:
         return replace(self, session=bind_resolution(self.session.framed(framing), self.cycle))
 
-    def held_out_passes(self, rounds: int | None) -> int | None:
-        """The most passes over its held-out rows its limit covers in *rounds*, sent by its trigger or on a press: the
-        start prompt's, and one for each pick its end grades; ``None`` where nothing bounds them."""
-        # A start no round follows is what it elects, so one pass grades both.
-        each = self.cycle.config.bench_trigger == "every_adoption" or rounds == 0
-        return 2 if not each else None if rounds is None else 1 + rounds
-
-    @property
-    def held_out_paid(self) -> int:
-        """The held-out rows `HELD_OUT_SHARE` of its budget pays for in every pass (`held_out_passes`, the two it is sure
-        of where nothing bounds them), at the archive's price of a cell: all of them where it holds none."""
-        rows, usd, cell = len(self.partition.bench), self.budget.usd, measured_cell_price(self.session)
-        if not rows or usd is None or cell is None:
-            return rows
-        paid = HELD_OUT_SHARE * usd / (self.held_out_passes(self.budget.rounds) or 2)
-        return rows if paid >= rows * cell.usd else max(1, int(paid / cell.usd))
-
     def holding_out(self, rows: int) -> CyclePlan:
         """It with its held-out rows cut to *rows* of them."""
-        if rows >= len(self.partition.bench):
-            return self
         partition = self.partition.asking(rows, seed=self.cycle.config.run_seed)
-        bench_rows = bench_split(s.key for s in partition.bench)
-        cut = self.drawn.model_copy(update={"bench_ids": [s.id for s in partition.bench], "bench_rows": bench_rows})
-        return replace(self, partition=partition, drawn=cut)
+        return replace(self, partition=partition, drawn=self.drawn.asking(partition.bench))
 
 
 def plans_under(plans: Sequence[CyclePlan], budgets: Sequence[Budget]) -> list[CyclePlan]:
     """One start's *plans*, each on the budget its admission answers, a mint's held-out rows cut to those the least of
-    them pays for (`CyclePlan.held_out_paid`): roots read against each other are graded on the same rows, so one that
+    them pays for (`line.py::held_out_paid`): roots read against each other are graded on the same rows, so one that
     joins standing roots keeps theirs (`root_plans`)."""
     on, first = [replace(plan, budget=budget) for plan, budget in zip(plans, budgets, strict=True)], plans[0]
     if first.copied or isinstance(first.session, Session) or _read_beside(first):
         return on
-    rows = min(plan.held_out_paid for plan in on)
+    rows = min(held_out_paid(plan.session, plan.budget, len(plan.partition.bench)) for plan in on)
     return [plan.holding_out(rows) for plan in on]
 
 
@@ -283,15 +263,18 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
     res, config = configured.bound_resolution, cycle.config
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, res.chain)
-    # A seat's bank less what the writers of its start read: no split of it asks one.
-    read = frozenset(session.seat.read or ()) if session.seat else frozenset[int]()
-    unread = [row for row in session.bank.samples if row.id not in read]
-    partition = partition_bank(unread, config.dataset_split, seed=config.run_seed)
     if isinstance(session, Session):
-        partition = replace(partition, shown_ids=session.drawn.shown_ids)
-    elif (shown := res.optimizer.questions_shown(len(partition.answered))) > 0:
-        came_from = cycle.own_start.came_from if cycle.own_start else None
-        partition = partition.showing(shown, read=read_before(session.store, came_from))
+        learnt = {row.key for row in session.drawn.training}
+        rows = [row for row in session.bank.asked if row.key in learnt]
+        partition = replace(session.drawn, training=ranked(rows, seed=config.run_seed))
+    else:
+        # A seat's bank less what the writers of its start read: no split of it asks one.
+        gone = frozenset(session.seat.read or ()) if session.seat else frozenset[int]()
+        rows = [row for row in session.bank.samples if row.id not in gone]
+        read = read_before(session.store, cycle.own_start.came_from if cycle.own_start else None)
+        partition = partition_bank(rows, config.dataset_split, seed=config.run_seed, read=read)
+        if (shown := res.optimizer.questions_shown(len(partition.answered))) > 0:
+            partition = partition.showing(shown, read=read)
     # A filed cut its races have used up ends its run between rounds (`round.py::rounds_end`).
     if not (isinstance(session, Session) and partition.shown):
         refuse_search_split_below_round(res, partition)
@@ -309,12 +292,12 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
         pipeline_params=configured.pipeline_params,
         schema=res.declared,
     )
-    shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    shots = {key for prompt in origin.prompts.values() for key in prompt.shots} - {row.key for row in partition.demo}
     # A row it quotes that was taken out since stays its example: no split asks it, so none grades it.
     kept = [row for row in session.bank.samples if row.taken_out and row.key in shots]
     partition = replace(partition, demo=(*partition.demo, *kept))
     # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
-    if strays := shots - {row.key for row in partition.demo}:
+    if strays := shots - {row.key for row in kept}:
         raise OperatorInputError(
             f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
             "where they may be graded: start it on the split it was found on",

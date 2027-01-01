@@ -123,8 +123,7 @@ def close_cycle(
         if stops is not None:
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
             # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
-            kept, holds = (NOTHING_METERED, None) if cycle is None else (cycle.aside, cycle.resume_holds())
-            stop = run_stop_record(session, end, job_id=stops, kept=kept, resume_holds=holds)
+            stop = run_stop_record(session, end, job_id=stops, kept=NOTHING_METERED if cycle is None else cycle.aside)
             declare_stop(session.store, session.hop, stop, error=end.error)
         return result
     finally:

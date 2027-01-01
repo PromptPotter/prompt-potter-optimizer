@@ -33,14 +33,31 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import OperatorInputError
 
-_TAG = re.compile(r"<prompt>(.*?)(?:</prompt>|\Z)", re.DOTALL)
+_TAG = re.compile(r"</?prompt>")
 _FENCE = "```"
 _LANGUAGE_TAG = re.compile(r"^\S*\n")
 
 
+def prompt_blocks(raw: str) -> tuple[list[str] | None, str]:
+    """The text of each ``<prompt>`` block, to its last closing tag past every pair it holds itself, and the reply
+    outside them; no texts where a block was never closed, as the one a cut reply ends in."""
+    spans, depth, beside = list[tuple[int, ...]](), 0, raw
+    for tag in _TAG.finditer(raw):
+        if tag[0] == "<prompt>":
+            if not depth:
+                spans.append(tag.span())
+            depth += 1
+        elif spans:
+            depth = max(0, depth - 1)
+            spans[-1] = (*spans[-1][:2], *tag.span())
+    for start, *_, end in reversed(spans):
+        beside = beside[:start] + beside[end:]
+    return None if depth else [raw[begun:closed] for _, begun, closed, _ in spans], beside
+
+
 def tagged(raw: str) -> list[str] | None:
-    """Every non-blank ``<prompt>`` block: an answer comes after any echo of the template's example; an unclosed one reads to the reply's end."""
-    return [m.strip() for m in _TAG.findall(raw) if m.strip()] or None
+    """Every non-blank block: an answer comes after any echo of the template's example."""
+    return [text.strip() for text in prompt_blocks(raw)[0] or () if text.strip()] or None
 
 
 def fenced(raw: str) -> list[str] | None:

@@ -180,8 +180,6 @@ class StopSpend(FrozenModel):
     cap: Budget
     # What its run joined its campaign with; on any other axis it drew on the caps.
     purse: Budget
-    # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
-    resume_holds: MeterAmount | None = None
 
     def limit_text(self, axis: MoneyAxis) -> str:
         """The limit a stop on *axis* stood before: its run's own budget, else its campaign's cap."""
@@ -200,22 +198,18 @@ class StopSpend(FrozenModel):
         return f"the {whose} of {budget_text(on)} counted {said}{kept_said}"
 
     def raise_words(self) -> str:
-        """The cap a resume runs another cell under, on each axis it bounds: past what the campaign counts and what a
-        resume holds before a cell, its next call must fit whole. Where that hold is not known, the cap that leaves a
-        resume what this one gave; where the count is not, none."""
-        cap, holds = self.cap, self.resume_holds or NOTHING_METERED
-        taken = self.campaign.billed.plus(self.campaign.unreported).plus(holds)
+        """The cap a resume goes on under, on each axis it bounds: it leaves the search what this one gave the whole run,
+        past what the campaign counts and what the resume sets aside again. Where the count is not known, none."""
+        cap, aside = self.cap, self.campaign.set_aside
+        taken = self.campaign.billed.plus(self.campaign.unreported).plus(aside)
         if (left := cap.less(taken)) is None:
             return "no cap can be named for a resume: what the campaign has spent is not known"
         if self.purse.named and not left.run_out:
             return f"a resume draws on the {budget_text(left, on=cap)} the campaign's cap has left"
-        if self.resume_holds is None:
-            raised = budget_text(Budget(**dict(MeterAmount(usd=cap.usd, tokens=cap.tokens).plus(taken))), on=cap)
-            least = "the least cap a resume needs to run another cell is not known"
-            return f"{least}; a cap of {raised} leaves it {budget_text(cap)} again"
-        aside = f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the final test again,"
-        need, again = budget_text(Budget(**dict(taken)), on=cap), "" if holds == NOTHING_METERED else aside
-        return f"a cap past {need}{again} by the most its next call may cost lets a resume run another cell"
+        raised = budget_text(Budget(**dict(MeterAmount(usd=cap.usd, tokens=cap.tokens).plus(taken))), on=cap)
+        kept = budget_text(Budget(**dict(aside)), on=cap)
+        beside = "" if aside == NOTHING_METERED else f", beside the {kept} set aside for the final test"
+        return f"a cap of {raised} leaves a resume {budget_text(cap)} again{beside}"
 
     def meter_lines(self) -> list[str]:
         """The metered line, the cycle's count, then a line per cap the CAMPAIGN's count (every

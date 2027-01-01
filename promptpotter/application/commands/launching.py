@@ -62,6 +62,7 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
+from promptpotter.application.runner.round import out_of_questions
 from promptpotter.application.scoring.sample_measurement import point_bound
 from promptpotter.application.served_dashboard import current_caps
 from promptpotter.application.session import Session, root_source
@@ -205,7 +206,10 @@ class _Resume(_Start[StartRunPayload]):
             )
         ask = resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step, payload.keys)
         async with _bound(stores, at, self.program) as session:
-            yield [Planned(resolve_resume(session, at.campaign), ask)]
+            plan = resolve_resume(session, at.campaign)
+            if payload.mode.from_round is not None and (why := out_of_questions(resumed_session(plan))):
+                raise OperatorInputError(f"Nothing was rewound: {why}, so no round would follow round {after}.")
+            yield [Planned(plan, ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:

@@ -5,7 +5,7 @@ from typing import ClassVar
 from promptpotter.application import optimizer_contract as contract
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
-from promptpotter.application.bench.line import bench_origin, declare_line_bench, untested_price
+from promptpotter.application.bench.line import bench_origin, cut_to_price, declare_line_bench, untested_price
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import starting_point
@@ -119,6 +119,8 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
     # Approved: what its held-out passes still cost, set aside under its ceiling, and the bench declared. A trigger that
     # sends them has sent the origin's; `manual` sends neither, and sets aside what both cost at the origin's own price.
+    if not cycle.closed_rounds:
+        cycle.session = session = cut_to_price(session)
     aside: MeterAmount | None = None
     if config.bench_trigger == "manual":
         aside = untested_price(session, result.results)

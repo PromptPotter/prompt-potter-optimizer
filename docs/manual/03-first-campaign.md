@@ -38,11 +38,11 @@ When you meet rows the prompt gets wrong, add them to its dataset, under the sam
 
 Your table is split once, at the start:
 
-- **Test set:** a fifth, at most 100, from 100 different rows up. No model reads them before the final test. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
+- **Test set:** a fifth, at most 100, from 100 different rows up. No model reads them before the final test, and a run started from another run's prompt takes none that run has read. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
 - **Questions the writer read:** up to 200. The model that writes the prompt sees them with their right answers, so they never grade a prompt it wrote.
 - **Training set:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again.
 
-The run ends when too few are left for a round, and says `no unread question is left`. A table of 100 rows keeps 20 for the test, has 40 read and compares on 40, 20 a round: it ends after two rounds. Under 80 rows give one, 80 to about 400 give two, 500 give five. A table of 20 rows or fewer is not split: the model reads the same rows its prompts are compared on, so judge that result on new rows.
+The run ends when too few are left for a round, and says `no unread question is left`. A table of 100 rows keeps 20 for the test, has 40 read and compares on 40, 20 a round: it ends after two rounds. 40 to 79 rows give one, 80 to about 400 give two, 500 give five. A table of fewer than 40 rows is not split, since 20 to read and 20 to compare on are the fewest that tell anything: the model reads the same rows its prompts are compared on, so judge that result on new rows.
 
 ## What a round does
 
@@ -82,7 +82,7 @@ A plain prompt needs none: PromptPotter calls the model itself, on your key. To 
 - **`sp_budget_origin`** (20) is how many rows your starting prompt is measured on before round 1.
 - **`epsilon`** stops measuring a candidate once its probability of being the round's best drops too low: [candidate elimination](../methods/candidate-elimination.md).
 - **Prior results** replay at zero spend: resume a campaign and no sample it already paid for is bought twice.
-- **`set-limits`** caps the run in dollars and in tokens. A call is sent only where the most it may cost still fits, so a run stops before its limit; up to a quarter of the dollars is kept aside for the final test. A run you give no limit has $0.05 and 10 rounds, said in its first lines. Where the money stops it, it names a cap that goes on, for `resume --max-usd N`, or says that none can be named.
+- **`set-limits`** caps the run in dollars and in tokens. A call is sent only where the most it may cost still fits, so a run stops before its limit; up to a quarter of the dollars is kept aside for the final test, which asks fewer questions where that does not pay for all: the first answers give the price. A run you give no limit has $0.05 and 10 rounds, said in its first lines. Where the money stops it, it names a cap that goes on, for `resume --max-usd N`, or says that none can be named.
 
 ```bash
 python -m promptpotter set-limits --max-usd N --max-tokens N

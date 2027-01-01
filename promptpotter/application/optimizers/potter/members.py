@@ -229,7 +229,9 @@ class L1Generate(PanelNode, Rewrite):
         most = selected.knobs_of(self.name, L1GenerateKnobs).questions_shown
         # Two races stay where that still shows enough questions to find a rule in.
         shown = min(most, search - 2 * race)
-        return shown if shown >= 40 else min(most, search - race)
+        shown = shown if shown >= 40 else min(most, search - race)
+        # Under 20 the writer would read fewer than it does of a table too small to split, and the start be read on them.
+        return shown if shown >= min(most, 20) else 0
 
     def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
         prior = ctx.round_num - 1

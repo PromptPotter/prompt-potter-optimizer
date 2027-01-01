@@ -62,9 +62,6 @@ from promptpotter.shared.errors import ErrorCategory, SendRefusedError, validati
 
 logger = logging.getLogger(__name__)
 
-# The stops after which a reply is a prefix: re-asked clean, never repaired into an answer.
-CUT_STOPS = frozenset({"length", "error"})
-
 # The parse ladder inside `chat()` is a repair then a clean re-ask, each a whole round trip.
 MAX_ROUND_TRIPS = 3
 
@@ -305,7 +302,7 @@ def _past_host(sent: SentRequest, host: str | None, ceiling: RateCeiling | None)
     """*sent* with *host* left out too; ``None`` where no other host that may answer it is listed."""
     route, listed = sent.body.get("provider", {}), () if ceiling is None else ceiling.hosts
     before, asked = route.get("ignore", []), _asked(sent.body) if route.get("require_parameters") else frozenset()
-    out = [*before, *(h.tag for h in listed if h.name == host)]
+    out = [*before, *(h.tag for h in listed if h.name == host and h.tag not in before)]
     if len(out) == len(before) or not any(h.tag not in out and asked <= h.takes for h in listed):
         return None
     return sent.model_copy(update={"body": {**sent.body, "provider": {**route, "ignore": out}}})
@@ -589,12 +586,10 @@ class OpenAICompatibleClient:
         content_len = len(content.strip())
 
         # No repair rung: it re-sends the whole failed output under the same `max_tokens`.
-        clean_reask = first_finish_reason in CUT_STOPS or content_len < MIN_CONTENT_CHARS
+        clean_reask = first_finish_reason == "length" or content_len < MIN_CONTENT_CHARS
         cause = (
             "truncated at max_tokens — the prompt asks for more than the budget carries"
             if first_finish_reason == "length"
-            else "the provider stopped the reply on its own error"
-            if first_finish_reason == "error"
             else "provider returned empty/truncated content"
             if content_len < MIN_CONTENT_CHARS
             else "response is schema-noncompliant"
@@ -699,6 +694,10 @@ class OpenAICompatibleClient:
                 # The envelope's status, not the 200 it rode: the close reads the fault by it.
                 fault = replied(said["error"]["code"], headers=reply.headers, said=reply.text)
                 raise FailedSendError(fault._replace(detail=provider_words(reply.text, self._key.secret)))
+            if said.choices and said.finish_reason == "error":
+                # What its host wrote before it broke off is no answer, and is billed all the same.
+                broke = answered(said.bill())._replace(detail=f"{said.served_by or 'the host'} broke off its reply")
+                raise FailedSendError(broke._replace(failure=ErrorCategory.SERVER, resendable=True))
             return said
 
         model, bound = sent.body["model"], _sent_bound(self._spec, sent, ceiling)
@@ -716,8 +715,8 @@ class OpenAICompatibleClient:
         if response.choices[0].tool_calls:
             # The calls are the answer: no schema governs a turn that asks for tools.
             return response, content, None, None, booked
-        if response.finish_reason in CUT_STOPS and response_model is not None:
-            # Cut, at max_tokens or by the provider's own fault: no repair may close it into a reply.
+        if response.finish_reason == "length" and response_model is not None:
+            # Cut at max_tokens: no repair may close it into a reply.
             cut = ValidationError.from_exception_data(
                 response_model.__name__,
                 [{"type": "json_invalid", "loc": (), "input": content, "ctx": {"error": "cut"}}],

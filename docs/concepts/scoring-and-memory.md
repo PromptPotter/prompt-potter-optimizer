@@ -45,11 +45,11 @@ as shot material — and no node ever sees the bench set, the check-in model inc
 **No new version is scored on what its writer read**: a prompt does better on questions its writer has read. So an optimizer whose
 writer reads questions with their right answers (`Proposer.questions_shown`; potter's `l1_generate.config.questions_shown`)
 has a fourth side, `shown`, cut off the search split at the mint (`domain/bench.py::BankPartition`): the questions a
-check-in's model read first, and every one read by the run this one was started from. The start prompt's own cells come from it, which takes
+check-in's model read first, and every one read by the run this one was started from, none of which the bench takes. The start prompt's own cells come from it, which takes
 no question from a race, so that prompt has no level on the ruler until round 1. A race asks only rows the line never asked, and the
 run ends when fewer are left than one race takes (`runner/round.py::rounds_end`). Fewer than `questions_shown` are set aside where
 two races would not stay otherwise, and where that leaves under 40 to read, one race stays (`potter/members.py::L1Generate.questions_shown`).
-A dataset without right answers, or with no more questions than one race, sets none aside, and its races may ask a row again.
+A dataset without right answers, or with under 20 questions beside one race, sets none aside, and its races may ask a row again.
 
 The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
@@ -62,7 +62,8 @@ line that ended without failing and closed no round declared its origin, read as
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
 sent is the campaign's `bench_trigger`**: by default (`manual`) only when asked. The run keeps the price of both from
 its search, at what its own cells cost once the origin is measured, over as many held-out rows as a quarter of the
-budget pays for in every pass (`initialization/mint.py::plans_under`). As it ends it says that price and waits for one
+budget pays for in every pass (`bench/line.py::held_out_paid`): at the mint, and where the archive priced no cell yet, at
+what the origin's cost (`bench/line.py::cut_to_price`); roots of one comparison keep the rows they share. As it ends it says that price and waits for one
 of three answers: run the test (`final-test`), raise the limit and search on, or skip it (`final-test --skip`). Until then
 its result is said as an estimate off the training questions. `at_end` sends the origin's pass at the start and the selection's at
 the end unasked. Where the bench stands is ONE served status every door reads.

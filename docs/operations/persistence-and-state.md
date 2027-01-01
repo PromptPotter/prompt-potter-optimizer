@@ -102,7 +102,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 `.runtime/` holds no control file. The standing budget is the cycle's own `standing_budget` patches folded in order of arrival, each naming only what it changes; its money axes are the campaign's: what it was given is a `hold` on the account's book found by the campaign's directory (`CampaignStore.given_ceiling`), what the operator asked past the coupon beside it (`Hold.asked`); the budget a run brought to join another in flight is the bound of its job's `hold` claiming the cycle, open on each axis the run draws on the campaign's ceiling; and the ceiling a page shows is read off the two (`CampaignStore.read_campaign_ceiling`).
 
-Every call holds the most it can cost: the text it sends, or its node's served input cap where the backend writes some of it, and the longest reply its cap lets it, on each attempt, at the dearest host that may answer. A book admits a send only where that most fits whole in what its ceiling has left (`spend_book.py::SpendBook.reading`), so a run stops before its ceiling, and the stop names the cap a resume runs another cell under, or that it is not known (`spend_rows.py::StopSpend.raise_words`).
+Every call holds the most it can cost: the text it sends, or its node's served input cap where the backend writes some of it, and the longest reply its cap lets it, on each attempt, at the dearest host that may answer. A book admits a send only where that most fits whole in what its ceiling has left (`spend_book.py::SpendBook.reading`), so a run stops before its ceiling, and the stop names the cap that leaves a resume what this one gave, past what was spent and is set aside again, or that it is not known (`spend_rows.py::StopSpend.raise_words`).
 
 ### Where the error text is
 
@@ -113,7 +113,7 @@ A failed cell's `ErrorCategory` and message land in the latest `rounds/round_NNN
 | Workflow | Command | Effect |
 |---|---|---|
 | Resume | `resume` | Continue the active cycle from its latest closed round. |
-| Rewind | `resume --from N` | Same `cycle_id`; rounds after N displaced; resume at N+1. Admissible only if round N closed. |
+| Rewind | `resume --from N` | Same `cycle_id`; rounds after N displaced; resume at N+1. Admissible only if round N closed and a round's questions are left unread: one a displaced round asked stays read. |
 | Operator rewind | `resume --rewind N` | Fork a sibling lifting rounds `0..N-1`, continue at N under the fork's start. |
 | Fork on divergence | `resume --on-divergence fork` | Mint a sibling cycle rooted at the divergent round and continue (`accept` runs on past it; `halt`, the default, stops). |
 

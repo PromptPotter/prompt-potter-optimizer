@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
+from dataclasses import replace
 from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
@@ -12,12 +13,13 @@ from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.application.scoring.replies import ask_amount, recorded_ask
-from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount
+from promptpotter.application.scoring.sample_measurement import measured_cell_price, node_figures, recorded_amount
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
+    HELD_OUT_SHARE,
     PASS_REFUSAL_INFO,
     RAISED_LIMIT_INFO,
     BenchOffer,
@@ -34,6 +36,7 @@ from promptpotter.domain.bench import (
     bench_split,
 )
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Compare, worked_seconds
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
@@ -74,7 +77,7 @@ from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import NOTHING_METERED, MeterAmount, usd_sum
+from promptpotter.domain.spend import NOTHING_METERED, Budget, MeterAmount, usd_sum
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -96,7 +99,7 @@ from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle
-    from promptpotter.application.session import Session
+    from promptpotter.application.session import Launch, Session
 
 
 class OnePass(NamedTuple):
@@ -676,6 +679,41 @@ def _pass_price(stores: Stores, evaluator: Evaluator, sheet: CellSheet, rows: in
         return None
     share = rows / len(each)
     return MeterAmount(usd=whole.usd * share, tokens=None if whole.tokens is None else round(whole.tokens * share))
+
+
+def held_out_passes(config: CampaignConfig, rounds: int | None) -> int | None:
+    """The most passes over its held-out rows a run's limit covers in *rounds*, sent by its trigger or on a press: the
+    start prompt's, and one for each pick its end grades; ``None`` where nothing bounds them."""
+    # A start no round follows is what it elects, so one pass grades both.
+    each = config.bench_trigger == "every_adoption" or rounds == 0
+    return 2 if not each else None if rounds is None else 1 + rounds
+
+
+def held_out_paid(session: Launch, budget: Budget, rows: int) -> int:
+    """How many of its *rows* held out `HELD_OUT_SHARE` of *budget* pays for in every pass (`held_out_passes`, the two it
+    is sure of where nothing bounds them), at the archive's price of a cell: all of them where it holds none."""
+    usd, cell = budget.usd, measured_cell_price(session)
+    if not rows or usd is None or cell is None:
+        return rows
+    paid = HELD_OUT_SHARE * usd / (held_out_passes(session.bound_resolution.cycle.config, budget.rounds) or 2)
+    return rows if paid >= rows * cell.usd else max(1, int(paid / cell.usd))
+
+
+def cut_to_price(session: Session) -> Session:
+    """*session* with its held-out rows cut by `held_out_paid`, its start's answers the first price the archive may hold,
+    and the cut filed as its draw. A root others stand beside keeps the rows they share, as a seat keeps its panel's."""
+    campaigns, held = session.store.campaigns, session.drawn
+    joined = campaigns.standing(session.campaign)
+    if session.seat or session.hop != session.campaign.root_hop:
+        return session
+    if joined is not None and len(campaigns.roots(joined.campaign_name).ids) > 1:
+        return session
+    rows, config = len(held.bench), session.bound_resolution.cycle.config
+    drawn = held.asking(held_out_paid(session, session.run_budget(), rows), seed=config.run_seed)
+    if len(drawn.bench) == rows:
+        return session
+    append_record(drawn_partition(campaigns, session.hop).asking(drawn.bench))
+    return replace(session, drawn=drawn)
 
 
 def untested_price(session: Session, origin: CellSheet) -> MeterAmount | None:
