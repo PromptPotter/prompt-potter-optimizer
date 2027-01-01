@@ -161,7 +161,7 @@ class GepaReflect(Rewrite):
         modules = ctx.read(Target).schema.prompt_nodes()
         at = held.get(parent.id, 0) % len(modules)
         node = modules[at]
-        rows = await ctx.read(Parent).measure(parent.id, ctx.read(RoundPanel).block())
+        rows = await ctx.read(Parent).measure(parent.id, ctx.read(RoundPanel).block)
         examples = "\n\n".join(_example(n, row, rows.evaluator) for n, row in enumerate(rows, start=1))
         calls = ctx.read(Calls)
         instruction, form = shown(ctx, parent, node), parent.reply_asked(node)

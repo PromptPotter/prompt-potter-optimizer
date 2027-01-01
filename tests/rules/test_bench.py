@@ -32,6 +32,11 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
     assert {s.id for s in partition_bank(bank, split, seed=1).bench} != {s.id for s in part.bench}, (
         "the partition seed drew no other bench"
     )
+    read = frozenset(s.question_key for s in part.search)
+    redrawn = partition_bank(bank, DatasetSplit(bench=12, demo=2, tolerance=0), seed=1, read=read)
+    assert len(redrawn.bench) == 12 and read.isdisjoint(s.question_key for s in redrawn.bench), (
+        "a question the start's line read joined the bench"
+    )
     twins = [*bank, *(s.model_copy(update={"id": 60 + s.id}) for s in bank)]
     doubled = partition_bank(twins, split, seed=0)
     assert {s.key for s in doubled.bench}.isdisjoint(s.key for s in doubled.search), (

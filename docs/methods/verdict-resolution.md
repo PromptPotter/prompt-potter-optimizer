@@ -286,7 +286,8 @@ iid panel's best arm went unchosen). **The draw is the line's unseen rows**
 (`potter/members.py::unseen_prefix`): search rows no line member (an individual a round ended on,
 the origin first, a rebase's discarded rounds' included) holds a cell on, then those read longest ago
 (`bench/line.py::line_reads`), so no crown reads a row the line was selected on while the split holds
-one it never read; a round's `seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
+one it never read, and where a writer is shown questions no row is raced twice at all
+([`scoring-and-memory.md`](../concepts/scoring-and-memory.md) § The bench headline); a round's `seen_rows` fact counts the rows of its draw the line had read. Once the ruler is warm each
 stratum is shuffled on the round's seed before that order (a resume redraws the same cells);
 `adaptive_queue_mechanism.py::covered_prefix` fronts one cell per `source_pin` level some but not
 all cells of a tier share, and the strata interleave, so a prefix a cut stops at reads each benchmark

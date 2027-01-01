@@ -2,15 +2,15 @@ pipeline:
   connector: promptpotter
   # What an operator may steer the inner optimizer TO on a hands-on fork. It must name the model
   # `assets/datasets/defaults.yaml::call_target` lays on every node, or every run
-  # silently sits in the taints-the-branch case the gate exists to mark; the others are this
+  # silently sits in the hands-on case the gate exists to mark; the others are this
   # search's own space, beside the one menu (`assets/model_catalogue.yaml`), and lag behind it silently.
   available_models: &pp_self_models
     - deepseek/deepseek-v4.1-flash-1214
     - minimax/minimax-m3.1-flash
     - qwen/qwen3.7-flash
     - openai/gpt-6-luna
-    - deepseek/deepseek-v4-flash:nitro
-    - qwen/qwen3.8-27b:nitro
+    - deepseek/deepseek-v4-flash
+    - qwen/qwen3.8-27b
     - openai/gpt-oss-120b
   # No `nodes:` and no `pipelines:`: the graph is the inner optimizer's, which the connector serves
   # (`inner/tasks.py::InnerCells.pipeline`) — every llm node the manifest the cells run
@@ -126,7 +126,6 @@ panel:
     optimization:
       # Inside every cell's key.
       budget: {rounds: 3}
-      determinism: {temperature: 0.0}
   # Each optimizer's nodes over the seats it runs (`tasks.py::InnerTasks._laid`): a seat on another
   # optimizer opens on its own manifest's, and its own controller is cleared all the same.
   inner_nodes:

@@ -54,9 +54,9 @@ from offline_world import (
     LLM_WIRE,
     NOT_A_KEY,
     PROVIDER_KEYS,
-    RENAMING_NODE,
     WORDS,
     WORLD,
+    WRITER,
     Asked,
     ByCallIdentity,
     FakeBackend,
@@ -137,7 +137,6 @@ from promptpotter.domain.export import parse_prompt_export
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
-from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
@@ -211,8 +210,9 @@ REBASED = "rebased"
 GATE_LOST = "gate-lost"
 # L2 fires every round, a leg's premise pinned rather than left to the fake replies.
 EVERY_L2 = {"l1_patience": 0}
-# The two stalls `offline_world.py::FakeBackend.SKILL` scripts for potter fire L2 at this pacing.
-SCRIPTED_L2 = {"l1_patience": 2}
+# What every potter leg lays: a pacing at which the two stalls `offline_world.py::FakeBackend.SKILL` scripts fire L2,
+# and a shown side that leaves 140 of `ROWS`' 180 search rows unread, seven rounds of `ROUND_CELLS`.
+POTTER = {"escalation": {"l1_patience": 2}, "l1_generate": {"questions_shown": 40}}
 # Spreads δ without saturating k: at 6 most rows clamp to always/never, every arm answers them
 # alike, and θ reads `prior_pinned`; 4 holds a level on a draw blind to the ruler, 0 to 3 leave it too flat.
 REBASE_HARDNESS = 4
@@ -359,12 +359,12 @@ def campaign_config(optimizer: str, rounds: int, knobs: dict[str, dict[str, Any]
         root = Root.from_env()
         roster = select_optimizer(bench_choice(root, optimizer), root).manifest.nodes
         opt["nodes"] = {node: block for node, block in SCALED.items() if node in roster}
-    knobs = ({"escalation": SCRIPTED_L2} if optimizer == "potter" else {}) | (knobs or {})
+    own = POTTER if optimizer == "potter" else {}
     sampler = select_optimizer(CampaignConfig.model_validate(raw).optimization, Root.from_env()).sampler
     # A round's cells, laid under the caller's knobs: a caller may narrow a round.
     sized = {} if sampler.size_knob is None else {sampler.name: {sampler.size_knob: ROUND_CELLS}}
     nodes = opt.setdefault("nodes", {})
-    for node, config in [*sized.items(), *knobs.items()]:
+    for node, config in [*sized.items(), *own.items(), *(knobs or {}).items()]:
         held = dict(nodes.get(node) or {})
         held["config"] = {**(held.get("config") or {}), **config}
         nodes[node] = held
@@ -845,23 +845,16 @@ def owned_install_tier(workspace: Path) -> Path:
 
 async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     """Potter resumed with `--from` under an L2 and an L3 proposing a fork at every fire (`offline_world.py::_fork`):
-    one stands behind its line's tip and drops a round, one at the tip unlocks the rename, one changes nothing and is
-    declined, and the line's forks spend one round budget between them."""
+    one stands behind its line's tip and drops a round, one changes nothing and is declined, and the line's forks spend
+    one round budget between them. Its writer is asked for two variants a round."""
     # L2 fires every round, so the fork owes nothing to whether the fake replies happen to stall;
     # no arm stops short, so the ruler a rewind needs spans the rows whatever PoBB would cut.
-    config = campaign_config("potter", rounds, knobs={"escalation": EVERY_L2, "pobb": {"stops_on": "off"}})
-    # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
-    tier = owned_install_tier(workspace) / DATASET.split("/")[0]
-    held = read_yaml(tier / FAMILY_FILE)
-    lever = RENAMING_NODE["optimizer"]
-    held["pipeline"]["nodes"]["llm_only"]["optimizer"] |= {
-        "param_keys": [*held["pipeline"]["nodes"]["llm_only"]["optimizer"]["param_keys"], SCHEMA_RENAME_PARAM],
-        "param_types": lever["param_types"],
-    }
-    write_yaml(tier / FAMILY_FILE, held)
-    stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier.parent))
+    laid: dict[str, dict[str, Any]] = {"pobb": {"stops_on": "off"}, "l1_generate": {"n_variants": 2}}
+    config = campaign_config("potter", rounds, knobs={"escalation": EVERY_L2, **laid})
+    tier = owned_install_tier(workspace)
+    stores = build_stores(default_identity(), root=replace(Root.from_env(), install_datasets_root=tier))
     harness, _ = laid_world(workspace, rows, config, stores=stores, hardness=REBASE_HARDNESS)
-    harness.backend.nodes, harness.backend.reasons_apart = {"llm_only": RENAMING_NODE}, False
+    harness.backend.reasons_apart = False
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
     for step_rounds in (None, 1):
         session, _ = await launched(stores, DATASET, config, step_rounds=step_rounds)
@@ -871,7 +864,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     )
     cycles = dict(stores.campaigns.campaign_cycles(session.campaign_id))
     forks = {hop: index for hop, index in cycles.items() if index.parent_cycle_id is not None}
-    sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
+    sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob(f"{WRITER}_*")]
     file_read(
         workspace,
         rounds=rounds,
@@ -884,10 +877,9 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
             if rnd >= (1 if index.cut_round is None else index.cut_round)
         ),
         line_end=stores.campaigns.state(session.hop, CycleState.facts).stop_reason,
-        # The L1 sends L2's steer reached, and those offered the lever the node's wire withholds.
+        # The L1 sends L2's steer reached.
         steered=sum(L2_STEER.items() <= request.items() for request in sent),
-        offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
-        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
+        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Lineage.dropped`).
         shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
         # Those shown a run's reply as its transcript, since its solver files no reasoning apart.
         shown_reply=sum("MODEL REPLY" in json.dumps(request) for request in sent),
@@ -1390,8 +1382,11 @@ async def run_l4_mixed(workspace: Path, *, rows: int) -> None:
         return (held.optimization.optimizer, held.run_seed) == (optimizer, seed)
 
     origin = await paused_origin(dataset, config, stores)
-    capo = select_optimizer(bench_choice(Root.from_env(), "capo"), Root.from_env())
+    capo, potter = (
+        select_optimizer(bench_choice(Root.from_env(), name), Root.from_env()) for name in ("capo", "potter")
+    )
     whole = base_optimizer_template(capo, "capo_mutate").instruction
+    writes = base_optimizer_template(potter, WRITER).instruction
 
     def rewriting(fields: dict[str, dict[str, str]]) -> SubmittedArm:
         return SubmittedArm(prompt_fields=fields, changes_description="the operator's arm")
@@ -1428,7 +1423,7 @@ async def run_l4_mixed(workspace: Path, *, rows: int) -> None:
 
     harness.router.llm.says = cutting
     edit = {"capo_mutate": {"instruction": whole + CAPO_EDIT}}
-    both = {"capo_mutate": {"instruction": f"{whole} Anew."}, "l1_generate": {"answer_format": "Answer as asked."}}
+    both = {"capo_mutate": {"instruction": f"{whole} Anew."}, WRITER: {"instruction": f"{writes} Anew."}}
     arms = [[rewriting(edit)], [rewriting(both)]]
     session, result = await answer_gate(stores, workspace, origin, *arms, before=refused)
     await banked(stores, session, result, harness, workspace)

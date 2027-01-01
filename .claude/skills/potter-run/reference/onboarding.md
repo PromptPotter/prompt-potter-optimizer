@@ -61,4 +61,4 @@ When the operator says the data is ready **and it loads cleanly**, author the or
 ## First-run smoke
 
 If `{name}` has never produced a measurement, one round (it mints, so the autonomy mode decides):
-`python -m promptpotter new {name} --max-rounds 1 --set config.optimization.nodes.l1_generate.config.n_variants=3 --set config.optimization.nodes.adaptive_queue.config.sp_budget_round=5 --set config.optimization.nodes.escalation.config.l1_patience=1`.
+`python -m promptpotter new {name} --max-rounds 1 --set config.optimization.nodes.adaptive_queue.config.sp_budget_round=5 --set config.optimization.nodes.escalation.config.l1_patience=1`.

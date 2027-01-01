@@ -40,7 +40,18 @@ stripped, and the hash covers that prompt — a recompute addresses no cell, and
 
 At run init the bank splits into a **search split**, a held-out **bench set** and a **demo pool**,
 over DISTINCT samples. Every optimizer node sees the search split alone — the demo pool only
-as shot material — and no node ever sees the bench set, the check-in model included. The bench scores each optimizer's result on the
+as shot material — and no node ever sees the bench set, the check-in model included.
+
+**No new version is scored on what its writer read**: a prompt does better on questions its writer has read. So an optimizer whose
+writer reads questions with their right answers (`Proposer.questions_shown`; potter's `l1_generate.config.questions_shown`)
+has a fourth side, `shown`, cut off the search split at the mint (`domain/bench.py::BankPartition`): the questions a
+check-in's model read first, and every one read by the run this one was started from, none of which the bench takes. The start prompt's own cells come from it, which takes
+no question from a race, so that prompt has no level on the ruler until round 1. A race asks only rows the line never asked, and the
+run ends when fewer are left than one race takes (`runner/round.py::rounds_end`). Fewer than `questions_shown` are set aside where
+two races would not stay otherwise, and where that leaves under 40 to read, one race stays (`potter/members.py::L1Generate.questions_shown`).
+A dataset without right answers, or with under 20 questions beside one race, sets none aside, and its races may ask a row again.
+
+The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
 
 **Every reading is the `fitness` part's, with its band and its paired lift. The bench grades the pick the optimizer

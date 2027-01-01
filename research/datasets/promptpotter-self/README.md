@@ -16,8 +16,7 @@ public datasets, and reads how much each of those inner runs gained on rows it n
 
 - **Six inner runs score each candidate**: question types (`trec-coarse-8b`) and word sorting twice each, and two sets
   of arithmetic. Two more, on court opinions (`legalbench-fods`), are held out: no round searches that task.
-- **An inner run is the one you get**: potter's own defaults, over three rounds, at temperature 0, with 100 rows held
-  out. Seeds are fixed, so a second start replays every inner run of an optimizer nobody changed.
+- **An inner run is the one you get**: potter's own defaults, over three rounds, with 100 rows held out. Seeds are fixed, so a second start replays every inner run of an optimizer nobody changed.
 - **It stops at $2.50 or two rounds**, whichever comes first. The dollars are a cap, not an estimate. To spend less, cut
   rows or rounds, never datasets.
 - **Left out of the known seats**: `hotpotqa-distractor` and `justlogic/d234`, whose inner runs mostly gained nothing

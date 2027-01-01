@@ -25,7 +25,7 @@ from promptpotter.application.optimizers.round_values import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.phase_acts import Coupling
-from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
+from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, PipelineSchema
 from promptpotter.domain.pool import BlockPool, PoolEntry, asked
 from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.strict_model import StrictModel
@@ -122,6 +122,10 @@ class Mating(optimizer_contract.Proposer):
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.knobs_of(self.name, MatingKnobs).offspring
 
+    def new_text_in(self, selected: SelectedOptimizer, node: PipelineNode) -> list[str]:
+        knobs = selected.knobs_of(self.name, MatingKnobs)
+        return node.open_prompt_fields if knobs.offspring and knobs.donor_from == "block_pool" else []
+
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         knobs = ctx.knobs(MatingKnobs)
         if knobs.offspring == 0:
@@ -129,9 +133,9 @@ class Mating(optimizer_contract.Proposer):
         lineage = ctx.read(Lineage)
         lays = knobs.donor_from == "block_pool" and knobs.left_empty < 1
         mains = [lineage.origin] if lays else list(lineage.population)
-        donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
+        donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured())
 
-        levels = lineage.lift_levels
+        levels = lineage.lift_levels()
 
         def rank(individual: OptSearchPoint) -> tuple[bool, float]:
             level = levels.get(individual.id)

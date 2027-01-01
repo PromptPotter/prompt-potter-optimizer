@@ -1,16 +1,10 @@
-"""Twins of constraints the wire schema declares: not every provider enforces structured output."""
+"""What a reply's panels state and its form cannot hold it to."""
 
-import re
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
-from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    L1_HELD_PROMPT_FIELDS,
-    MARKUP,
-    SCHEMA_DESCRIPTION_MAX_CHARS,
-)
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
+from promptpotter.application.optimizers.potter.dispatch.bundle import MARKUP, SCHEMA_DESCRIPTION_MAX_CHARS
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
@@ -19,70 +13,12 @@ from promptpotter.domain.failures import (
     ValidationReason,
     fatal_validation_failures,
 )
-from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus, OptSearchPoint, candidate_delta
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.answer_text import truncate
-
-# The one citable name that is NOT a panel: an empty citation's, which a measured stall licenses.
-STALL_EXPLORATION = "stall_exploration"
-
-
-def l1_prompt_fields_open(
-    prompt_edit: Mapping[Locus, str], *, pipeline_schema: PipelineSchema
-) -> list[ValidationFailure]:
-    """Potter's own `L1_HELD_PROMPT_FIELDS` alone, each node's open fields its ``allowed``: an
-    operator's hold and an undeclared field are the child door's (`carried_writes`)."""
-    nodes = {n.name: n for n in pipeline_schema.prompt_nodes()}
-    return [
-        ValidationFailure(
-            axis=locus.name,
-            value=truncate(value, 300),
-            allowed=node.open_prompt_fields,
-            reason=ValidationReason.FORBIDDEN_AXIS,
-        )
-        for locus, value in prompt_edit.items()
-        if locus.key in L1_HELD_PROMPT_FIELDS
-        and (node := nodes.get(locus.node)) is not None
-        and locus.key in node.prompt_fields
-    ]
-
-
-def l1_evidence_grounding(
-    citation: str | None,
-    row: int | None,
-    *,
-    citable: Sequence[str],
-    rendered: Mapping[str, str],
-    rows: Mapping[int, Mapping[str, str]],
-) -> EvidenceGrounding | None:
-    """Its panel the first of *citable*, else of the other *rendered* ones, where each elided part is a run
-    of ONE line's words, read in *row*'s own entry and the panel's headers (a rendered line no row's entry
-    holds) where L1 names a row: a citation re-types a line and may elide. An empty one is
-    ``STALL_EXPLORATION`` where *citable* offers it; ``None`` where no panel holds it, which
-    `behavior_checks.py` scores and nothing refuses."""
-    if citation is None:
-        return None
-    citation = citation.strip()
-    parts = [words for part in re.split(r"[.]{3}|…", citation) if (words := word_tokens(part))]
-
-    def holder(panels: Sequence[str]) -> str | None:
-        def panel_lines(texts: Mapping[str, str]) -> list[tuple[str, tuple[str, ...]]]:
-            return [(n, word_tokens(line)) for n in panels if n in texts for line in texts[n].splitlines()]
-
-        lines = panel_lines(rendered if row is None else rows.get(row, {}))
-        if row is not None:
-            entries = {words for entry in rows.values() for _, words in panel_lines(entry)}
-            lines += [(n, words) for n, words in panel_lines(rendered) if words not in entries]
-        return next((n for n in panels if all(any(holds_run(t, p) for m, t in lines if m == n) for p in parts)), None)
-
-    if parts:
-        found = holder(citable) or holder([name for name in rendered if name not in citable])
-    else:
-        found = STALL_EXPLORATION if STALL_EXPLORATION in citable else None
-    return None if found is None else EvidenceGrounding(field=found, citation=citation, row=row)
 
 
 def l1_shots_in_demo_pool(
@@ -137,7 +73,7 @@ def l1_config_not_in_runtime_failures(
 
 
 def l1_prose_within_ceiling(overlay: Mapping[str, Any], *, schema: PipelineSchema) -> list[ValidationFailure]:
-    """The wire states each ceiling as prose: a host enforcing a ``maxLength`` cuts mid-sentence, unmarked."""
+    """The ceiling the catalogue states for a schema description."""
     failures: list[ValidationFailure] = []
     for node_name, node_params in overlay.items():
         node = schema.get_node(node_name)
@@ -157,8 +93,7 @@ def l1_prose_within_ceiling(overlay: Mapping[str, Any], *, schema: PipelineSchem
 
 
 def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Locus, Any]) -> list[ValidationFailure]:
-    """The tags an edit ADDS to its field: one the parent's field already held is the dataset's own,
-    the one thing a reply's parse (`dispatch/schemas.py::_free_of_markup`) cannot know."""
+    """The tags an edit ADDS to its field: one the parent's field already held is the dataset's own."""
     failures: list[ValidationFailure] = []
     for locus, text in prompt_edit.items():
         held = Counter(m.lower() for m in MARKUP.findall(str(parent.get(locus, ""))))
@@ -174,7 +109,7 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
 
 
 def _collapse(reason: ValidationReason, value: str, allowed: list[str]) -> ValidationFailure:
-    """A whole-candidate verdict: booked under `variant`, the one axis no param path names."""
+    """A whole-candidate verdict, on no axis."""
     return ValidationFailure(axis=None, value=value, allowed=allowed, reason=reason)
 
 
@@ -183,7 +118,7 @@ def detect_invariants(proposals: list[Proposal], parent: OptSearchPoint) -> list
     failures = [[vf for vf in cp.validation_failures if vf.reason not in COLLAPSE_WORDS] for cp in proposals]
     seen: dict[tuple[Any, ...], int] = {}
     for i, cp in enumerate(proposals):
-        # Refused for its own reason, it is no collapse: a missed anchor is not also a no-op.
+        # Refused for its own reason, it is no collapse: a reply out of its tags is not also a no-op.
         if fatal_validation_failures(failures[i]):
             continue
         delta = candidate_delta(cp.individual, parent)
