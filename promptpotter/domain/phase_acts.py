@@ -2,7 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
@@ -17,19 +17,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
-class _Note(FrozenModel):
-    """A preflight check's facts; its `title` and `detail` word them at render."""
-
-    @property
-    def title(self) -> str:
-        raise NotImplementedError
-
-    @property
-    def detail(self) -> str:
-        raise NotImplementedError
-
-
-class RoundOverBank(_Note):
+class RoundOverBank(FrozenModel):
     check: Literal["sp_budget_exceeds_dataset"] = "sp_budget_exceeds_dataset"
     asked: int
     bank: int
@@ -47,7 +35,7 @@ class RoundOverBank(_Note):
         )
 
 
-class OptimizerBelowTarget(_Note):
+class OptimizerBelowTarget(FrozenModel):
     check: Literal["optimizer_below_target"] = "optimizer_below_target"
     optimizer: str
     bigger: tuple[str, ...]
@@ -80,7 +68,7 @@ class CouplingFacts:
     selection: Any
 
 
-class Coupling(_Note):
+class Coupling(FrozenModel):
     """Knobs whose combination a run cannot honour; ``predicate`` is True when violated."""
 
     check: Literal["config_coupling"] = "config_coupling"
@@ -106,7 +94,7 @@ class Coupling(_Note):
         return f"{self.relation} {self.consequence}"
 
 
-class Unframed(_Note):
+class Unframed(FrozenModel):
     """``chosen``: `task_framing: off`, the framing ablation; else no framing was written."""
 
     check: Literal["unframed"] = "unframed"
@@ -134,7 +122,7 @@ class Unframed(_Note):
         )
 
 
-class CapUnderRound(_Note):
+class CapUnderRound(FrozenModel):
     """A USD cap under what one round's arm walks may plausibly cost: a cell at what the archive says one billed, else at
     its models' listed prices. The most a cell may cost is the spend book's to hold, never this note's to say."""
 
@@ -148,31 +136,23 @@ class CapUnderRound(_Note):
     billed: bool
 
     @property
-    def costing(self) -> str:
-        priced = (
-            f"a cell of this dataset has billed {usd_text(self.price)} on these models"
-            if self.billed
-            else f"a cell should cost about {usd_text(self.price)} at the listed prices, none having billed yet"
-        )
-        return (
-            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off a "
-            f"training set of {self.search}, and {priced}"
-        )
-
-    @property
     def title(self) -> str:
         return f"spend cap {usd_text(self.cap)} is under what one round's arm walks can cost ({usd_text(self.need)})"
 
     @property
     def detail(self) -> str:
+        priced = f"a cell should cost about {usd_text(self.price)} at the listed prices, none having billed yet"
+        if self.billed:
+            priced = f"a cell of this dataset has billed {usd_text(self.price)} on these models"
         return (
-            f"{self.costing}, so a full round is expected to cost {usd_text(self.need)} and this run to stop "
+            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off a training set of "
+            f"{self.search}, and {priced}, so a full round is expected to cost {usd_text(self.need)} and this run to stop "
             "on `spend_budget` inside round 1 unless an eliminator cuts arms short. Raise its `budget.usd`, or narrow "
             "the round in `optimization.nodes`."
         )
 
 
-class OriginAlreadyRun(_Note):
+class OriginAlreadyRun(FrozenModel):
     """Other campaigns that send the same origin over the same connector: how their backend answered is not read."""
 
     check: Literal["origin_already_run"] = "origin_already_run"
@@ -190,25 +170,45 @@ class OriginAlreadyRun(_Note):
         )
 
 
-class NoRanker(_Note):
+class NoRanker(FrozenModel):
     """The converse is deliberately not warned: a ranker with no labels is no fault."""
 
     check: Literal["no_terminal_ranker"] = "no_terminal_ranker"
+    title: ClassVar[str] = "the pipeline has no terminal ranker"
+    detail: ClassVar[str] = (
+        "No node emits a ranked list, so every sample will score NO_RESULT against a real "
+        "label: check node_role on the final node."
+    )
+
+
+class BlocksNeverDrawn(FrozenModel):
+    check: Literal["blocks_never_drawn"] = "blocks_never_drawn"
+    pool: int
+    # The prompt field of each block no search here writes, and the unknown names of each one left.
+    closed: tuple[str, ...]
+    unfilled: tuple[str, ...]
 
     @property
     def title(self) -> str:
-        return "the pipeline has no terminal ranker"
+        return f"{len(self.closed) + len(self.unfilled)} of the {self.pool} blocks of its pool can never be drawn"
 
     @property
     def detail(self) -> str:
-        return (
-            "No node emits a ranked list, so every sample will score NO_RESULT against a real "
-            "label: check node_role on the final node."
-        )
+        fields, names = (", ".join(dict.fromkeys(said)) for said in (self.closed, self.unfilled))
+        why = [f"{len(self.closed)} for a prompt field this run does not write ({fields})"] * bool(self.closed)
+        why += [f"{len(self.unfilled)} naming a column the dataset does not give ({names})"] * bool(self.unfilled)
+        return f"{', '.join(why)}."
 
 
 PreflightNote = Annotated[
-    RoundOverBank | OptimizerBelowTarget | Coupling | Unframed | CapUnderRound | OriginAlreadyRun | NoRanker,
+    RoundOverBank
+    | OptimizerBelowTarget
+    | Coupling
+    | Unframed
+    | CapUnderRound
+    | OriginAlreadyRun
+    | NoRanker
+    | BlocksNeverDrawn,
     Field(discriminator="check"),
 ]
 

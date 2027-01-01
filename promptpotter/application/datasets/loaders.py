@@ -11,6 +11,8 @@ from pathlib import Path
 from types import CodeType, FunctionType
 from typing import Any
 
+import httpx
+
 from promptpotter.application.datasets.authored import DatasetDefinition, dataset_experiment, read_dataset_definition
 from promptpotter.application.datasets.tabular_ingest import materialize_samples, read_kept_table
 from promptpotter.connectors.protocol import PanelRecipe
@@ -224,14 +226,9 @@ tier; a connector declares its own beside these (`Connector.panel_recipes`), one
 
 def _annotated(annotation: object) -> list[type]:
     """The classes an annotation names, through `X | None` and `list[X]`."""
-    args = typing.get_args(annotation)
-    return (
-        [cls for arg in args for cls in _annotated(arg)]
-        if args
-        else [annotation]
-        if isinstance(annotation, type)
-        else []
-    )
+    if args := typing.get_args(annotation):
+        return [cls for arg in args for cls in _annotated(arg)]
+    return [annotation] if isinstance(annotation, type) else []
 
 
 def _reached(
@@ -311,19 +308,24 @@ def build_panel(stores: Stores, dataset: DatasetDefinition) -> None:
     unlink_robust(stamp_file)
     try:
         recipe.lay(src, panel_dir)
-    except OSError as fault:
+    except (OSError, httpx.HTTPError) as fault:
         raise _source_unreachable(dataset, src, fault) from fault
     write_bytes(stamp_file, stamp)
 
 
-def _source_unreachable(dataset: DatasetDefinition, src: Source, fault: OSError) -> Exception:
+def _source_unreachable(dataset: DatasetDefinition, src: Source, fault: Exception) -> Exception:
     """The source's door: a hub or a repo this box cannot reach refuses by where it asked."""
-    asked = f"{src.kind.value} {src.repo}@{src.rev} ({type(fault).__name__})"
+    host = "huggingface.co" if src.kind is SourceKind.HUB else "raw.githubusercontent.com"
+    asked = f"{host}, {src.repo}@{src.rev} ({type(fault).__name__}): open it from this machine, then start again"
     return unstartable(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked)
 
 
 def _cut(stores: Stores, src: Source) -> Bank:
-    return Bank.of(kept_rows(_load(stores, src)))
+    try:
+        return Bank.of(kept_rows(_load(stores, src)))
+    except KeyError as absent:
+        said = f"its source holds no column {absent}: correct the name under `source:` in the dataset's file."
+        raise OperatorInputError(said, code="source_incomplete") from absent
 
 
 def takes_rows(dataset: DatasetDefinition) -> bool:
@@ -402,7 +404,7 @@ def _fetched_rows(stores: Stores, dataset: DatasetDefinition) -> Bank:
         return Bank.of(())
     try:
         bank = _cut(stores, src)
-    except OSError as fault:
+    except (OSError, httpx.HTTPError) as fault:
         raise _source_unreachable(dataset, src, fault) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
     return bank

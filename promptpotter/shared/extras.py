@@ -91,11 +91,11 @@ def _editable() -> bool:
 
 
 def install_hint(extra: Extra) -> str:
-    """The uv command adding *extra* where this install came from, keeping every extra it holds:
+    """The command adding *extra* where this install came from, keeping every extra it holds:
     the checkout's locked env, else the index."""
     if _editable():
         return f"uv sync --inexact --extra {extra}"
-    return f'uv pip install "promptpotter[{extra}]"'
+    return f'pip install "promptpotter[{extra}]"'
 
 
 class MissingExtraError(UnprocessableError):

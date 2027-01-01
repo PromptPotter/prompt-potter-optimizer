@@ -11,7 +11,7 @@ from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.money import RootFiling
 from promptpotter.domain.spend import TokenUsageKind
-from promptpotter.shared.identity import TenantId
+from promptpotter.shared.identity import IdentityContext
 
 
 class LedgerHandle(Protocol):  # `ledger.py::CycleEventLog`
@@ -29,7 +29,7 @@ class RootHandle(Protocol):  # `store/root.py::Root`
 
 class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate share sent on
     @property
-    def tenant_id(self) -> TenantId: ...
+    def identity(self) -> IdentityContext: ...
 
     @property
     def root(self) -> RootHandle: ...

@@ -230,16 +230,14 @@ def _degraded_cause(output: CheckinOutput, applied: bool, repair_attempts: int, 
     asking = output.next_action.kind == "ask" and bool(output.next_action.questions)
     causes = [f"the draft refused {said}" for said in refused]
     if not applied and not asking and not output.recap.strip():
-        reasons = ["it produced no usable setup, recap, or question"]
-        if repair_attempts > 0:
-            reasons.append("the retry after the empty/truncated first response also failed to recover")
-        causes.insert(0, "the check-in model returned an empty/degraded response — " + "; ".join(reasons))
-    elif repair_attempts > 0:
-        causes.insert(
-            0,
-            "the model's first response was empty or truncated and was retried "
-            "(~2x cost and latency); the resulting setup may be thin",
+        retried = ["the retry after the empty/truncated first response also failed to recover"] * bool(repair_attempts)
+        empty = (
+            "the check-in model returned an empty/degraded response — it produced no usable setup, recap, or question"
         )
+        causes = [empty, *retried, *causes]
+    elif repair_attempts > 0:
+        thin = "(~2x cost and latency); the resulting setup may be thin"
+        causes.insert(0, f"the model's first response was empty or truncated and was retried {thin}")
     return "; ".join(causes) or None
 
 

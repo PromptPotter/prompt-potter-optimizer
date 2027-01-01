@@ -249,8 +249,9 @@ def _draft_kept(args: argparse.Namespace, draft_id: str, gaps: Sequence[FieldGap
         *map(shlex.quote, args.unlaid),
     ]
     line += [f"--set {gap.typed}=<value>" for gap in gaps]
+    cost = ", ".join(filter(None, [spent.value, spent.sub]))
     return [
-        f"Check-in {draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
+        f"Check-in {draft_id} is kept. It has cost {cost}.\n"
         f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {draft_id}"
     ]
 
@@ -426,8 +427,9 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
 
 
 def _previewed(read: StartPreview, *notes: str) -> CommandResult:
-    refused = read.refusal
-    human = f"{answers.start_costs(read)}\nNothing was started." if refused is None else refusal_text(refused)
+    human = f"{answers.start_costs(read)}\nNothing was started."
+    if (refused := read.refusal) is not None:
+        human = refusal_text(refused)
     return CommandResult(
         data={**read.model_dump(mode="json"), "notes": notes},
         human="\n\n".join([human, *notes]),

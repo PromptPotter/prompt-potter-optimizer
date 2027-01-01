@@ -150,10 +150,21 @@ def _mcp_door() -> Probe:
     return Probe("door:mcp", partial(asyncio.to_thread, read), fix, configured=read)
 
 
+def _exhibit(root: Root, run: str) -> Probe:
+    def read() -> ProbeReading:
+        # Never broken: no account is refused for it, so no deploy fails on it.
+        if run in {campaign.campaign_id for campaign in box_stores(root).campaigns.list_campaigns()}:
+            return ProbeReading("held", run)
+        return ProbeReading("unverified", f"the host has no active run {run} that this release reads: nobody sees it")
+
+    fix = "name another run as EXHIBIT_CAMPAIGN in the app's .env, or none, then restart the app"
+    return Probe("exhibit", partial(asyncio.to_thread, read), fix, configured=read)
+
+
 def probes(root: Root) -> list[Probe]:
     """The roster: every remote backend endpoint the offer reaches, an unaddressed backend included, every configured
-    sign-in provider, every LLM key, the operator's channel where one is configured, and the MCP door's admitted host
-    (`door:mcp`)."""
+    sign-in provider, every LLM key, the operator's channel and the shared run where one is configured, and the MCP
+    door's admitted host (`door:mcp`)."""
     paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {
@@ -176,6 +187,7 @@ def probes(root: Root) -> list[Probe]:
             else []
         ),
         _mcp_door(),
+        *([_exhibit(root, settings.EXHIBIT_CAMPAIGN)] if settings.EXHIBIT_CAMPAIGN else []),
     ]
 
 
