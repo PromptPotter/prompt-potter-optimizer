@@ -7,8 +7,8 @@ title: "PromptPotter: LLM-Driven Evolution of Prompts and Pipelines"
 authors:
   - family-names: Streuli
     given-names: David
-version: 0.9.3
-date-released: 2026-12-27
+version: 0.9.4
+date-released: 2027-01-01
 repository-code: https://github.com/PromptPotter/prompt-potter-optimizer
 url: https://promptpotter.com
 license-url: https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/LICENSE
