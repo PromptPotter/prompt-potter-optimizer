@@ -25,10 +25,6 @@ function declaredKnobs(map: ConfigMapResponse): NodeConfigParam[] {
   return [...byPath.values()];
 }
 
-function settingValue(v: unknown): string {
-  return Array.isArray(v) ? v.map((x) => fmtValue(x)).join(",") : fmtValue(v);
-}
-
 export function RowHoverCard({
   card,
   children,
@@ -99,7 +95,7 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
                 {s.node} · {s.key}
               </>,
               <>
-                {settingValue(s.value)}
+                {[s.value].flat().map((v) => fmtValue(v)).join(",")}
                 <span className="rowhover-source">{s.source}</span>
               </>,
             ])}

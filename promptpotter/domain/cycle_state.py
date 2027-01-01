@@ -4,7 +4,7 @@
 import copy
 import sys
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import pairwise
@@ -102,7 +102,7 @@ from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_bl
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
-from promptpotter.domain.spend import Budget, LineKey, Spend
+from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, LineKey, Spend
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import BenchPass, BenchPasses, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
@@ -396,7 +396,7 @@ _ROUND_STEPS: RecordClasses = get_args(_RoundStep)
 # The lines that move an arm of their round, or are told off its arms.
 _ARMED = (ArmRecord, SampleScoredRecord, RoundClosedRecord, RaceStandingRecord, DecisionRecord)
 # The acts that made a line go on: what follows one is there because of it, whatever round the line goes back to after.
-_WENT_ON = {ArmAct.REWIND, ArmAct.FORK, ArmAct.FORK_ON_DIVERGENCE, ArmAct.NO_DIVERGENCE_CHECK}
+_WENT_ON = {ArmAct.REWIND, ArmAct.FORK, ArmAct.FORK_ON_DIVERGENCE, ArmAct.NO_DIVERGENCE_CHECK, ArmAct.SET_LIMITS}
 
 
 class RayRow(NamedTuple):
@@ -525,6 +525,13 @@ class Hand(NamedTuple):
             said = f"left out some of the {len(gate.drafts)} drafts of round {{round}}"
         return cls(act, said.format(round=act.round, arm=cut, moved=moved_words(act.was, act.now)), act.round or 0)
 
+    @classmethod
+    def limits(cls, act: ArmActRecord, axes: Collection[str]) -> list[Hand]:
+        """*act*'s move of the caps on *axes*, none where it moved none of them: the money caps are the campaign's, and
+        rounds and clock the line's own."""
+        was, now = ({axis: cap for axis, cap in caps.items() if axis in axes} for caps in (act.was, act.now))
+        return [cls.of(act.model_copy(update={"was": was, "now": now}))] if was != now else []
+
     @property
     def marks(self) -> bool:
         return ARM_ACT_INFO[self.act.act].marks
@@ -632,6 +639,8 @@ class CycleState:
         self._facts = _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
         if isinstance(record, FlightRecord | RunPhaseRecord):
             self._waiting = record.waiting if isinstance(record, FlightRecord) else None
+        if isinstance(record, ArmActRecord) and record.round is None:
+            self.hands += Hand.limits(record, CYCLE_AXES)
         if isinstance(record, ArmActRecord) and record.round is not None:
             arm = None if record.arm is None else self.standing.at(record.round).arms.get(record.arm)
             self.hands.append(Hand.of(record, arm, self.narration.gate))
@@ -907,7 +916,7 @@ class StandingCloses:
     """The rounds a cycle's chain stands, by their closes alone: what a pool drawn on another campaign reads, whose
     cells it never folds."""
 
-    records: ClassVar[RecordClasses] = (CycleMintedRecord, *MOVES_ROUNDS)
+    records: ClassVar[RecordClasses] = (CycleMintedRecord, RoundEnteredRecord, RoundClosedRecord)
 
     def __init__(self) -> None:
         self._standing = StandingRounds({})
@@ -1109,11 +1118,11 @@ class _DeclaredFold:
 DECLARED: Line[Declared, Declared] = Line(
     _DeclaredFold, lambda: Declared(None, None), lambda held, own, _: held if own.last is None else own, CYCLE
 )
-# Every limit a person moved on any branch: a cap bounds the campaign.
+# Every money cap a person moved on any branch, which bounds the campaign.
 MOVED_LIMITS: Line[list[ArmActRecord], list[Hand]] = Line(
     EachOf(ArmActRecord),
     list,
-    lambda held, own, _: [*held, *(Hand.of(record) for record in own if record.round is None)],
+    lambda held, own, _: [*held, *(hand for act in own if act.round is None for hand in Hand.limits(act, MONEY_AXES))],
     CAMPAIGN,
 )
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.

@@ -36,8 +36,8 @@ class DatasetBasis(FrozenModel):
 
     kind: Literal["dataset"] = "dataset"
     dataset: str
-    # The origin it was opened from (`Campaign.origin_id`); `None`: a pick of the dataset, which a pick reopens.
-    opened_from_origin: str | None = None
+    # The campaign whose own start it lies over; `None`: the dataset's.
+    campaign_id: str | None = None
 
 
 class ForkBasis(FrozenModel):
