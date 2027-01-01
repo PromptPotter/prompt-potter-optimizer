@@ -144,8 +144,7 @@ def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
 
 
 def _goal_counted(stores: Stores, dataset: str, run: Resolution, stated: Mapping[str, object]) -> None:
-    """Refuses a price or a time *stated* of the goal where *run*'s answers have none: an L4 cell's, or one the
-    newest answers of *dataset* leave out."""
+    """Refuses a price or a time *stated* of the goal that the newest answers of *dataset* leave out."""
     asked = {key: counts for key, counts in (("within_s", "time"), ("within_usd", "price")) if stated.get(key)}
     if stated.get("then") or stated.get("more_right"):
         asked["then"] = run.cycle.config.goal.then
@@ -153,13 +152,9 @@ def _goal_counted(stores: Stores, dataset: str, run: Resolution, stated: Mapping
         return
     newest = [] if run.bank is None else [*newest_channels(stores, dataset, run.bank, run.params)]
     for key, counts in asked.items():
-        if run.connector.self_optimization:
-            why = f"a cell here is a whole inner run, which no answer {counts} is asked of"
-        elif newest and not any({"price": "cost", "time": "latency"}[counts] in row for row in newest):
+        if newest and not any({"price": "cost", "time": "latency"}[counts] in row for row in newest):
             why = f"{run.connector.name} reports no answer {counts}, so none can be scored"
-        else:
-            continue
-        raise OperatorInputError(f"patch.config.goal.{key}: {why}.")
+            raise OperatorInputError(f"patch.config.goal.{key}: {why}.")
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:
