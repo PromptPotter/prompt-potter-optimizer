@@ -81,12 +81,6 @@ different samples elect nobody, and an arm its race cut never leads. More gates 
 ([#94](https://github.com/PromptPotter/prompt-potter-optimizer/issues/94)); none replaces this one. That
 the average edit loses, and that a winner loses some samples, is the price of searching, not a fault.
 
-**Whether an edit does what it was meant to is a second question, asked after the election**
-(`runner/measure.py::measure_targets`): each arm no cut kept from leading answers two of the rows its
-edit was written for (`TARGETS_ASKED`), beside those the draw held. Its parent missed those rows, so
-they flatter every edit: no race, election, level or stop reads the answers; the layers that judge the
-edits do.
-
 #### Three identities — what was measured, what ran, what graded it
 
 None folds into another.
@@ -111,7 +105,8 @@ several origins**, of prompts, settings or optimizers, never a second mechanism.
 ### Central loop
 
 One round is the manifest's `default` pipeline, scored through the **sole scoring gateway**
-(`application/scoring/search_point_scorer.py`): [`concepts/the-loop.md`](concepts/the-loop.md).
+(`application/scoring/search_point_scorer.py`). Potter's, told for somebody who has never seen one:
+[`concepts/the-loop.md`](concepts/the-loop.md) § One round, start to end.
 
 #### Four single-place-to-extend mechanisms
 
@@ -130,8 +125,8 @@ values, its acts (check-in writes it, a gate admits it) and its name, never in t
 Neither dead code nor a gap: each waits for the evidence named, and is neither removed nor switched on
 before it.
 
-- **Crossover and recombination** (`mating.offspring`, `l1_generate.recombine`, both 0), until a paid
-  comparison shows what mixing two parents adds: [`specs/roadmap.md`](specs/roadmap.md) § Variation and pools.
+- **Crossover and recombination** (`mating.offspring` by a draw, `l1_generate.recombine` as L2 names the
+  parents, both 0), until a paid comparison shows what mixing two parents adds: [`specs/roadmap.md`](specs/roadmap.md) § Variation and pools.
 - **Probe rounds**, a round spent on one narrow question: no reply asks for one yet
   ([`specs/roadmap.md`](specs/roadmap.md) § Probe rounds).
 - **Asking for more of the parent's misses late in a climb.** The hardest samples are what is left to win
@@ -145,8 +140,8 @@ dead, and none leaves without the operator's word.
 
 **L2's purpose is to recognize when the generated edits aren't diverse or tailored enough, and then to
 act** (operator, 2026-12-27). Diverse: they test different mechanisms, not one mechanism reworded.
-Tailored: each acts on a failure its parent has. A round whose edits all aim at one failure calls it at
-once, no stall awaited. What failed is the critique's to say, and the wording of an edit L1's.
+Tailored: each acts on a failure its parent has. What failed is the critique's to say, and the wording of an
+edit L1's.
 
 ### Errors heal upward, tolerantly
 

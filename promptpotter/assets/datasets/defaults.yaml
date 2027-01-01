@@ -8,7 +8,7 @@ pipeline:
   # What answers a row where a definition, or an upload's check-in, names no other.
   connector: direct
 campaign:
-  sp_budget_origin: 40
+  sp_budget_origin: 20
   task_framing: committed
   # An upload's check-in drafts the `fitness` part over the first row whose gold fits its bank
   # (`draft_patch.py::_drafted_evaluator`).
@@ -37,4 +37,4 @@ campaign:
     elimination_n_min: 6
     panel_gate: strict
     origin_gate: strict
-    budget: {usd: 0.05, rounds: 10}
+    budget: {usd: 0.04, rounds: 10}

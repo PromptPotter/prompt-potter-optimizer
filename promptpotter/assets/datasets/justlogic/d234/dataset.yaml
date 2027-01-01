@@ -4,7 +4,3 @@ card:
 
 source:
   strata: [2, 3, 4]
-
-campaign:
-  optimization:
-    budget: {usd: 0.15}

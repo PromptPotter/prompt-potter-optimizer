@@ -33,14 +33,35 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import OperatorInputError
 
-_TAG = re.compile(r"<prompt>(.*?)(?:</prompt>|\Z)", re.DOTALL)
+_PROMPT_TAG = re.compile(r"<prompt>()|</prompt>")
+ELEMENT_TAG = re.compile(r"""<element\s+name=["']([^"'<>]*)["']\s*>|</element>""")
 _FENCE = "```"
 _LANGUAGE_TAG = re.compile(r"^\S*\n")
 
 
+def tag_blocks(raw: str, tag: re.Pattern[str]) -> tuple[list[tuple[str, str]] | None, str]:
+    """The name (*tag*'s group) and stripped text of each block, to its last closing tag past every pair it holds itself,
+    and the reply outside them; no blocks where one was never closed, as the one a cut reply ends in."""
+    names, spans, depth, beside = list[str](), list[tuple[int, ...]](), 0, raw
+    for found in tag.finditer(raw):
+        if found[1] is not None:
+            if not depth:
+                names.append(found[1])
+                spans.append(found.span())
+            depth += 1
+        elif spans:
+            depth = max(0, depth - 1)
+            spans[-1] = (*spans[-1][:2], *found.span())
+    for start, *_, end in reversed(spans):
+        beside = beside[:start] + beside[end:]
+    if depth:
+        return None, beside
+    return [(name, raw[begun:closed].strip()) for name, (_, begun, closed, _) in zip(names, spans, strict=True)], beside
+
+
 def tagged(raw: str) -> list[str] | None:
-    """Every non-blank ``<prompt>`` block: an answer comes after any echo of the template's example; an unclosed one reads to the reply's end."""
-    return [m.strip() for m in _TAG.findall(raw) if m.strip()] or None
+    """Every non-blank block: an answer comes after any echo of the template's example."""
+    return [text for _, text in tag_blocks(raw, _PROMPT_TAG)[0] or () if text] or None
 
 
 def fenced(raw: str) -> list[str] | None:
@@ -110,15 +131,22 @@ def shown(ctx: NodeContext, individual: OptSearchPoint, node: PipelineNode) -> s
     return individual.prompt(node.name).fields.get(rewrites, "")
 
 
-def rewritten(ctx: NodeContext, node: PipelineNode, text: str) -> dict[Locus, str]:
-    """Under ``prompt`` the reply lands in the node's slot and every other open field is emptied:
+def rewritten(ctx: NodeContext, node: PipelineNode, base: OptSearchPoint, text: str) -> dict[Locus, str]:
+    """Under ``prompt`` the reply lands in the node's slot and every other open element of *base* is emptied:
     it replaced the whole ``render()`` shown."""
     rewrites = ctx.knobs(RewriteKnobs).rewrites
     if rewrites != "prompt":
         return {Locus(node.name, rewrites): text}
     slot = node.prompt_info.rewrite_field if node.prompt_info else None
     assert slot is not None, "the preflight refuses a whole-prompt rewrite of a node with no slot"
-    return {**{Locus(node.name, f): "" for f in node.open_prompt_fields}, Locus(node.name, slot): text}
+    opened = node.open_elements(base.prompt(node.name).fields)
+    return {**{Locus(node.name, f): "" for f in opened}, Locus(node.name, slot): text}
+
+
+def out_of_form(ctx: NodeContext, raw: str) -> ValidationFailure:
+    """An empty reply is the provider's failure, not the prompt's: missing data, never a verdict."""
+    reason = PARSE_FAILURE_MALFORMED if raw.strip() else PARSE_FAILURE_TOOLING
+    return ValidationFailure(axis=f"{ctx.node}.output", value=raw[:300], reason=reason)
 
 
 class Rewrite(LlmNode, optimizer_contract.Proposer):
@@ -149,29 +177,24 @@ class Rewrite(LlmNode, optimizer_contract.Proposer):
     def texts(self, raw: str) -> list[str] | None:
         return READERS[self.made.form](raw)
 
-    def refused(self, ctx: NodeContext, raw: str) -> ValidationFailure:
-        """An empty reply is the provider's failure, not the prompt's: missing data, never a verdict."""
-        reason = PARSE_FAILURE_MALFORMED if raw.strip() else PARSE_FAILURE_TOOLING
-        return ValidationFailure(axis=f"{ctx.node}.output", value=raw[:300], reason=reason)
-
-    def landed(
-        self, ctx: NodeContext, node: PipelineNode, raw: Replied[str]
+    def _landed(
+        self, ctx: NodeContext, node: PipelineNode, base: OptSearchPoint, raw: Replied[str]
     ) -> tuple[dict[Locus, str], list[ValidationFailure]]:
-        """The reply's last text where it is in form, else one refused child."""
+        """The reply's last text on *base* where it is in form, else one refused child."""
         texts = self.texts(raw.said)
-        return ({}, [self.refused(ctx, raw.said)]) if texts is None else (rewritten(ctx, node, texts[-1]), [])
+        return ({}, [out_of_form(ctx, raw.said)]) if texts is None else (rewritten(ctx, node, base, texts[-1]), [])
 
     def child(
         self, ctx: NodeContext, node: PipelineNode, parents: Sequence[OptSearchPoint], raw: Replied[str], changes: str
     ) -> Proposal:
-        written, failures = self.landed(ctx, node, raw)
+        written, failures = self._landed(ctx, node, parents[0], raw)
         return ctx.read(Children).child(
             parents, failures=failures, prompt_loci=written, changes_description=changes, built_from=[raw.item()]
         )
 
     def rewrite(self, ctx: NodeContext, proposal: Proposal, raw: Replied[str], changes: str | None = None) -> Proposal:
         """A reply out of form still names the proposal it refused."""
-        written, failures = self.landed(ctx, ctx.read(Target).prompt_node, raw)
+        written, failures = self._landed(ctx, ctx.read(Target).prompt_node, proposal.individual, raw)
         if failures:
             return proposal.model_copy(
                 update={

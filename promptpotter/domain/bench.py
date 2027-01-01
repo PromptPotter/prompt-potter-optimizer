@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
-from functools import partial
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 
 from pydantic import Field, computed_field, model_validator
@@ -78,22 +78,48 @@ def bench_split(sample_keys: Iterable[str]) -> CellSet:
 @dataclass(frozen=True)
 class BankPartition:
     split: DatasetSplit
-    search: tuple[Sample, ...]
+    # Every row the bench and the demo pool leave, ranked: what a run learns from, `shown` or raced.
+    training: tuple[Sample, ...]
     bench: tuple[Sample, ...]
     demo: tuple[Sample, ...]
+    shown_ids: frozenset[int] = frozenset()
+
+    @cached_property
+    def search(self) -> tuple[Sample, ...]:
+        """What the races ask."""
+        return tuple(s for s in self.training if s.id not in self.shown_ids)
+
+    @cached_property
+    def shown(self) -> tuple[Sample, ...]:
+        """What a writer reads, its right answers beside it, so no race asks one."""
+        return tuple(s for s in self.training if s.id in self.shown_ids)
 
     @property
-    def admitted_ids(self) -> frozenset[int]:
-        return frozenset(s.id for s in self.search)
+    def opening(self) -> tuple[Sample, ...]:
+        """What the start prompt is asked: written before any writer read a row, it spends none a race could ask."""
+        return self.shown or self.search
 
     @property
     def admitted_keys(self) -> frozenset[str]:
-        """:attr:`admitted_ids` as the δ scale names them."""
+        """The rows the δ scale reads a level on."""
         return frozenset(s.key for s in self.search)
 
     @property
     def bank(self) -> tuple[Sample, ...]:
-        return (*self.search, *self.bench, *self.demo)
+        return (*self.training, *self.bench, *self.demo)
+
+    @cached_property
+    def answered(self) -> frozenset[str]:
+        """Its training questions that hold a right answer, which alone a writer is shown."""
+        return frozenset(s.question_key for s in self.training if s.ground_truth is not None)
+
+    def showing(self, questions: int, *, read: frozenset[str]) -> BankPartition:
+        """It with *questions* of its `answered` set aside for a writer: each one *read* by a run before, however many,
+        then those its check-in's model read (`Sample.held_out` false), then as ranked."""
+        first = sorted(self.training, key=lambda s: (s.question_key not in read, s.held_out is not False))
+        keys = [key for key in dict.fromkeys(s.question_key for s in first) if key in self.answered]
+        kept = set(keys[: max(questions, len(read & self.answered))])
+        return replace(self, shown_ids=frozenset(s.id for s in self.training if s.question_key in kept))
 
     def asking(self, rows: int, *, seed: int) -> BankPartition:
         """Its bench at *rows* samples *seed* ranks, a smaller one inside each larger; what it drops no pass asks."""
@@ -101,31 +127,46 @@ class BankPartition:
         return replace(self, bench=tuple(s for s in self.bench if s.key in kept))
 
 
-def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:
-    """Ranks DISTINCT samples by *seed* and content, never their pin (an L4 instrument re-keys a
-    cell, never its rank), so every copy lands on its sample's side; a row a person added, or its source holds out, is
-    ranked nowhere, and one taken out, or kept from the bench (`held_out` false), leaves its place there empty. The demo
-    pool ranks first: a larger bench holds out no row a prompt found on the smaller one quotes."""
-    declared = {s.key for s in bank if s.held_out}
+def ranked(rows: Iterable[Sample], *, seed: int) -> tuple[Sample, ...]:
+    """*rows* by *seed* and content, never their pin: an L4 instrument re-keys a cell, never its rank."""
+
+    def rank(s: Sample) -> tuple[str, str]:
+        content = s.model_dump(include={"query", "ground_truth", "question"})
+        return stable_hash([seed, sample_key(**content, source_pin=None)]), s.key
+
+    return tuple(sorted(rows, key=rank))
+
+
+def partition_bank(
+    bank: Sequence[Sample], split: DatasetSplit, *, seed: int, read: frozenset[str] = frozenset()
+) -> BankPartition:
+    """Takes DISTINCT samples as `ranked`, so every copy lands on its sample's side; a row a person added, or its source
+    holds out, is ranked nowhere, a question *read* by the line it starts from is passed over for the bench, and a row
+    taken out, or kept from the bench (`held_out` false), leaves its place there empty. The demo pool ranks first: a
+    larger bench holds out no row a prompt found on the smaller one quotes."""
+    declared, kept = {s.key for s in bank if s.held_out}, {s.key for s in bank if s.held_out is False}
     asked = [s for s in bank if not s.taken_out]
-    content = {s.key: s.model_dump(include={"query", "ground_truth", "question"}) for s in bank}
-    rank = {k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()}
-
-    def ordered(rows: Iterable[Sample]) -> tuple[Sample, ...]:
-        return tuple(sorted(rows, key=lambda s: rank[s.key]))
-
     if repeats := sorted(s.id for s in bank if not s.held_out and s.key in declared):
         raise OperatorInputError(
             f"rows {repeats} repeat a row the dataset keeps for the test set, so one question would sit in "
             "both the training set and the test set.",
             code="pipeline_config_invalid",
         )
-    keys = sorted({s.key for s in bank if not s.added} - declared, key=rank.__getitem__)
-    held = split.demo + split.bench
+    order = ranked(bank, seed=seed)
+    question = {s.key: s.question_key for s in order if not s.added and s.key not in declared}
+    keys, held = list(question), split.demo + split.bench
     demo_keys = set(keys[: split.demo])
-    bench_keys = set(keys[split.demo : held]) - {s.key for s in bank if s.held_out is False} | declared
-    search = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
-    if held > len(keys) or not search:
+    unread = [key for key in keys[split.demo :] if key not in kept and question[key] not in read]
+    places = split.bench - len(kept.intersection(keys[split.demo : held]))
+    if len(unread) < places and read:
+        raise OperatorInputError(
+            f"the test set asks for {split.bench} questions, and the run this starts from left {len(unread)} unread: "
+            f"set `config.dataset_split.bench` to at most {len(unread)}, or add questions.",
+            code="pipeline_config_invalid",
+        )
+    bench_keys = set(unread[:places]) | declared
+    training = tuple(s for s in order if not s.taken_out and s.key not in bench_keys | demo_keys)
+    if held > len(keys) or not training:
         raise OperatorInputError(
             f"`dataset_split` takes {held} of the {len(keys)} distinct questions of a {len(bank)}-row dataset "
             f"(test set {split.bench}, demo {split.demo}), which leaves the training set none.",
@@ -139,7 +180,7 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         )
     return BankPartition(
         split=split,
-        search=search,
+        training=training,
         bench=tuple(s for s in asked if s.key in bench_keys),
         demo=tuple(s for s in asked if s.key in demo_keys),
     )

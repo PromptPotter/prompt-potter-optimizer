@@ -67,8 +67,8 @@ did is the campaign tree's `readout.log` and `evidence`; earlier rows are
 | `legalbench-fods` | 53% / 45% mimo / mercury (floor 25%); 30% / 38% on 3–4B | 🟡 nearest MULTI-CLUSTER seat: seven confusable roles |
 | Headroom screen, natural origin on mimo / mercury (2026-10-24) | `bbh-multistep-arithmetic`, `bbh-tracking-seven`, `clinc150`, `banking77` (mteb), `legalbench-abercrombie`, `last-letters`, `bbh-word-sorting` | ❌ above band — both solvers reason unprompted |
 | BBEH mini | 28% bar · 0% 8B (floor 7%) · 44% `@ medium` · ~25% `@ high` | ✅ headline at the bar; ❌ 8B loops to the cap; 🟡 `medium` 1.8–220 s per sample; ❌ `high` exhausts the visible-token budget |
-| `justlogic/d234` | 0.500–0.625 (floor 0.350); re-read off a noise floor (`origin_replicates: 3`) before quoting | ✅ focus instrument |
-| `justlogic-d234-held` | 0.48–0.51 on 930–1,000 held-out rows | ✅ the instrument potter separates on (below) |
+| `justlogic/d234` | 0.500–0.625 on `gpt-oss-20b`, 0.64 on `tencent/hy4-flash`, its default now (floor 0.350); re-read off a noise floor (`origin_replicates: 3`) before quoting | ✅ focus instrument |
+| `justlogic-d234-held` | 0.48–0.51 on `gpt-oss-20b`, 930–1,000 held-out rows | ✅ the instrument potter separates on (below) |
 | `sealqa/longseal-12` | literature 26.3–33.0%, ceiling 39.4–44.7% (the bar cannot screen a judge-graded episode) | 🟡 templates only (`assets/panels/longseal/`): no definition reads them in the tree or its history; one harbor episode per cell |
 | PlanBench `task_1` · NaturalPlan · MuSiQue · BoardgameQA `Main-depth3` | 36% · 36% macro · 60% (38% 3hop) · 64% | 🟡 PDDL validator needed · `meeting_planning`-only (43%) is the clean cut · 3hop held · class-collapse-recovery target |
 | `bbh-geometric_shapes` · `bbh-logical_deduction_seven` · `bbh-tracking_shuffled_seven` · `bbh-dyck_languages` · `bbh-temporal_sequences` | 70–100% bar · 0–30% 8B, under their floors | ❌ |
@@ -83,7 +83,8 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 *boundary* rejection there no longer holds.
 
 **What the roster decided.**
-- Every optimizer runs `deepseek/deepseek-v4.1-flash-1214` without thinking (operator, 2026-12-26), after
+- Every optimizer runs `deepseek/deepseek-v4.1-flash-1214` without thinking (operator, 2026-12-26), but potter's
+  `l1_generate`, which thinks since it writes whole texts; the readings below are from before. It came after
   `minimax/minimax-m3.1-flash` (jl-optmodel-1, 2026-10-30: 2.6 s a call vs `qwen3.7-flash @ medium` 55 s, the lift not
   separated). Potter, 51 runs each on 17 (set, answering model) pairs, DeepSeek minus MiniMax in points ± standard error
   over the pairs: held-out end −0.9 ± 1.1, mean gain over the first five rounds −2.0 ± 1.3, over the first 1.5 cents

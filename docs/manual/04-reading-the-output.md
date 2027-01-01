@@ -1,10 +1,10 @@
 # Reading the output
 
-While a campaign runs, three streams of text tell you what's happening: per-sample lines, round summaries, and annotation lines. Every launch also writes them to the cycle's `readout.log`, whose path it prints as `Readout:`. To watch in the browser, run `python -X utf8 -m uvicorn promptpotter.main:app --port 8001` and open <http://127.0.0.1:8001/>.
+A running campaign prints per-sample lines, round summaries and annotation lines. Every launch also writes them to the cycle's `readout.log`, whose path it prints as `Readout:`. To watch in the browser, [start the page](03-first-campaign.md#start-it).
 
 ## Per-sample lines
 
-For every sample the optimizer scores, you'll see a line like this:
+Every sample scored prints a line:
 
 ```
 69.9s #042 MISS [ai] io=86279/5670 c41% -> 'unknown' gt:'disproved' q:'was the hypothesis disproved?'
@@ -23,7 +23,7 @@ Reading left to right:
 - `gt:'disproved'` — the ground-truth answer
 - `q:'...'` — the query that was asked
 
-You can ignore these most of the time — they reassure you the campaign is moving.
+Most of the time you can ignore these.
 
 ## Round summaries
 
@@ -44,21 +44,21 @@ ROUND 3/10
   decided on 50 shared, lift +16.0 pts [+4.0, +28.0]  |  separated by the exact sign test
 ```
 
-What to read:
+This round had two new versions; as shipped a round has one, on 40 rows. What to read:
 
 - **`L1 stalled rounds`** — rounds with no improvement; the line under it says how many bring in the next layer:
   - **L1** — the normal generate-score-critique loop
-  - **L2** — engaged when L1 stalls, or when a round's edits all aim at one failure; it re-aims which evidence L1 looks at and how widely it explores
+  - **L2** — engaged when L1 stalls, or when L1's last reply or the round's answers could not be used; it tells L1 what to do differently and may change what L1 reads
   - **L3** — engaged when L2 also stalls; it replans the strategy
-- **`Cells`** — read it first: how many samples the candidate holds, over those asked of it where it holds fewer. A candidate cut at `14/50` is not comparable to one at `50`.
-- **The line per candidate** — why it won or did not (`domain/round.py::Election.why`), the sentence the page, the export and a host show too; `✓` marks the winner. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. A round that **crowned nobody and moved on** to its leader mutates it next, and is still measured against the best so far. A round an L2/L3 fork **moved the line** in never counts as an improvement.
-- **The `decided on` line** — how many cells the round was decided on, and the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise). `not separated by` its test means the round did not really tell them apart, wherever the interval sits.
+- **`Cells`** — read it first: how many rows the candidate answered. `14/50` was stopped after 14 of 50, so its score does not compare with one at `50`.
+- **The line per candidate** — why it won or did not (`domain/round.py::Election.why`), the sentence the page, the export and a host show too; `✓` marks the winner. The winner ([how it is picked](03-first-campaign.md#what-counts-as-better)) is read on the rows both answered, so it need not have the highest fitness column. A round that **crowned nobody and moved on** to its leader mutates it next, and is still measured against the best so far. A round an L2/L3 fork **moved the line** in never counts as an improvement.
+- **The `decided on` line** — how many rows the round was decided on, how far ahead the winner is, and the range that lead may really have. `not separated` means the lead could be chance.
 
 Candidates are labelled `C0` for the origin and `C{round}.{n}` after it.
 
 ## Annotation lines (⚠ / ↳ / ✂)
 
-When the optimizer finds something notable during a round, it surfaces it as a two-line annotation:
+Something notable in a round prints two lines:
 
 ```
 ⚠ <what was found, in data terms>
@@ -68,13 +68,13 @@ When the optimizer finds something notable during a round, it surfaces it as a t
 A candidate cut short says why, starting `✂`:
 
 ```
-✂ eliminated q18/28  p_best=3.2% < eps=15%  vs C3.2 (of 4 priors)
+✂ eliminated q12/40  p_best=3.2% < eps=20%  vs C2.1 (of 1 prior)
 ✂ broken (degradation) q3/4  75% degraded  (llm_only:reasoning_budget_exhausted)
 ```
 
 `eliminated` means more samples were not worth buying: it could no longer win. `broken` means the pipeline itself was failing (see [Troubleshooting](05-troubleshooting.md)).
 
-You don't need to do anything — the optimizer has already handled it. These lines exist so you can audit its judgment. **A `⚠` without a `↳` is a bug**; report it.
+The optimizer has already handled it; the lines let you audit its judgment. **A `⚠` without a `↳` is a bug**; report it.
 
 ## Where the final results land
 
@@ -82,10 +82,10 @@ Each run is a folder under your user data ([where that is](../developer/stable-a
 
 - `export.json` — the winning prompt and configuration, with its provenance
 - `optimized.txt` — the best prompt so far, how good it is and what it runs on; it is there from the start of the run and rewritten as better prompts win. `python -m promptpotter export --tier prompt` prints the prompt alone
-- `python -m promptpotter export --tier curl` — the best prompt as one `curl` command, for a Unix shell, Git Bash or any tool's "import cURL": the last message, `ROW TEXT`, is where your row's text goes, as the dataset joins its columns, and a `{{column}}` in the prompt takes that column's value. It is the same request, not a promise of the same words, and it does not ask again after a broken reply, as the run does
+- `python -m promptpotter export --tier curl` — the best prompt as one `curl` command, for a Unix shell, Git Bash or any tool's "import cURL": your row's text goes in the last message, `ROW TEXT`, its columns joined as the dataset joins them, and a `{{column}}` in the prompt takes that column's value. The request is the same, the words that come back may differ, and a broken reply is not asked again, as the run does
 - `python -m promptpotter export --tier preset` — the same command, storing the prompt at OpenRouter under a name you then type as the model. You run it, with your own management key; storing under a name already used replaces what every tool using that name sends from then on
 - `readout.log` — every round's block, and at the stop the spend per node, the optimizer's review and the hard samples
-- `python -m promptpotter final-test` — asks the winner the test set, the final result. A run never sends this test unasked: as it ends it says the price, kept aside inside your limit, and waits. Run it with this command, raise the limit and search on with `resume --max-usd USD`, or drop it with `final-test --skip`. Until it ran, the result is marked "estimate": the start's level, then the best prompt's, on training questions. It needs a test set, drawn when the campaign started. A file you upload keeps a fifth of its rows for this, at most 100, from 100 different rows up; any other dataset keeps what its definition says, or what you ask for (`new <name> --set config.dataset_split.bench=50`)
+- `python -m promptpotter final-test` — asks the winner the test set, the final result. A run never sends this test unasked: as it ends it says the price, kept aside inside your limit, and waits. Run it with this command, raise the limit and search on with `resume --max-usd USD`, or drop it with `final-test --skip`. Until it ran, the result is marked "estimate": the start's level, then the best prompt's, on training questions. It needs a [test set](03-first-campaign.md#which-of-your-rows-are-read), drawn when the campaign started
 
 ## Stopping and resuming
 

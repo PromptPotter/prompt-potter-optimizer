@@ -5,7 +5,8 @@ import type { NodeScope } from "@/lib/address";
 import { CommitInput, Term } from "@/components/ui";
 import { LockButton } from "./NodeConfigEditor";
 
-// One prompt node's loci. `fields` is the roster the node declares: its served `prompt` rows.
+// One prompt node's loci: `fields`, the roster the node declares (its served `prompt` rows), then each element this
+// prompt adds beside it.
 export function PromptFieldsEditor({
   scope,
   node,
@@ -36,7 +37,8 @@ export function PromptFieldsEditor({
   const own = prompts[node];
   const value = own?.fields ?? {};
   const fewShot = own ? own.shots.length : null;
-  const rows = keys.map((key) => ({ key, ...promptField(key) }));
+  const added = Object.keys(value).filter((key) => !keys.includes(key));
+  const rows = [...keys, ...added].map((key) => ({ key, ...promptField(key) }));
   const shown = compact && readOnly ? rows.filter((f) => value[f.key]?.trim()) : rows;
 
   return (

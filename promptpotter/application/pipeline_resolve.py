@@ -613,7 +613,7 @@ class Resolution:
         opened that its dataset does not offer."""
         nodes = {n.name: n for n in self.declared.declared_nodes}
         for name, keys in (self.cycle.spans[-1].edit if self.cycle.spans else {}).items():
-            kinds = nodes[name].param_types if name in nodes else {}
+            kinds = {k: f.json_type for k, f in nodes[name].params.items() if f.json_type} if name in nodes else {}
             untaken = [
                 key
                 for key, value in keys.items()
@@ -632,7 +632,7 @@ class Resolution:
                 said = f"names {[name]}, which its pipeline does not declare"
             elif unknown := sorted(pressed.keys() - {*node.params, *node.prompt_fields}):
                 said = f"locks or opens {unknown} on {name!r}, which carries no such key"
-            elif closed := sorted(k for k, opened in pressed.items() if opened and not node.param_row(k).open):
+            elif closed := sorted(k for k, opened in pressed.items() if opened and not node.opens(k)):
                 said = f"opens {closed} on {name!r}, which its dataset does not offer (`optimizer.param_keys`)"
             if said:
                 raise OperatorInputError(f"optimizer_narrowing {said}", code="pipeline_config_invalid")
@@ -646,7 +646,7 @@ class Resolution:
             if node.name in prompts:
                 fields = prompts[node.name].fields
                 node.taking(fields, by="the start's origin", author=InputAuthor.OPERATOR)
-                rendered = render_prompt(fields, node.prompt_fields)
+                rendered = render_prompt(fields, node)
                 refuse_unplaced_variables(node, rendered, whose="The start's", bank=self.bank)
 
     def overlaid(self, *layers: Layer[str]) -> Self:
@@ -712,7 +712,7 @@ class Resolution:
         out: dict[str, dict[str, str]] = {}
         for node in nodes:
             if node.name in authored:
-                rendered = render_prompt(authored[node.name].fields, node.prompt_fields)
+                rendered = render_prompt(authored[node.name].fields, node)
                 refuse_unplaced_variables(node, rendered, whose=f"Dataset {self.prompted_by.name}'s", bank=self.bank)
                 out[node.name] = {"prompt": rendered}
         return out
@@ -788,7 +788,7 @@ class Resolution:
         for name in self.schema.running:
             cfg = stripped.get(name, {})
             for key in sorted(set(cfg) - {OUTPUT_SCHEMA_KEY}):
-                kind = nodes[name].param_row(key).kind
+                kind = nodes[name].kind_of(key)
                 # A prompt, a description and a nested value are no setting one line can print.
                 if kind in {"model", "enum", "number", "bool", "string"}:
                     out.append(RunsWithParam(node=name, key=key, value=cfg[key], source=stamps[name, key]))

@@ -163,20 +163,15 @@ async def open_line(
 
 
 def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> CycleHop:
-    """The request's ``config`` lands on the fork's start, which its resolution lays (`onto_fork`). The fork's cap is what
-    its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
-    fork, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
+    """The fork a layer asked for. Its cap is what its line has left; its working state is what the optimizer *learned*
+    on the line up to the fire that asked for it, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
     from the arm a layer named. Untaken: `onto_fork` takes it."""
     store = session.store
     cut = rebase_req.fork_from_round
     hung = rebase_req.hangs_from
     picked = hung.election.selected if hung is not None else None
     fork = cut_run_fork(
-        session,
-        cut,
-        rebase_req.ask,
-        named=None if picked is None else RoundArm(round=cut - 1, arm=picked),
-        rebased=rebase_req.config,
+        session, cut, rebase_req.ask, named=None if picked is None else RoundArm(round=cut - 1, arm=picked)
     )
     branch = hung or store.campaigns.standing_rounds(fork, moment=None).rounds[cut - 1]
     append(store, fork, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))

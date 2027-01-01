@@ -168,7 +168,7 @@ def costs_text(
     """A start's words by the setting each is about, and its warnings: each cap under one round, and what it would run
     without. On its dollar cap: the most its roots may bill, every call counted; the free tier's limit where that is
     what binds (*tiered*); an L4 start's estimate (*panel*, `panel_estimate`). On its test set, where an *uploaded*
-    bank sets it, else on the cap: what is set aside for the final test."""
+    bank sets it, else on the cap: how its questions are split, and what is set aside for the final test."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
@@ -176,8 +176,12 @@ def costs_text(
         said = f"It costs at most {usd_said(most)}{limit}."
     short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
     undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
-    cap, held_out_at = "start.budget.usd", "config.dataset_split.bench"
+    cap = "start.budget.usd"
     about = {cap: " ".join(filter(None, (said, panel)))}
+    sides: list[str] = []
+    if part := next((plan.partition for plan in plans if plan.partition.shown), None):
+        test = f", test set {len(part.bench)}" if part.bench else ""
+        sides.append(f"Its questions: the writer reads {len(part.shown)}, training set {len(part.search)}{test}.")
     session, rows, trigger = plans[0].session, len(plans[0].partition.bench), plans[0].cycle.config.bench_trigger
     if rows and trigger != "every_adoption":
         cell = measured_cell_price(session)
@@ -192,7 +196,9 @@ def costs_text(
             aside = f"Its price is set aside once the first cells are measured{'' if cut else fewer}. "
             aside = "" if most is None else aside
             said += f" {aside}None of it is sent until you ask for it at the end."
-        about |= {held_out_at: said} if uploaded else {cap: f"{about[cap]} {said}"}
+        sides.append(said)
+    if sides:
+        about |= {"config.dataset_split.bench": " ".join(sides)} if uploaded else {cap: " ".join([about[cap], *sides])}
     return about, " ".join([*short, *(f"{note.title}: {note.detail}" for note in undrawn)])
 
 
@@ -276,8 +282,8 @@ class _Passes(NamedTuple):
 
     @classmethod
     def of(cls, plan: CyclePlan, rounds: int | None) -> _Passes:
-        config, search, held_out = plan.cycle.config, len(plan.partition.search), len(plan.partition.bench)
-        origin, passes = min(config.sp_budget_origin, search), held_out_passes(config, rounds)
+        config, opening, held_out = plan.cycle.config, len(plan.partition.opening), len(plan.partition.bench)
+        origin, passes = min(config.sp_budget_origin, opening), held_out_passes(config, rounds)
         return cls(
             origin=origin,
             replicates=(config.origin_replicates or 0) * origin,
@@ -290,7 +296,7 @@ _VERIFY = "the fresh check of a pick at full marks"
 
 
 def _round_follows(plan: CyclePlan) -> bool:
-    """That a round of *plan* has another after it, which its fresh check is asked for."""
+    """That a round of *plan* has another after it, which its fresh check and its edits' own rows are asked for."""
     return plan.budget.rounds is None or plan.budget.rounds > 1
 
 
@@ -299,7 +305,7 @@ def _left_out(plan: CyclePlan, calls: OptimizerRoundPrice | None) -> list[str]:
     left = {
         "graders' calls": plan.session.bound_resolution.evaluator.sending,
         _VERIFY: _round_follows(plan),
-        "the rows an edit was written for, where its round did not draw them": plan.budget.rounds != 0,
+        "the rows an edit was written for, where its round did not draw them": _round_follows(plan),
         "optimizer calls nothing here priced": plan.budget.rounds != 0 and (calls is None or calls.floor),
     }
     return [what for what, held in left.items() if held]
@@ -308,16 +314,16 @@ def _left_out(plan: CyclePlan, calls: OptimizerRoundPrice | None) -> list[str]:
 def _under_round(plan: CyclePlan) -> str | None:
     """That *plan*'s dollar cap is under what one round is expected to cost, at what a cell billed in the archive; where
     none billed yet this says nothing."""
-    session, search = plan.session, len(plan.partition.search)
+    session = plan.session
     if (cell := measured_cell_price(session)) is None:
         return None
-    short = check_cap_funds_round(session.bound_resolution, plan.budget, search, cell.usd, billed=True)
+    short = check_cap_funds_round(session.bound_resolution, plan.budget, plan.partition, cell.usd, billed=True)
     if short is None:
         return None
     whose = "" if plan.label is None else f" of {plan.label}"
     return (
-        f"One round{whose} is expected to cost about {usd_said(short.need)}, more than the limit of "
-        f"{usd_said(short.cap)}: the run may stop before its first round ends."
+        f"The start and one round{whose} are expected to need a limit of about {usd_said(short.need)}, more than the "
+        f"{usd_said(short.cap)} set: the run may stop before its first round ends."
     )
 
 
@@ -383,7 +389,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
         )
     return RootsPrice(
         dataset_hash=first.session.bank.dataset_hash,
-        search_rows=len(first.partition.search),
+        search_rows=len(first.partition.training),
         bench_rows=len(first.partition.bench),
         optimizers=optimizers,
         roots=roots,

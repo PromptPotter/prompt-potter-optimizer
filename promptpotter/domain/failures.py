@@ -25,6 +25,9 @@ class ValidationReason(enum.StrEnum):
     FORBIDDEN_AXIS = "forbidden_axis"
     UNKNOWN_PARAM = "unknown_param"
     TYPE_MISMATCH = "type_mismatch"
+    # An element a reply adds under a name its node takes none by, and a declared one it emptied of its text.
+    ELEMENT_NAME_REFUSED = "element_name_refused"
+    DECLARED_ELEMENT_EMPTIED = "declared_element_emptied"
     NOT_IN_AVAILABLE_MODELS = "not_in_available_models"
     NOT_IN_PARAM_ALLOWED_VALUES = "not_in_param_allowed_values"
     # Declared by the node, refused by the chosen model: the healing move is the model.
@@ -42,8 +45,6 @@ class ValidationReason(enum.StrEnum):
     OVER_CEILING = "over_ceiling"
     # A role tag or a fence tag an edit adds: the reply carries markup its prompt quoted.
     INJECTED_MARKUP = "injected_markup"
-    # An edit's anchor names no one span of its field's text: absent, or held twice.
-    EDIT_ANCHOR_NOT_ONE_SPAN = "edit_anchor_not_one_span"
     # A recombination spec's main or donor names no measured individual, or its main no population member.
     RECOMBINATION_PARENT_UNKNOWN = "recombination_parent_unknown"
     # A recombination spec's donor gives none of the loci the two differ on, or more than `most_donated`.

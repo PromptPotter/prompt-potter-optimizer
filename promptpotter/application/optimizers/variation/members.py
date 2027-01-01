@@ -23,9 +23,9 @@ from promptpotter.application.optimizer_contract import (
 )
 from promptpotter.application.optimizers.round_values import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode, candidate_delta
 from promptpotter.domain.phase_acts import Coupling
-from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
+from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, PipelineSchema
 from promptpotter.domain.pool import BlockPool, PoolEntry, asked
 from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.strict_model import StrictModel
@@ -122,6 +122,10 @@ class Mating(optimizer_contract.Proposer):
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.knobs_of(self.name, MatingKnobs).offspring
 
+    def new_text_in(self, selected: SelectedOptimizer, node: PipelineNode) -> list[str]:
+        knobs = selected.knobs_of(self.name, MatingKnobs)
+        return node.open_prompt_fields if knobs.offspring and knobs.donor_from == "block_pool" else []
+
     async def propose(self, ctx: NodeContext, proposals: Proposals) -> Proposals:
         knobs = ctx.knobs(MatingKnobs)
         if knobs.offspring == 0:
@@ -129,9 +133,9 @@ class Mating(optimizer_contract.Proposer):
         lineage = ctx.read(Lineage)
         lays = knobs.donor_from == "block_pool" and knobs.left_empty < 1
         mains = [lineage.origin] if lays else list(lineage.population)
-        donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
+        donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured())
 
-        levels = lineage.lift_levels
+        levels = lineage.lift_levels()
 
         def rank(individual: OptSearchPoint) -> tuple[bool, float]:
             level = levels.get(individual.id)
@@ -193,18 +197,14 @@ def drawn_blocks(
 
 
 def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
-    """The loci the donor can give the main: each the two differ on, shots left to
-    `shot_crossover`, and of the config loci those the donor sets and a search may move: a key the
-    fold laid (a model's route) follows its model; no prompt that drops a name its backend fills."""
-    first, second = cross.main.loci(), cross.donor.loci()
+    """The loci the donor can give the main: each it holds otherwise, so a child holds every element of its main;
+    shots left to `shot_crossover`, and of the config loci those a search may move: a key the fold laid (a model's
+    route) follows its model; no prompt that drops a name its backend fills."""
+    first, moved = cross.main.loci(), candidate_delta(cross.donor, cross.main)
     movable = schema.node_param_keys()
     return [
-        locus
-        for locus in dict.fromkeys((*first, *second))
-        if (kind := schema.locus_kind(*locus)) != "shots"
-        and first.get(locus) != second.get(locus)
-        and (kind != "config" or (locus in second and locus.key in movable.get(locus.node, ())))
-        and not (kind == "prompt" and schema.drops_name(locus.node, first.get(locus), second.get(locus)))
+        *(at for at, text in moved.prompt.items() if text and not schema.drops_name(at.node, first.get(at), text)),
+        *(at for at, v in moved.params.items() if v is not None and at.key in movable.get(at.node, ())),
     ]
 
 
