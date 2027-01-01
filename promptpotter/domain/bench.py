@@ -14,7 +14,6 @@ from promptpotter.domain.paired_reading import (
     CellSetBasis,
     CellSetName,
     Estimate,
-    MeasuredLift,
     PairedReading,
     ReadingState,
     ReadPair,
@@ -420,22 +419,3 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
     else:
         return unread_bench(bench.state)
     return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)
-
-
-class BenchCurve(FrozenModel):
-    """A line's held-out curve: per budget round the standing selection's bench headline, and its area."""
-
-    state: ReadingState = Field(description="`read`, or the first unread pass's state, in the order they stood.")
-    origin: Estimate | None = Field(description="The origin's headline on its pass; null where it read nothing.")
-    levels: list[Estimate | None] = Field(
-        description="Per budget round, the standing selection's headline; null unread."
-    )
-    # Per row, the selection's grade averaged over rounds less the origin's: one paired t over rows all passes scored.
-    area: MeasuredLift | None = Field(description="Null exactly where `state` is not `read`; never adopting reads 0.")
-    rows: dict[str, list[float | None]] = Field(description="By `Sample.key`: origin's grade, then the selection's.")
-
-    @model_validator(mode="after")
-    def _area_where_read(self) -> Self:
-        if (self.area is None) is (self.state is ReadingState.READ):
-            raise ValueError("a curve holds its area exactly where it reads")
-        return self
