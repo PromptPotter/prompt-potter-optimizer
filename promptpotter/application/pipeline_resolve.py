@@ -47,6 +47,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.evaluator import BoundValue, Evaluator, ReplyRead
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
+from promptpotter.domain.money_admit import BackendCells, Send
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
@@ -103,7 +104,7 @@ from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_s
 from promptpotter.infrastructure.llm.model_catalogue import catalogue_files
 from promptpotter.infrastructure.llm.pricing import cache_path
 from promptpotter.infrastructure.llm.registry import default_routes, menu
-from promptpotter.infrastructure.llm.wallet import cell_places, start_keys
+from promptpotter.infrastructure.llm.wallet import cell_places, cells_paid_by, provider_send, start_keys
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE, declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
@@ -384,9 +385,7 @@ def laid_config(
     calls = [(n.name, declared_call(config, n)) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, config.keys, cell_places(connector, calls, stores.root.home))
     if fence is not None:
-        folded = fold_layers(
-            CAMPAIGN_RULE, free_tier_layers(config, folded, selected.manifest.nodes, schema, fence), under=folded
-        )
+        folded = fold_layers(CAMPAIGN_RULE, free_tier_layers(config, folded, schema, fence), under=folded)
         # The tier's is the operator's; any arm beneath it was judged above as its author's.
         config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
@@ -832,6 +831,15 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         replies=stores.evaluator_reuse.held,
     )
     return derived(("resolved", root, stores.base_dir, hop), lambda: res, of=home_files(root), sig=res)
+
+
+def sends_on(stores: Stores, res: Resolution) -> tuple[Send, ...]:
+    """What a run of *res* sends, and who pays each: what its cells send at each place, the cells as one
+    (`cells_paid_by`), then its optimizer's and graders' calls."""
+    keys, connector, places = res.cycle.config.keys, res.connector, res.cell_places(res.params)
+    cells = BackendCells(connector.name, cells_paid_by(stores, keys, places), connector.cells_priced)
+    keyed, called = ([provider_send(stores, keys, at, on) for at, on in at if on] for at in (places, res.called_places))
+    return tuple(dict.fromkeys((*keyed, cells, *called)))
 
 
 def _recorded_read(stores: Stores, hop: CycleHop) -> PipelineRead | FileUnreadableError:

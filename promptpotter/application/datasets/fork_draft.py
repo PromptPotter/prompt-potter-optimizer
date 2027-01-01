@@ -8,6 +8,8 @@ from promptpotter.application.datasets.draft_build import (
     DraftCampaignWire,
     DraftReopenResponse,
     ForkCut,
+    binding,
+    bounds_text,
     draft_wire,
     paying,
     reopened,
@@ -17,7 +19,6 @@ from promptpotter.application.datasets.draft_campaign import new_draft, owned_dr
 from promptpotter.application.datasets.draft_patch import laid_start
 from promptpotter.application.datasets.origin_readiness import OriginReadiness
 from promptpotter.application.intelligence.block_pool import pool_entries
-from promptpotter.application.jobs.launcher.admission import sends_on
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     cycle_config,
@@ -25,6 +26,7 @@ from promptpotter.application.pipeline_resolve import (
     drawn_partition,
     permitted_models,
     resolved,
+    sends_on,
     source_served,
     steer_verdict,
 )
@@ -193,7 +195,8 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
     at = stores.campaigns.campaign_cycle(cut.hop)
     forked = fork_lay(stores, at, cut)
     config, permitted, paid = forked.cycle.config, permitted_models(stores, at.campaign), paying(stores, forked)
-    rows = setup_rows(draft, config, below=config.evaluator, stated=None, paid_by=paid)
+    bound = binding(stores, draft, forked)
+    rows = setup_rows(draft, config, below=config.evaluator, stated=None, paid_by=paid, bound=bound)
     line, named = at.campaign.label or at.campaign.dataset_name, named_candidate(cut)
     if named is not None:
         arm = stores.campaigns.standing_rounds(at.hop, moment=None).at(named.round).arms[named.arm]
@@ -223,6 +226,7 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
         recap=f"A fork of {line}: PromptPotter will go on from round {cut.round}, the earlier rounds kept."
         if cut.keep_rounds
         else f"A fork of {line}: PromptPotter will start over beside it, from the prompt held here.",
+        bounds=bounds_text(draft, bound, paid),
         setup={SetupStep.SCORING: rows[SetupStep.SCORING], SetupStep.RUN: [paid, rows[SetupStep.RUN][1]]},
         graders=fitting_texts(forked.bank),
     )

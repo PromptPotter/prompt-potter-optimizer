@@ -32,8 +32,8 @@ export interface BesideOrigin {
   vsOrigin: PairwiseComparison | null;
 }
 
-// No searchpoint to read and a read with no config are one state: nothing measured.
-const nothing = <Empty>Nothing measured yet.</Empty>;
+// No searchpoint to read and a read with no config are one state: none measured whole, whatever cells it holds.
+const nothing = <Empty>No searchpoint is measured to its last cell yet.</Empty>;
 
 // THE reading of one searchpoint: its headline, signals, config and diff, facts, flips, cells, and its
 // verify and fork. Leader's body for the pick, a pin's detail for a pin, the Candidates pick's detail.

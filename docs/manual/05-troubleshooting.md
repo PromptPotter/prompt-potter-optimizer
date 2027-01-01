@@ -74,7 +74,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 **Why:** The core install is intentionally minimal. Optional features live under extras.
 
 **What to try:**
-- Install `[all]` if you haven't: `pip install -e ".[all]"`.
+- Install `[all]` if you haven't: `pip install "promptpotter[all]"`.
 - Or install just the extra the message names.
 
 Next: the reference folders, indexed in [`../README.md`](../README.md).

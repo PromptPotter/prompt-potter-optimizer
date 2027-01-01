@@ -724,7 +724,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
             status=campaign_status(stores, campaign),
             bench=bench,
-            bench_said=bench_said(bench, campaign_id),
+            bench_said=bench_said(bench),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
         ),
