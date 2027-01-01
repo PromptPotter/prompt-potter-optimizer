@@ -22,8 +22,6 @@ import { ForkPress } from "@/components/act/ForkPress";
 import { SamplesPane } from "@/components/measurements/SamplesPane";
 import { SubjectDiff } from "./SubjectDiff";
 import { SubjectFlips } from "./SubjectFlips";
-import { SubjectHeadline } from "./SubjectHeadline";
-import { SubjectSignals } from "./SubjectSignals";
 
 // What the searchpoint is read beside: the origin, its own evidence row and their pairing on shared cells.
 export interface BesideOrigin {
@@ -35,21 +33,19 @@ export interface BesideOrigin {
 // No searchpoint to read and a read with no config are one state: none measured whole, whatever cells it holds.
 const nothing = <Empty>No searchpoint is measured to its last cell yet.</Empty>;
 
-// THE reading of one searchpoint: its headline, signals, config and diff, facts, flips, cells, and its
-// verify and fork. Leader's body for the pick, a pin's detail for a pin, the Candidates pick's detail.
+// THE reading of one searchpoint: why it stands, its checks, flips, cells, its verify and fork, its config and diff.
+// Leader's body for the pick, a pin's detail for a pin, both under `ComparedFacts`; the Candidates pick's detail.
 export function SearchpointDocument({
   cycle,
   at,
   label,
   beside,
-  head,
 }: {
   // The cycle whose line serves the candidate, which its verify and fork are filed on.
   cycle: string | null;
   at: string | null;
   label: string;
   beside: BesideOrigin | null;
-  head?: ReactNode;
 }) {
   const { dash, read: dashRead } = useDashboard(cycle);
   const line = candidateOn(dash, at);
@@ -73,14 +69,8 @@ export function SearchpointDocument({
   return (
     <div className="stack-6">
       <FailureLine failure={failureOf(cellsRead)} lead={COPY_WITHOUT_CELLS} className="detail-note" />
-      {beside && <SubjectSignals origin={beside.origin} shown={shown} />}
-      <div className="subject-head">
-        <SubjectHeadline reading={reading} />
-        {head}
-        <CopyButton choices={copies} title={`Copy ${label}`} />
-      </div>
       {reading?.why && <p className="text-dim-sm">{reading.why}</p>}
-      <ArmFacts address={cycle} reading={reading} line={line} />
+      <ArmFacts address={cycle} reading={reading} line={line} compared={beside !== null} />
       {beside && (
         <SubjectFlips
           vsOrigin={beside.vsOrigin}
@@ -104,6 +94,7 @@ export function SearchpointDocument({
         >
           Steer &amp; fork
         </ForkPress>
+        <CopyButton choices={copies} title={`Copy ${label}`} />
       </div>
       {cells && (
         <div className="inspector-samples">
@@ -130,10 +121,13 @@ function ArmFacts({
   address,
   reading,
   line,
+  compared,
 }: {
   address: string;
   reading: ArmReading | null;
   line: Candidate;
+  // `ComparedFacts` names it and says its level, its test set's once read.
+  compared: boolean;
 }) {
   const parts = useCycleAt(address)?.facts.graded_parts;
   if (reading === null) return null;
@@ -143,10 +137,11 @@ function ArmFacts({
   const overAdopted = reading.vs_reference_name;
   return (
     <div className="inspector-body">
-      <Fact k="label" v={reading.arm.label} />
-      {fitness != null && (
+      {!compared && <Fact k="label" v={reading.arm.label} />}
+      {!compared && fitness != null && (
         <Fact
           k={parts?.fitness ?? PLACEHOLDER}
+          hint={reading.samples.count?.detail}
           v={
             <>
               <EstimateText estimate={fitness} />
@@ -158,7 +153,7 @@ function ArmFacts({
       <CheckFact k="verify" check={line.verify} hint="On training questions its rounds never measured." />
       <CheckFact
         k="test set"
-        check={line.bench}
+        check={compared && line.bench?.state === "done" ? null : line.bench}
         hint="This same searchpoint on the test set, which no round of the search ever read, so no candidate was chosen on it. Other questions than the level above, so the two are not differenced. Its lift is against the start, not the adopted."
       />
       {paired != null && overAdopted != null && (
@@ -228,7 +223,7 @@ function onPanel({ scored, count }: ArmReading["samples"]): string {
   return ` on ${count?.value ?? scored} round cells`;
 }
 
-function Fact({ k, v, hint }: { k: string; v: ReactNode; hint?: string }) {
+function Fact({ k, v, hint }: { k: string; v: ReactNode; hint?: string | null | undefined }) {
   return (
     <div className="inspector-row">
       <span className="inspector-key">{k}</span>

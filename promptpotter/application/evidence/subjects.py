@@ -12,7 +12,6 @@ from promptpotter.domain.cycle_paths import SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.worded import Worded
@@ -80,14 +79,15 @@ class RootRead:
         return Side(self.place.root_content_hash, treatment, drawn.dataset_hash)
 
 
-class CellMean(StrictModel):
-    """One side channel's mean over a point's cells, worded once for every reader."""
+class SubjectFact(StrictModel):
+    """One thing a subject is or took, worded once: two subjects differ in it where their texts do."""
 
-    key: str = Field(description="The channel, for code to pair two points' means on.")
+    key: str = Field(description="What code pairs two subjects' facts on.")
     label: str
-    value: float
-    text: str = Field(description="`value` in the channel's unit.")
-    lead: bool = Field(description="Shown in the lead row, above the rest.")
+    text: str
+    value: float | None = Field(default=None, description="The number of a fact less of which is better; else null.")
+    hint: str = Field(default="", description="What it means, the same for every subject of a read.")
+    open: bool | None = Field(default=None, description="Whether its optimizer may change it; null on no setting.")
 
 
 class SubjectMask(StrictModel):
@@ -149,7 +149,6 @@ class SubjectCycle(StrictModel):
     dataset_hash: str
     dataset_name: str
     instrument_id: str
-    rounds_scored: int
 
 
 class SubjectReading(StrictModel):
@@ -174,18 +173,12 @@ class SubjectReading(StrictModel):
     expected_samples: int | None = Field(
         description="The walk's sized cell count, `n_cells`' denominator; null pre-cell."
     )
-    # `None` where the point carries no score report — never 0, which means "it earned every cell".
-    cached_samples: int | None
     # The point's own rows on the scale its cycle's last close read the series on: the absence where that scale carries
     # none of its scored cells; null off a scale, or with no scored cell.
     ability: AbilityReading | UnreadAbility | None
     round: int
-    spend_to_round: BilledSpend | None = Field(
-        description="Its cycle's bill through `round`: each round's bill, a round that filed none counted only where "
-        "every candidate of it sent nothing; null where any round to it is unknown."
-    )
-    cell_means: list[CellMean] = Field(
-        description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."
+    facts: list[SubjectFact] = Field(
+        description="Its pipeline, its figures, its run, then its settings, as shown; an unknown one is absent, never 0."
     )
     values: dict[str, float]
     estimate: Estimate | None

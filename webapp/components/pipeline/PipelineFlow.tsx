@@ -445,6 +445,8 @@ interface PipelineFlowProps {
   nested?: ReactNode;
   tone: "accent" | "neutral";
   bare?: boolean;
+  // One line of text high, its ends in a word each.
+  small?: boolean;
 }
 
 function FlowEnd({ icon, lbl, val }: { icon: ReactNode; lbl: string; val: string }) {
@@ -461,7 +463,7 @@ function FlowEnd({ icon, lbl, val }: { icon: ReactNode; lbl: string; val: string
   );
 }
 
-export function PipelineFlow({ layer, inspector, nested, tone, bare = false }: PipelineFlowProps) {
+export function PipelineFlow({ layer, inspector, nested, tone, bare = false, small = false }: PipelineFlowProps) {
   const view = layer.pipeline?.view;
   const { dash, isLive } = useViewedDashboard();
   // The input IS the query in flight, when the run names one.
@@ -473,13 +475,20 @@ export function PipelineFlow({ layer, inspector, nested, tone, bare = false }: P
         view == null || interior.length === 0 ? (
           <PipelineNone />
         ) : (
-          <PipelineBox view={view} layer={layer} compact={nested != null} />
+          <PipelineBox view={view} layer={layer} compact={nested != null || small} />
         )
       }
     </ReadState>
   );
 
   if (bare) return box;
+  if (small) {
+    return (
+      <div className="wf-small">
+        in <span aria-hidden="true">→</span> {box} <span aria-hidden="true">→</span> out
+      </div>
+    );
+  }
 
   return (
     <div className="wf-hero-flow">

@@ -1,25 +1,27 @@
 /* In the Leader's header row: the button, its failure under it. */
 .bench-grade{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-4);font-size:var(--text-sm);font-weight:400}
 .bench-grade:empty{display:none}
-/* Lower is better for every row, so `is-lower` is the win. */
-.subject-signals{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-8) var(--space-12)}
-.subject-signals > dl{flex:1 1 240px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--space-4) var(--space-24)}
-.subject-signal{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-12);min-width:0}
-.subject-signal > dt{font-size:var(--text-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-secondary);white-space:nowrap}
-.subject-signal > dd{font-family:var(--font-mono);font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--color-text-secondary)}
-.subject-signal.is-lead > dd{color:var(--color-text-primary)}
-.subject-signal-arrow{margin:0 var(--space-6);color:var(--color-text-secondary)}
-.subject-signal-now.is-lower{color:var(--color-success)}
-.subject-signal-now.is-higher{color:var(--color-warn)}
+/* The compared prompts (`ComparedFacts.tsx`): one grid for what they share and what differs, so every value has one
+   left edge. Where the columns outgrow the pane they scroll alone: a label and a shared value stay. */
+.facts-box{--facts-label:7.5rem;container-type:inline-size;margin-bottom:var(--space-8);padding-bottom:var(--space-8);border-bottom:1px solid var(--color-border)}
+.facts{display:grid;grid-template-columns:var(--facts-label) repeat(var(--compared),max-content) minmax(0,1fr);gap:var(--space-4) var(--space-12);align-items:center;padding-bottom:var(--space-4);overflow-x:auto}
+.facts > dl,.facts-line{display:contents}
+.facts > h3{grid-column:1/-1;position:sticky;left:0;justify-self:start}
+.facts dt,.facts-line > h3{grid-column:1;position:sticky;left:0;z-index:1;align-self:stretch;display:flex;align-items:center;background:var(--color-background-tertiary)}
+.facts dt{letter-spacing:.06em}
+.facts dd{display:flex;align-items:center;gap:var(--space-6);font-family:var(--font-mono);font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
+.facts .facts-shared{grid-column:2/-1;position:sticky;left:calc(var(--facts-label) + var(--space-12));justify-self:start;max-width:calc(100cqw - var(--facts-label) - var(--space-12));white-space:normal;overflow-wrap:anywhere}
+.facts > hr{grid-column:1/-1;width:100%;margin:var(--space-4) 0;border:0;border-top:1px solid var(--color-border)}
+.facts-head{display:flex;align-items:center;gap:var(--space-6);font-size:var(--text-sm);font-weight:600}
+.facts .quiet-btn{font-family:inherit}
+.facts-head > .ellipsis{max-width:24ch;font:inherit;color:var(--color-text-primary)}
+.facts-arrow{font-family:var(--font-mono);font-weight:400;color:var(--color-text-secondary)}
+.facts .is-lower{color:var(--color-success)}
+.facts .is-higher{color:var(--color-warn)}
 .subject-head{display:flex;align-items:center;gap:var(--space-8);flex-wrap:wrap;min-height:20px}
 .subject-head>*{flex:0 0 auto}
 
-.subject-headline{flex:0 1 auto;margin:0;margin-right:auto;display:flex;align-items:baseline;gap:var(--space-4);flex-wrap:nowrap;min-width:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
-.subject-headline-acc{font-family:var(--font-mono);color:var(--color-text-primary)}
-.subject-headline-acc,.subject-flip-line{text-decoration:underline dotted var(--color-border);text-underline-offset:3px}
-.subject-lift-card{--hovercard-max-w:280px}
-.subject-lift-note{font-size:var(--text-xs);line-height:1.45;color:var(--color-text-secondary)}
-.subject-lift-note+.subject-lift-note{margin-top:var(--space-4)}
+.subject-flip-line{text-decoration:underline dotted var(--color-border);text-underline-offset:3px}
 
 .subject-facts{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-4);font-size:var(--text-xs);line-height:1.6;color:var(--color-text-secondary)}
 .subject-fact-note{margin:0;white-space:pre-wrap}
@@ -33,10 +35,8 @@
 .subject-flip-line.is-lost strong{color:var(--color-danger)}
 .subject-flip-card{--hovercard-max-w:340px;--hovercard-max-h:280px}
 
-/* Leader's roster and its Evidence detail (`EvidenceDetail.tsx`, `LeaderRoster.tsx`). */
+/* Leader's Evidence detail (`EvidenceDetail.tsx`). */
 .ev-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:baseline}
-/* Beside its swatch, cut inside its own column. */
-.ev-subject{display:inline-block;max-width:calc(100% - 10px - 1ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .ev-detail{display:flex;flex-direction:column;gap:var(--space-16);min-width:0}
 .ev-title{margin:0;margin-right:auto;font-size:var(--text-base);font-weight:600}
 .ev-badges{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6)}

@@ -48,10 +48,10 @@ from promptpotter.application.evidence.metric_catalogue import (
     resolve_metric,
 )
 from promptpotter.application.evidence.subjects import (
-    CellMean,
     RootRead,
     Side,
     SubjectCycle,
+    SubjectFact,
     SubjectMask,
     SubjectReading,
     WinnerChainPoint,
@@ -61,7 +61,7 @@ from promptpotter.application.hierarchy_listing import FoldedLogs, account_versi
 from promptpotter.application.initialization.roots import root_name
 from promptpotter.application.mask.divergence import ReplayMismatch, measured_instead, replay_all_mismatches
 from promptpotter.application.mask.load import load_mask_record
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, refuse_reply_read
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, reads_as_filed
@@ -71,16 +71,18 @@ from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath, Subject, parse_pool, validate_path_component
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, StandingRounds
 from promptpotter.domain.narration import StandingArm
-from promptpotter.domain.opt_search_point import loci_text
+from promptpotter.domain.opt_search_point import Locus, loci_text
 from promptpotter.domain.paired_reading import ArmName, Measurand, PairedReading, ReadingState, instrument_of
+from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.read_inputs import MEASURAND
+from promptpotter.domain.round_ending import GOAL_AXIS_INFO
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.spend import LineKey, Spend
-from promptpotter.domain.spend_rows import BilledSpend
+from promptpotter.domain.spend_rows import SpendRow
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.units import MeasurandUnit, level_text
+from promptpotter.domain.units import MeasurandUnit, level_text, numbered
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
 from promptpotter.infrastructure.store.lines import derived
@@ -343,8 +345,10 @@ class _SubjectRead(NamedTuple):
     cycle: SubjectCycle
     # The fit the last close read its series on, so every subject of the cycle levels on one scale.
     scale: JudgingRuler | None
-    # The bill through the point's round; unknown where any round to it is (`_spend_to_round`).
-    spend_to_round: BilledSpend | None
+    # What its run is and took, its pipeline first: none of it a figure of the point's own cells.
+    run: list[SubjectFact]
+    # Every row of its run's test set is asked of it.
+    tested: bool
     # Its run was graded by another formula than its campaign's, which grades it here.
     regraded: bool
 
@@ -436,12 +440,15 @@ def subject_evidence(
     measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
     # Its map is the grader's, and a part the metric reads weighs its cells by its own origin's rows.
     anchored = {key for key, found in reads.items() if not reads_as_filed(found.head.point.sheet.evaluator, measurand)}
+    # One set of questions for every figure: the test set once each was asked it, the training questions until then.
+    tested = all(found.tested for found in reads.values())
     rows = [
         _reading_row(
             answering[key],
             wanted[key],
             found,
             compiled,
+            tested=tested,
             read_as_graded=key not in anchored,
             metric=spec_metric,
             include_winner_chain=include_winner_chain,
@@ -603,7 +610,7 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
     if head is None:
         return None
-    root, basis = at.root, _cycle_basis(at.root.stores, at.at, head.point.round)
+    root, basis = at.root, _cycle_basis(at.root.stores, at.at, head.point)
     regraded = resolved(root.stores, at.at).grading_id(root.campaign.root_content_hash) != root.grading_id
     return _SubjectRead(head, cell_channels(head.point.sheet), *basis, regraded)
 
@@ -735,31 +742,87 @@ class _SideChannel(NamedTuple):
     label: str
     # `None` reads in characters, a unit no measurand takes.
     unit: MeasurandUnit | None
-    lead: bool
+    per: int
+    hint: str
 
 
-# In display order.
+# In display order, each read as its mean over the questions asked.
 SIDE_CHANNELS: dict[str, _SideChannel] = {
-    "target_prompt_chars": _SideChannel("prompt length", None, lead=True),
-    "latency": _SideChannel("avg time / cell", "seconds", lead=True),
-    "cost": _SideChannel("avg cost / cell", "usd", lead=False),
-    "tokens": _SideChannel("avg tokens / cell", "tokens", lead=False),
+    "cost": _SideChannel("Price of 1,000", "usd", 1000, "What 1,000 answers cost."),
+    "latency": _SideChannel("Time", "seconds", 1, "What an answer took, as measured when it was first asked."),
+    "tokens": _SideChannel("Tokens", "tokens", 1, "What an answer took, read and written."),
+    "target_prompt_chars": _SideChannel("Prompt length", None, 1, "The prompt as sent, its question in it."),
 }
+# A prompt, a description and a nested value are no setting one line can print.
+_ONE_LINE = frozenset({"model", "enum", "number", "bool", "string"})
+_TESTED = "On the test set, which no round of the search ever read, so no candidate was chosen on it."
+_TRAINED = "On the training questions it measured, never the final result."
 
 
-def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
-    means: list[CellMean] = []
-    for channel, side in SIDE_CHANNELS.items():
-        if carried := [cell[channel] for cell in channels.values() if channel in cell]:
-            mean = sum(carried) / len(carried)
+def _figures(
+    found: _SubjectRead, compiled: CompiledExpression, metric: MetricSpec, *, tested: bool, graded: bool
+) -> list[SubjectFact]:
+    """What a point's cells read, on its test rows where *tested*; a figure no cell carries is left out."""
+    point, facts = found.head.point, list[SubjectFact]()
+    sheet = point.bench if tested else point.sheet
+    label = GOAL_AXIS_INFO["right"].title if metric.key == MEASURAND and metric.binary else metric.label
+    level = merge_cells(compiled.cells(sheet), metric) if graded else None
+    if level is not None:
+        mark = "" if tested else " estimate" if point.concluded else " so far"
+        said = _TESTED if tested else _TRAINED
+        facts.append(SubjectFact(key="level", label=label, text=f"{level.point}{mark}", hint=said))
+        if level.band is not None:
+            facts.append(SubjectFact(key="band", label="Range", text=level.band, hint="Its 95% interval."))
+    if graded and found.tested and not tested and (held := merge_cells(compiled.cells(point.bench), metric)):
+        facts.append(SubjectFact(key="test", label="Test set", text=held.text, hint=_TESTED))
+    channels = cell_channels(sheet).values()
+    for key, side in SIDE_CHANNELS.items():
+        if carried := [cell[key] for cell in channels if key in cell]:
+            mean = side.per * sum(carried) / len(carried)
             text = f"{round(mean):,} chars" if side.unit is None else level_text(mean, side.unit)
-            means.append(CellMean(key=channel, label=side.label, value=mean, text=text, lead=side.lead))
-    return means
+            facts.append(SubjectFact(key=key, label=side.label, text=text, value=mean, hint=side.hint))
+    asked = numbered(len(sheet), "test question" if tested else "training question")
+    return [*facts, SubjectFact(key="questions", label="Questions", text=asked)]
+
+
+def _run_facts(
+    res: Resolution, point: _ChainPoint, *, dataset: str, rounds: int, spent: Spend[LineKey] | None
+) -> list[SubjectFact]:
+    """What its run is, then each setting *point* ran on, as its run's config rows name and lock it."""
+    config, chain = res.cycle.config, res.schema.nodes
+    optimizer = " · ".join(filter(None, (config.optimization.optimizer, res.optimizer.model())))
+    facts = [
+        SubjectFact(key="pipeline", label="Pipeline", text=" → ".join(node.name for node in chain)),
+        SubjectFact(key="dataset", label="Dataset", text=dataset),
+        SubjectFact(key="goal", label="Goal", text=config.goal.said),
+        SubjectFact(key="optimizer", label="Optimizer", text=optimizer, hint="What writes its prompts, and the model."),
+        SubjectFact(key="rounds", label="Rounds", text=str(rounds), hint="The rounds its run has closed."),
+    ]
+    if spent is not None:
+        bill = SpendRow.of(spent).billed_usd_text
+        facts.append(SubjectFact(key="spent", label="Spent", text=bill, hint="Its run's bill through its round."))
+    if isinstance(state := point.arm.state, Proposed | None):
+        return facts
+    laid = PipelineParams.model_validate(state.resolved_params).laid_nodes
+    for name, rows in res.schema.node_config_schema(steer_bound=False, laid=res.param_fold).items():
+        for row in rows:
+            at = Locus(name, row.key)
+            if row.kind in _ONE_LINE and (value := laid.get(name, {}).get(row.key)) is not None:
+                facts.append(
+                    SubjectFact(
+                        key=at.name,
+                        label=(row.key if len(chain) == 1 else f"{name} · {row.key}").replace("_", " "),
+                        text=loci_text({at: value})[at.name],
+                        hint=row.summary,
+                        open=bool(row.movable_by),
+                    )
+                )
+    return facts
 
 
 def _spend_to_round(
     stores: Stores, hop: CycleHop, by_round: Mapping[int, Spend[LineKey]], rnd: int
-) -> BilledSpend | None:
+) -> Spend[LineKey] | None:
     """The bill through round *rnd*: each round's spend, a round none covers adding nothing only where every
     candidate of it is served the empty bill under the dashboard's own rule (`DashboardCandidate.bill`); else unknown."""
     unread = [r for r in range(rnd + 1) if r not in by_round]
@@ -770,27 +833,34 @@ def _spend_to_round(
         rows = [row for row in dashboard.line if row.reading.arm.round in unread]
         if any(row.bill(None, dashboard.checks) is None for row in rows):
             return None
-    return BilledSpend.of(Spend.sum(by_round[r] for r in range(rnd + 1) if r in by_round))
+    return Spend.sum(by_round[r] for r in range(rnd + 1) if r in by_round)
 
 
 def _cycle_basis(
-    stores: Stores, at: CampaignCycle, rnd: int
-) -> tuple[SubjectCycle, JudgingRuler | None, BilledSpend | None]:
+    stores: Stores, at: CampaignCycle, point: _ChainPoint
+) -> tuple[SubjectCycle, JudgingRuler | None, list[SubjectFact], bool]:
     hop = at.hop
     scanned = stores.campaigns.standing_rounds(hop, moment=None)
     standing, series = scanned.rounds, scanned.level_series
     spent = stores.campaigns.spend(hop, LEDGER_SPEND)
     drawn = drawn_partition(stores.campaigns, hop)
-    opt = cycle_config(stores, at).config.optimization
-    scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=opt.elimination_n_min)
+    res = resolved(stores, at)
+    n_min = res.cycle.config.optimization.elimination_n_min
+    scale = None if series is None else restamped(stores.ruler, series.stamp, n_min=n_min)
     cycle = SubjectCycle(
         address=stores.campaigns.subject(hop).address,
         dataset_hash=drawn.dataset_hash,
         dataset_name=at.campaign.dataset_name,
         instrument_id=instrument_of(drawn.cell_identity),
-        rounds_scored=closed_after_origin(list(standing)),
     )
-    return cycle, scale, _spend_to_round(stores, hop, spent.by_round, rnd)
+    run = _run_facts(
+        res,
+        point,
+        dataset=at.campaign.dataset_name,
+        rounds=closed_after_origin(list(standing)),
+        spent=_spend_to_round(stores, hop, spent.by_round, point.round),
+    )
+    return cycle, scale, run, 0 < len(drawn.bench_ids) <= len(point.bench)
 
 
 def _reading_row(
@@ -799,12 +869,14 @@ def _reading_row(
     read: _SubjectRead,
     compiled: CompiledExpression,
     *,
+    tested: bool,
     read_as_graded: bool,
     metric: MetricSpec,
     include_winner_chain: bool,
 ) -> SubjectReading:
-    head, channels = read.head, read.channels
+    head = read.head
     values = compiled.cells(head.point.sheet) if read_as_graded else {}
+    pipeline, *run = read.run
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     return SubjectReading(
@@ -833,11 +905,9 @@ def _reading_row(
         ),
         status=state.state,
         expected_samples=None if isinstance(state, Proposed) else state.expected_samples,
-        cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,
         ability=None if read.scale is None else read.scale.frontier(head.point.sheet),
         round=head.point.round,
-        spend_to_round=read.spend_to_round,
-        cell_means=_cell_means(channels),
+        facts=[pipeline, *_figures(read, compiled, metric, tested=tested, graded=read_as_graded), *run],
         values=values,
         estimate=merge_cells(values, metric),
         n_cells=len(values) or None,

@@ -55,6 +55,8 @@ export const IconDownload = glyph(1.7, <path d="M12 4v11M7 10l5 5 5-5M5 20h14" /
 
 export const IconClose = glyph(1.7, <path d="M6 6l12 12M18 6 6 18" />, 16);
 
+export const IconLock = glyph(1.7, <path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" />, 12);
+
 export const IconBroom = glyph(1.7, <path d="M15 4l5 5M13 6l5 5-6.5 6.5a3 3 0 0 1-2 .9L4 19l.6-5.5a3 3 0 0 1 .9-2z" />, 15);
 
 export const IconSliders = glyph(2, <path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" />, 14);

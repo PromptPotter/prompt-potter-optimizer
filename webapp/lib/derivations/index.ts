@@ -13,4 +13,5 @@ export * from "./sample-set";
 export * from "./sample-trajectory";
 export * from "./search-point";
 export * from "./spend";
+export * from "./subject-facts";
 export * from "./time-ray";

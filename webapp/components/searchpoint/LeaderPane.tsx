@@ -12,9 +12,9 @@ import { NONE_VIEWED, setViewKeys, useViewed } from "@/lib/state/workspace";
 import { readyData } from "@/lib/hooks/useRead";
 import { ActButton } from "@/components/act/ActMenu";
 import { OuterSignalPanel } from "@/components/dashboard/scoring/OuterSignalPanel";
+import { ComparedFacts } from "./ComparedFacts";
 import { EvidenceDetail } from "./EvidenceDetail";
 import type { EvidenceView } from "./EvidenceCharts";
-import { LeaderRoster } from "./LeaderRoster";
 import { RoundFacts } from "./RoundFacts";
 import { SearchpointDocument } from "./SearchpointDocument";
 import { WinnerStanding } from "./WinnerStanding";
@@ -51,6 +51,14 @@ export function LeaderPane() {
     <Pane
       toolbar={
         <>
+          {subject.options.length > 1 && (
+            <SegmentedControl<ObserveState>
+              options={subject.options}
+              value={subject.state}
+              onChange={(observe) => setViewKeys({ observe })}
+              ariaLabel="Which searchpoint to show"
+            />
+          )}
           <span className="bench-grade">
             <ActButton act={cycle?.acts.find((act) => act.kind === "final-test")} subject={viewed?.address ?? null} />
           </span>
@@ -105,25 +113,15 @@ export function LeaderPane() {
             : null
       }
     >
+      <ComparedFacts leader={leader} onRead={(pin) => setOpen({ pin })} />
       <SearchpointDocument
         cycle={viewed?.address ?? null}
         at={point}
         label={subject.title}
         beside={leader}
-        head={
-          subject.options.length > 1 ? (
-            <SegmentedControl<ObserveState>
-              options={subject.options}
-              value={subject.state}
-              onChange={(observe) => setViewKeys({ observe })}
-              ariaLabel="Which searchpoint to show"
-            />
-          ) : null
-        }
       />
       {subject.state === "best" && standing ? <WinnerStanding standing={standing} /> : null}
       <RoundFacts reading={subject.reading} />
-      <LeaderRoster leader={leader} onRead={(pin) => setOpen({ pin })} />
       {viewed !== null && viewed.root === viewed.address && rootSelfOpt && <OuterSignalPanel />}
     </Pane>
   );
