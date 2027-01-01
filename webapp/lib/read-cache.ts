@@ -93,24 +93,21 @@ interface Slot {
 
 const IDLE: ReadResult<never> = { status: "idle" };
 
-// A subject's version only moves forward within its serving process; another is a restart, never older.
-function ahead(version: FeedVersion, held: FeedVersion): boolean {
-  return version.process !== held.process || version.n > held.n;
-}
-
 function finished(slot: Slot): boolean {
   return slot.entry !== null && descriptorOf(slot).final?.(slot.entry.data) === true;
 }
 
 // The one rule of what a move re-asks: an answer that stood on nothing known is behind every move, one that
-// said its versions only behind a subject it named, and a final one behind none.
+// said its versions only behind a subject it named, or any of another serving process (a restart, which counts what is
+// asked of it alone), and a final one behind none.
 function behind(slot: Slot, produced: Iterable<[string, FeedVersion]>): boolean {
   if (finished(slot)) return false;
-  return [...produced].some(([subject, version]) => {
-    if (slot.stood === null) return true;
-    const held = slot.stood[subject];
-    return held !== undefined && ahead(version, held);
-  });
+  const stood = slot.stood && Object.entries(slot.stood);
+  return [...produced].some(
+    ([subject, { process, n }]) =>
+      stood === null ||
+      stood.some(([name, held]) => process !== held.process || (name === subject && n > held.n)),
+  );
 }
 
 // What an answer composed of *parts* stood on: each subject at the oldest version a part named it at, and

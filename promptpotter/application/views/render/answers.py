@@ -151,7 +151,7 @@ def dashboard(
             lines += [f"  {r.arm.label}: {r.why}" for r in closed if r.why is not None]
         if dash.rounds and (ran := dash.rounds[-1].rows_ran) is not None:
             lines.append(f"round {dash.rounds[-1].round} rows {ROWS_RAN_LABELS[ran]}")
-        if (live := dash.round_axis.live) is not None:
+        if (live := dash.live_round) is not None:
             lines += [f"round {live} in flight", *arm_spend_lines(live, dash.line, "no bill read")]
     if dash.stop is not None:
         lines.append(dash.stop.said)

@@ -5,7 +5,7 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.application.bench.line import bench_rows, cycle_bench, line_launches, line_passes
+from promptpotter.application.bench.line import bench_rows, cycle_bench, line_passes
 from promptpotter.application.command_reading import CampaignRoots, roots_read
 from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
@@ -28,7 +28,7 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import DeterminismClamp, StoppingRule
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
+from promptpotter.domain.cycle_state import ARM_ACTS, LAUNCH_CLOCKS, LINE_SPEND, ORIGIN_PAIRINGS
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.pipeline_params import CellIdentity
@@ -669,7 +669,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     electing = None if pick is None else rounds.get(pick.round)
     election = None if electing is None else electing.election
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
-    launches = line_launches(stores, campaign)
+    launches = stores.campaigns.read(campaign.root_hop, LAUNCH_CLOCKS)
     cost = stores.campaigns.spend(campaign.root_hop, LINE_SPEND) if launches else None
     windows = [
         (start, end)

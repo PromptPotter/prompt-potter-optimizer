@@ -2,6 +2,7 @@ import { API, door, noteServedContract } from "@/lib/api/client";
 import { READ_ROUTES, type FeedVersion, type StampedEnvelope, type StampedFeedFrame } from "@/lib/api/types";
 import { RECONNECT_POLL_MS } from "@/lib/cadence";
 import { reportIncident } from "@/lib/diagnostics";
+import { createModuleStore } from "@/lib/state/module-store";
 
 type Frame = StampedFeedFrame | StampedEnvelope;
 
@@ -13,7 +14,6 @@ function stamped(raw: unknown): raw is Frame {
 interface Followed {
   address: string;
   line(env: StampedEnvelope): void;
-  connected(up: boolean): void;
   // The newest line's `sequence`, sent back as read.
   since: number | null;
 }
@@ -27,6 +27,9 @@ let stood: FeedVersion | null = null;
 let followed: Followed | null = null;
 let es: EventSource | null = null;
 let beat: ReturnType<typeof setTimeout> | undefined;
+// Whether it is open, and whether its last reopen was answered by none: from there on the page may be behind.
+const stream = createModuleStore({ open: false, lost: false });
+export const useStream = stream.useStore;
 
 function url(): string {
   const query = new URLSearchParams();
@@ -48,7 +51,7 @@ function read(frame: Frame): void {
 
 function open(): void {
   es = new EventSource(url(), { withCredentials: true });
-  es.onopen = () => followed?.connected(true);
+  es.onopen = () => stream.set({ open: true, lost: false });
   es.onmessage = (ev: MessageEvent<string>) => {
     let frame: unknown;
     try {
@@ -65,7 +68,10 @@ function open(): void {
     noteServedContract(frame.contract);
     read(frame);
   };
-  es.onerror = () => move(RECONNECT_POLL_MS);
+  es.onerror = () => {
+    if (!stream.get().open) stream.set({ lost: true });
+    move(RECONNECT_POLL_MS);
+  };
 }
 
 // Closed now and opened once after: one pane letting go as the next takes hold is one request.
@@ -73,7 +79,7 @@ function move(after = 0): void {
   clearTimeout(beat);
   es?.close();
   es = null;
-  followed?.connected(false);
+  stream.set({ open: false });
   if (onMoved === null || !door.streams() || (typeof document !== "undefined" && document.hidden)) return;
   beat = setTimeout(open, after);
 }
@@ -84,6 +90,7 @@ if (typeof document !== "undefined") document.addEventListener("visibilitychange
 export function followFeed(moved: typeof onMoved): void {
   onMoved = moved;
   stood = null;
+  stream.set({ lost: false });
   move();
 }
 

@@ -1,7 +1,7 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
-import { commands, mintCommandId, read } from "@/lib/api";
+import { commands, read } from "@/lib/api";
 import type { Act, BrowserKind } from "@/lib/api/types";
-import { useCommand } from "@/lib/hooks/useCommand";
+import type { CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import {
@@ -51,45 +51,49 @@ interface Host {
   onStarted?: (cycle: string) => void;
 }
 
-/** THE sender of a served act, with its dialog. A press is the act's it was made on: another act paints no Stop and
- * no answer of it. */
+/** THE sender of a served act, with its dialog, which stands until its press lands: a refusal is said in it, and a
+ * second press meets the first. An answer is the act's it was made on: another act paints none of it. */
 function useActs({ subject, onRemoved, onStarted }: Host) {
   const launch = useLaunch<Act["kind"]>("act", subject, onStarted);
-  const stopping = useCommand<"cancel">("cancel", subject);
   // The dialog is the subject's it was pressed on: another subject reads it closed.
   const [open, setOpen] = useState<{ act: Act; on: string | null } | null>(null);
-  const [pressed, setPressed] = useState<{ on: string; id: string; going: boolean; said?: string | undefined } | null>(null);
+  const [landed, setLanded] = useState<{ on: string; said: string | undefined } | null>(null);
   const send = (act: Act, body: Body) => {
-    setOpen(null);
-    const id = mintCommandId();
-    const post = commands[act.kind as BrowserKind] as (
-      sent: never,
-      id: string,
-    ) => Promise<{ command_id: string; said?: string }>;
-    const mine = (now: Partial<NonNullable<typeof pressed>>) => setPressed((p) => (p?.id === id ? { ...p, ...now } : p));
-    setPressed({ on: JSON.stringify([act.kind, act.sends]), id, going: true });
-    void launch
-      .send(act.kind, () => post(body as never, id), ({ said }) => {
-        mine({ said });
-        if (act.removes) onRemoved?.();
-      })
-      .finally(() => mine({ going: false }));
+    const post = commands[act.kind as BrowserKind] as (sent: never) => Promise<{ command_id: string; said?: string }>;
+    setLanded(null);
+    void launch.send(act.kind, () => post(body as never), ({ said }) => {
+      setOpen(null);
+      setLanded({ on: JSON.stringify([act.kind, act.sends]), said });
+      if (act.removes) onRemoved?.();
+    });
   };
+  const asking = open?.on === subject ? open.act : null;
+  const busy = launch.sending !== null || launch.waiting;
   return {
-    busy: launch.sending !== null || launch.waiting,
-    failure: launch.failure,
-    stopping,
+    busy,
+    failure: asking ? null : launch.failure,
+    clear: launch.clear,
     press: (act: Act, answers: Answers = {}) => (act.title === null ? send(act, bodyOf(act, answers)) : setOpen({ act, on: subject })),
-    pressOn: (act: Act) => (pressed?.on === JSON.stringify([act.kind, act.sends]) ? pressed : null),
-    dialog: open?.on === subject && (
-      <ActDialog act={open.act} onClose={() => setOpen(null)} onSend={(body) => send(open.act, body)} />
+    saidOf: (act: Act) => (landed?.on === JSON.stringify([act.kind, act.sends]) ? landed.said : undefined),
+    dialog: asking && (
+      <ActDialog
+        act={asking}
+        subject={subject}
+        busy={busy}
+        failure={launch.failure}
+        onClose={() => {
+          launch.clear();
+          setOpen(null);
+        }}
+        onSend={(body) => send(asking, body)}
+      />
     ),
   };
 }
 
 /** A subject's served acts as one menu. */
 export function ActMenu({ acts, title, ...host }: Host & { acts: readonly Act[]; title: string }) {
-  const { busy, failure, press, dialog } = useActs(host);
+  const { busy, failure, clear, press, dialog } = useActs(host);
   if (acts.length === 0) return null;
   return (
     <>
@@ -98,7 +102,10 @@ export function ActMenu({ acts, title, ...host }: Host & { acts: readonly Act[];
           <button
             type="button"
             className="quiet-btn act-menu-trigger"
-            onClick={toggle}
+            onClick={() => {
+              clear();
+              toggle();
+            }}
             aria-haspopup="menu"
             aria-expanded={shown}
             aria-label={title}
@@ -133,6 +140,11 @@ export function ActMenu({ acts, title, ...host }: Host & { acts: readonly Act[];
 
 type Look = (press: { onClick: () => void; disabled: boolean; title: string | undefined }, text: string) => ReactNode;
 
+const stopLook: Look = ({ title, ...press }, text) => {
+  const button = <Button {...press}>{text}</Button>;
+  return title ? <HoverCard content={title}>{button}</HoverCard> : button;
+};
+
 /** One served act as a button; without one it still says why the last press failed. `of` ends its label, `look` draws
  * it, `noted` says its refusal, its answer or its price under it, else a refusal reads on its hover. */
 export function ActButton({ act, of = "", noted = false, look, ...host }: Host & {
@@ -141,18 +153,16 @@ export function ActButton({ act, of = "", noted = false, look, ...host }: Host &
   noted?: boolean;
   look?: Look;
 }) {
-  const { busy, failure, stopping, press, pressOn, dialog } = useActs(host);
+  const { busy, failure, press, saidOf, dialog } = useActs(host);
   const [answers, setAnswers] = useState<Answers>({});
   const failed = (
     <>
       <FailureLine failure={failure} />
-      <FailureLine failure={stopping.failure} />
       {dialog}
     </>
   );
   if (!act) return noted ? <div className="act-noted">{failed}</div> : failed;
   const { refusal } = act;
-  const pressed = pressOn(act);
   const doing = busy || act.running;
   const off = act.asks.find((ask) => noCount(ask, answers));
   const button = (look ?? ((props, text) => <Button {...props}>{text}</Button>))(
@@ -164,25 +174,17 @@ export function ActButton({ act, of = "", noted = false, look, ...host }: Host &
     },
     doing && act.doing ? act.doing : `${act.label} ${of}`.trim(),
   );
-  const stop = (
-    <Button
-      onClick={() => pressed && void stopping.run("cancel", () => commands.cancel({ command_id: pressed.id }))}
-      disabled={stopping.pending !== null}
-    >
-      Stop
-    </Button>
-  );
   const row = (
     <>
       {refusal === null || noted ? button : <Term content={refusal}>{button}</Term>}
-      {pressed?.going && act.stops !== null && (act.stops ? <HoverCard content={act.stops}>{stop}</HoverCard> : stop)}
+      {act.stops && <ActButton act={act.stops} subject={host.subject} look={stopLook} />}
       {act.title === null && act.asks.length > 0 && (
         <ActOptions act={act} answers={answers} onAnswer={(field, value) => setAnswers((a) => ({ ...a, [field]: value }))} />
       )}
     </>
   );
   if (!noted) return <>{row}{failed}</>;
-  const note = pressed?.said ?? refusal ?? (off ? `“${String(answers[off.field])}” ${off.note}` : act.costs);
+  const note = saidOf(act) ?? refusal ?? (off ? `“${String(answers[off.field])}” ${off.note}` : act.costs);
   return (
     <div className="act-noted">
       <div className="act-row">{row}</div>
@@ -239,7 +241,14 @@ function ActOptions({ act, answers, onAnswer }: {
   );
 }
 
-function ActDialog({ act, onClose, onSend }: { act: Act; onClose: () => void; onSend: (body: Body) => void }) {
+function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
+  act: Act;
+  subject: string | null;
+  busy: boolean;
+  failure: CommandFailure | null;
+  onClose: () => void;
+  onSend: (body: Body) => void;
+}) {
   const { asks, priced_by: pricedBy } = act;
   const form = useId();
   const [answers, setAnswers] = useState<Answers>({});
@@ -262,7 +271,7 @@ function ActDialog({ act, onClose, onSend }: { act: Act; onClose: () => void; on
             variant={act.removes ? "danger" : "primary"}
             type="submit"
             form={form}
-            disabled={pricedBy !== null && !readyData(price)?.press}
+            disabled={busy || (pricedBy !== null && !readyData(price)?.press)}
           >
             {act.button}
           </Button>
@@ -302,12 +311,13 @@ function ActDialog({ act, onClose, onSend }: { act: Act; onClose: () => void; on
           );
         })}
       </form>
-      {asked.map(({ field, value, note }) => typeof value === "string" && note && <p key={field} className="act-note">{note}</p>)}
+      <p className="act-note">{subject}</p>
       {pricedBy && (
         <ReadState read={price} subject="what it may cost" className="mech-empty">
           {(start) => (start.refusal ? <Said tone="warn" label={start.refusal.message} /> : <p>{start.costs}</p>)}
         </ReadState>
       )}
+      <FailureLine failure={failure} />
     </Dialog>
   );
 }

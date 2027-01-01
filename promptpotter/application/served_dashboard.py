@@ -6,16 +6,16 @@ from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
 from promptpotter.application.bench.held_out import derive_verify_samples
-from promptpotter.application.bench.line import verify_refusal
-from promptpotter.application.jobs.launcher.admission import admissions, run_marks
+from promptpotter.application.bench.line import refuse_verify
+from promptpotter.application.jobs.launcher.admission import admissions, launch_ask
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchColumn
+from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.command_payloads import Act, Asked
+from promptpotter.domain.command_payloads import Act, Asked, VerifyCandidatePayload
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
@@ -68,7 +68,7 @@ from promptpotter.infrastructure.store.command_log import HeldLookahead, effecti
 from promptpotter.infrastructure.store.read_model import fork_line_owners, line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.shared.errors import OperatorInputError, PotterError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
@@ -209,22 +209,6 @@ class SpendByRound(StrictModel):
         )
 
 
-class RoundAxis(StrictModel):
-    """The rounds a round-scoped surface may show."""
-
-    completed: list[int] = Field(description="Rounds that closed WITH measurements, in round order.")
-    live: int | None = Field(description="The round in flight; null with no producer appending, or once completed.")
-    unfiled: int | None = Field(description="`current_round` while no round file holds it.")
-
-
-def _round_axis(state: LiveDashboard, *, live: bool) -> RoundAxis:
-    arms = {row.reading.arm.round for row in state.line}
-    completed = [r.round for r in state.rounds if r.round in arms]
-    current = state.current_round.round
-    in_flight = current if live and not state.round_closed() else None
-    return RoundAxis(completed=completed, live=in_flight, unfiled=state.unfiled())
-
-
 def _observed(state: LiveDashboard, *, live: bool) -> ArmName | None:
     line = [row for row in state.line if live or row.reading.arm.round != state.unfiled()]
     return ([row for row in line if row.open_cells] or line)[-1].reading.arm if line else None
@@ -298,14 +282,16 @@ class ServedDashboard(DashboardFacts):
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
     line: list[Candidate] = Field(description="The cycle's candidate line, read across its fork chain.")
-    line_count: Figure = Field(description="The masthead's CANDIDATES figure: the proposals the whole line scored.")
+    line_count: Figure = Field(
+        description="The masthead's candidates figure: the closed rounds' `candidates_tested`, as the climb counts them."
+    )
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
     series_held: bool = Field(description="The asker holds this `series_version`: closed rounds are not re-sent.")
     observed: ArmAt | None = Field(description="The arm a surface following the run shows (`_observed`).")
     selected: ArmAt | None = Field(description="The run's pick (`RunStanding.selection`); null before round 0 closes.")
     walk: SampleWalk | None = Field(description="The scoring walk in flight; null with no producer appending.")
-    round_axis: RoundAxis
+    live_round: int | None = Field(description="The round in flight; null with no producer appending, or once closed.")
     held_call: Said | None = Field(description="The call holding the walk and for how long (`held_call`).")
     said: Said | None = Field(description="The run's pinned line (`run_said`); null where nothing needs the operator.")
 
@@ -541,10 +527,11 @@ def _lookahead(state: LiveDashboard, flight: Flight, held: HeldLookahead, *, run
 
 
 def _verifies(
-    stores: Stores, at: CampaignCycle, refused: str | None
-) -> Callable[[DashboardCandidate, Spend[LineKey] | None, bool], Act]:
+    stores: Stores, at: CampaignCycle, refused: str | None, left: float | None
+) -> Callable[[DashboardCandidate, Spend[LineKey] | None, str | None], Act]:
     """The verify of a row and the most it buys, priced off its own round's spend: the archive may hold more of it than
-    its row does, so the pass may buy fewer. *refused* is why the cycle admits none."""
+    its row does, so the pass may buy fewer. *refused* is why the cycle admits none, *left* the campaign's dollars; *by*
+    the command verifying it."""
     search = len(drawn_partition(stores.campaigns, at.hop).search_ids)
     verified, per_round = stores.campaigns.state(at.hop, CycleState.facts).verified or 0, 0
     try:
@@ -553,7 +540,7 @@ def _verifies(
         refused = refused or str(exc)
     address, picks = stores.campaigns.subject(at.hop).address, dict[str, str](VERIFY_STRATEGY_LABELS.items())
 
-    def verify(row: DashboardCandidate, spent: Spend[LineKey] | None, running: bool) -> Act:
+    def verify(row: DashboardCandidate, spent: Spend[LineKey] | None, by: str | None) -> Act:
         arm, scored = row.reading.arm, row.reading.samples.scored
         most = derive_verify_samples(
             round_cell_budget=per_round, rounds_unverified=arm.round - verified, unmeasured=search - (scored or 0)
@@ -562,16 +549,19 @@ def _verifies(
         # Unknown unless a provider billed every part of it.
         billed = row.unreplayed and not (own.floor or own.rate_priced)
         each = own.reported_usd / row.unreplayed if billed else 0.0
+        costs = f"about {usd_text(each * most)}" if each else "cost unknown"
+        if left is not None and each * most > left:
+            costs += f"; the campaign's ceiling leaves {usd_text(left)}, and it stops there"
         unread = "Never measured, so it has no level to check." if scored is None else None
         return Act(
             kind=CommandKind.VERIFY_CANDIDATE,
             sends={"address": address, "candidate_id": arm.key},
             label="Verify",
             doing="Verifying…",
-            running=running,
+            running=by is not None,
             refusal=refused or unread or (None if most else "Every search cell is already measured."),
-            costs=f"At most {most} cells, {f'about {usd_text(each * most)}' if each else 'cost unknown'}.",
-            stops="Stop at the next cell; what it measured is read and kept.",
+            costs=f"At most {most} cells, {costs}.",
+            stops=None if by is None else Act.cancels(by, "Stop at the next cell; what it measured is read and kept."),
             says="Which cells a verify picks, and how many",
             asks=[
                 Asked(field="strategy", label="Fresh cells picked", value="random", options=picks),
@@ -597,8 +587,7 @@ def served_dashboard(
     seat = stores.campaigns.campaign_cycle(hop)
     campaign = seat.campaign
     # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
-    marks = run_marks(stores, campaign, {hop: stores.campaigns.live_cycle(hop).cycle_id})
-    run, admission = admissions(stores, campaign, marks)[hop]
+    run, admission = admissions(stores, campaign, {hop: launch_ask(stores, campaign, hop)})[hop]
     state = stores.campaigns.state(hop, CycleState.dashboard)
     if state is None:
         return WarmingDashboard(
@@ -617,8 +606,13 @@ def served_dashboard(
     limits = next_launch_limits(stores, seat, cycle_config(stores, seat).config, run, folded)
     offshoot = rounds_remainder(stores, hop, limits)
     caps, spent_count = armed_caps(stores, seat, limits=limits, run=run, rounds_closed=offshoot.rounds_closed)
-    files, shut = filable(stores.identity), verify_refusal(stores, seat)
-    verify = _verifies(stores, seat, None if shut is None else PASS_REFUSAL_INFO[shut])
+    files, shut, left = filable(stores.identity), None, None
+    try:
+        refuse_verify(stores, seat)
+        left = next((cap.armed - cap.used for cap in caps.caps if cap.axis == "usd" and cap.armed and cap.used), None)
+    except PotterError as refused:
+        shut = str(refused)
+    verify = _verifies(stores, seat, shut, left)
     banked: dict[str, Any] = {name: getattr(state, name) for name in DashboardFacts.model_fields}
     wiring, flight, meter = state.wiring, state.flight, ceiling_meter(campaign.declaration.purpose)
     live = run.producer.appending
@@ -633,10 +627,13 @@ def served_dashboard(
         checks = [check.orphaned() for check in checks]
     elif (held := state.backpressure) is not None:
         banked["backpressure"] = ServedBackpressure.at(held, time.time())
+    book, subject = stores.commands.book(), stores.campaigns.subject(hop)
+    acting = {asked.candidate_id: by for by, asked in book.acting(subject, VerifyCandidatePayload)}
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
     # fold's count of closes and lines moving a closed arm's sends, the checks a closed arm carries (an orphaned one
     # among them), each closed round's bill, which a late bill on the account's book and an inner run's ledger move,
-    # the samples the line compares on, and why no arm of it is verified now.
+    # the samples the line compares on, why no arm of it is verified now, else what the ceiling leaves one, and which
+    # command verifies which.
     stamp = stable_hash(
         [
             state.series_moves,
@@ -644,6 +641,8 @@ def served_dashboard(
             [None if (bill := spend.by_round.get(r.round)) is None else str(bill.by_kind) for r in state.rounds],
             compared.positions,
             shut,
+            left,
+            sorted(acting.items()),
         ]
     )
     elided = stamp == series
@@ -653,14 +652,15 @@ def served_dashboard(
     unfiled = state.unfiled()
     observed = _observed(state, live=live)
     # The one arm a skip names: offered while its walk is what it would cut.
-    walks = observed is not None and stores.campaigns.standing_rounds(hop, moment=None).walks_on(observed.key)
+    standing = stores.campaigns.standing_rounds(hop, moment=None)
+    walks = observed is not None and standing.walks_on(observed.key)
     skipped = observed if run.skip_refusal(walks=walks) is None else None
 
     def candidate(row: DashboardCandidate) -> Candidate:
         arm = at(row.reading.arm)
         filed, spent = arm.round != unfiled, spend.by_round.get(arm.round)
         check = checked.get((MeasurementRole.VERIFY, arm.key))
-        acts = [verify(row, spent, check is not None and check.state == "running")]
+        acts = [verify(row, spent, acting.get(arm.key))]
         if skipped is not None and arm.key == skipped.key:
             says = "Accept the partial score, keep running; marks it babysat"
             acts.append(
@@ -691,8 +691,8 @@ def served_dashboard(
         r.model_copy(update={"remainder": remainder(r.round), "leading": led.get(r.round)})
         for r in (() if elided else state.rounds)
     ]
-    selected = None if state.run_standing is None else state.run_standing.selection
-    scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
+    closes = state.run_standing
+    selected, tested = (None, 0) if closes is None else (closes.selection, closes.candidates_tested)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": rounds},
@@ -709,7 +709,7 @@ def served_dashboard(
         stop=run.stop,
         compared=compared,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
-        lookahead=_lookahead(state, flight, stores.commands.book().lookahead(stores.campaigns.subject(hop)), run=run),
+        lookahead=_lookahead(state, flight, book.lookahead(subject), run=run),
         spend_metered=MeteredSpend.of(spend.spend, meter),
         spend_by_round=SpendByRound.of(spend.by_round),
         metered_line=metered_line(
@@ -729,7 +729,7 @@ def served_dashboard(
         series_version=stamp,
         series_held=elided,
         line=line,
-        line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
+        line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=f"{tested} tested"),
         line_replayed=Figure(
             key="replayed",
             tone="quiet",
@@ -741,7 +741,7 @@ def served_dashboard(
         observed=None if observed is None else at(observed),
         selected=None if selected is None else at(selected),
         walk=_walk(state, live=live),
-        round_axis=_round_axis(state, live=live),
+        live_round=unfiled if live else None,
         held_call=held_call(run.producer, state.waiting_on if live else None),
         said=run_said(state.error, run, state.rounds[-1].health if state.rounds else None, producer_row(run.producer)),
     )

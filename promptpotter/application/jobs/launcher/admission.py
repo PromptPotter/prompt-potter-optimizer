@@ -14,7 +14,7 @@ from promptpotter.application.jobs.launcher.opening import Opening, open_spend_b
 from promptpotter.application.jobs.quota import check_daily_quota, refused_place, slot_rate
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.pipeline_resolve import Resolution, cycle_config, home_files, resolved
+from promptpotter.application.pipeline_resolve import Resolution, cycle_config, resolved
 from promptpotter.application.preflight import misplaced_key_refusal, refuse_off_tier
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench, run_control
 from promptpotter.config.paths import BOX_LOG_FILE
@@ -50,8 +50,8 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send, start_keys
 from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
-from promptpotter.infrastructure.store.io import Listening, file_sig
-from promptpotter.infrastructure.store.read_model import derived, derived_rows
+from promptpotter.infrastructure.store.io import Listening
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, DatasetAccessError, PotterError, SendRefusedError
 from promptpotter.shared.identity import acting_principal
@@ -232,45 +232,26 @@ def open_jobs(stores: Stores) -> dict[str, tuple[Job, bool]]:
     return {job.job_id: (job, in_flight(stores.jobs_dir, job)) for job in own}
 
 
-def run_marks(
-    stores: Stores, campaign: Campaign, runs_on: Mapping[CycleHop, str]
-) -> dict[CycleHop, tuple[object, ...]]:
-    """What the reads of each cycle's head stand on, by the cycle its line runs on now, taken before any is made: its
-    ledger, the presses asked of it, its last claim and that job while it is open (`open_jobs`), then what its
-    campaign's cycles share, read once for them all: the campaign, its refusal and ceiling, and each file they read
-    past their records. A clock grades a cycle a job holds, so its mark equals no other."""
-    ledgers = {hop: file_sig(stores.campaigns.ledger(hop)) for hop in runs_on}
-    files = [(path, file_sig(path)) for path in (*home_files(stores.root), stores.api_keys.path)]
-    barred, ceiling = campaign_refusal(stores, campaign), stores.campaigns.read_campaign_ceiling(campaign)
-    shared = campaign, barred and Refusal.of(barred), ceiling, files
-    book, jobs = stores.commands.book(), open_jobs(stores)
-    marks: dict[CycleHop, tuple[object, ...]] = {}
-    for hop, live in runs_on.items():
-        claimer = stores.campaigns.claimer(hop)
-        held = jobs.get(claimer or "")
-        clock = object() if held is not None and held[1] and held[0].hop == hop else None
-        marks[hop] = ledgers[hop], live, book.controls(stores.campaigns.subject(hop)), claimer, held, clock, shared
-    return marks
+def launch_ask(stores: Stores, campaign: Campaign, hop: CycleHop) -> tuple[RunState, LaunchAsk | Refusal | None]:
+    """A cycle's run state and, where it offers a launch, what that asks of money, or what the campaign or the cycle
+    refuses it with: no bill moves either."""
+    run = stores.campaigns.run_state(hop)
+    if not RunAdmission.launches(run):
+        return run, None
+    try:
+        refuse_on(stores, CampaignLaunch(campaign.dataset_name, slot="machine"), hop.campaign_id, hop)
+        return run, resume_ask(stores, CampaignCycle(campaign, hop.cycle_id))
+    except PotterError as refused:
+        return run, Refusal.of(refused)
 
 
 def admissions(
-    stores: Stores, campaign: Campaign, marks: Mapping[CycleHop, object]
+    stores: Stores, campaign: Campaign, rows: Mapping[CycleHop, tuple[RunState, LaunchAsk | Refusal | None]]
 ) -> dict[CycleHop, tuple[RunState, RunAdmission]]:
-    """Each cycle's run state and its launch half, its reader's kinds joined (the read's own `stores.identity`) and, where
-    it offers a launch, what refuses its press and moves a log its reader hears: its campaign, its cycle and its money.
-    A deploy is the machine's own notice (`machine_status.py::machine_notice`). What a cycle asks is kept while its
-    mark (`run_marks`) stands; the money, which every bill moves, is read once for them all. A launch its filed key alone
-    refuses is offered on another the account holds, by name."""
-
-    def asked(hop: CycleHop) -> tuple[RunState, LaunchAsk | Refusal | None]:
-        run = stores.campaigns.run_state(hop)
-        if not RunAdmission.launches(run):
-            return run, None
-        try:
-            refuse_on(stores, CampaignLaunch(campaign.dataset_name, slot="machine"), hop.campaign_id, hop)
-            return run, resume_ask(stores, CampaignCycle(campaign, hop.cycle_id))
-        except PotterError as refused:
-            return run, Refusal.of(refused)
+    """Each cycle's run state and its launch half off its `launch_ask`, its reader's kinds joined (the read's own
+    `stores.identity`) and, where it offers a launch, what refuses its press and moves a log its reader hears. A deploy
+    is the machine's own notice (`machine_status.py::machine_notice`). A launch its filed key alone refuses is offered on
+    another the account holds, by name."""
 
     def refused(asks: Mapping[CycleHop, LaunchAsk]) -> dict[CycleHop, PotterError]:
         # Cycles whose asks differ in no more than their cycle are refused alike, so each such ask is made once.
@@ -282,7 +263,6 @@ def admissions(
             said = dict.fromkeys(alike, unread)
         return {hop: why for hop, ask in asks.items() if (why := said[ask[2:]]) is not None}
 
-    rows = derived_rows(("launch asks", stores.base_dir, campaign.campaign_id), marks, asked, lambda _: ())
     kinds = filable(stores.identity)
     # A reader who may start nothing is told so, never what refuses a start.
     starts = rows if CommandKind.START_RUN in kinds else {}

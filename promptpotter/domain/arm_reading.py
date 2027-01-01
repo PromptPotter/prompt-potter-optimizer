@@ -122,7 +122,7 @@ class ArmElection(FrozenModel):
 
 
 ArmVerdict = Literal[
-    "retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"
+    "retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "unheld"
 ]
 
 ARM_VERDICT_LABELS: Worded[ArmVerdict, str] = Worded(
@@ -134,8 +134,9 @@ ARM_VERDICT_LABELS: Worded[ArmVerdict, str] = Worded(
         "uncontested": "advanced uncontested",
         "selected": "selected",
         "not_elected": "not elected",
-        "unmeasured": "no cell measured yet",
-        "awaiting": "awaiting election",
+        # True of a round still running and of one its run ended in, so neither promises one.
+        "unmeasured": "no cell measured",
+        "unheld": "no election held",
     }
 )
 assert ARM_VERDICT_LABELS.keys() == set(get_args(ArmVerdict))
@@ -156,7 +157,7 @@ def arm_verdict(reading: ArmReading, *, retired: bool) -> ArmVerdict:
     if election.held:
         return "not_elected"
     # A walked arm has cells (its state says how many of how many), so only a proposal has none.
-    return "unmeasured" if reading.state == "proposed" else "awaiting"
+    return "unmeasured" if reading.state == "proposed" else "unheld"
 
 
 class ArmReading(FrozenModel):
