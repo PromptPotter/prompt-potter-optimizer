@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "b072df1337269923",
+  "key": "d781f815ae092533",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -168,14 +168,14 @@
   "panels": {
     "dbllmbench": "c13687a88dda981d",
     "harbor": "96dfeeb92dd2094d",
-    "promptpotter": "841e5bd06ed289c8"
+    "promptpotter": "a969927080d23a6d"
   },
   "reports": {
-    "promptpotter": "f9a46da766a91fa2"
+    "promptpotter": "c0f78d1589c1fc09"
   },
   "tables": {
     "record": "39c4bd7a430b7011",
     "reply": "ff570e83a8232950",
-    "state": "cc63e8304fd65b08"
+    "state": "c1479cb6c6a712f4"
   }
 }

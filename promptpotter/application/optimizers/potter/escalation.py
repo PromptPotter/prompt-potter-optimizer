@@ -195,7 +195,7 @@ class Fire:
 
 
 def stand_decline(
-    key: ArmKey, arm: ArmState, reading: PairedReading, goal: RunGoal | None, taken: Taken | None
+    key: ArmKey, arm: ArmState, reading: PairedReading, goal: RunGoal, taken: Taken | None
 ) -> Declined | None:
     """A re-election stands on an arm that may lead (`is_leader_eligible`) and that the election's own rule (`chosen`)
     lets the line stand on, over the arm it stands on now, on the cells both hold."""
@@ -224,7 +224,7 @@ def rebase_request(
         # Standing on the arm its round ended on forks off it; any other arm is a re-election.
         if held.election.ended_on != at.arm:
             goal = ctx.read(Bounds).goal
-            taken = None if goal is None else goal.taken(*map(lineage.own_rows, (at.arm, lineage.parent.id)))
+            taken = goal.taken(*map(lineage.own_rows, (at.arm, lineage.parent.id)))
             if (declined := stand_decline(at.arm, held.arms[at.arm], reading, goal, taken)) is not None:
                 return declined
             assert isinstance(reading, ReadPair), "a declined reading never re-elects"

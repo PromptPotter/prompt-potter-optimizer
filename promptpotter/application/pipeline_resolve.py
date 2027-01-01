@@ -171,7 +171,8 @@ class ParamLayers:
             cfg = params.nodes.get(name)
             if node is None or cfg is None or "reasoning_effort" in cfg.model_fields_set:
                 continue
-            if "reasoning_effort" not in node.params:
+            # A node served with its own start (`field_wise`) thinks as that says: a floor under an edit is a second edit.
+            if "reasoning_effort" not in node.params or (node.prompt_info and node.prompt_info.field_wise):
                 continue
             floor = answering.effort_floor(node)
             if floor is not None:

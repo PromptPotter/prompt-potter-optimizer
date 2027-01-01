@@ -202,7 +202,7 @@ class L1Generate(PanelNode, Rewrite):
     are the kind's."""
 
     name: str = "l1_generate"
-    prompt_arity: ClassVar[PromptArity] = "each"
+    prompt_arity: ClassVar[PromptArity] = "open"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
     asks_task: ClassVar[bool] = False
     knobs: ClassVar[type[StrictModel]] = L1GenerateKnobs
