@@ -312,19 +312,18 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
         replayed=cycle.banked_walk(ctx.round_num) is not None,
     )
     opening = walk.lead.opening(BenchContext(ctx, walk.lead), bench)
-    node = walk.proposer
     append_record(
         PhaseRecord(
             phase=CampaignPhase.PROPOSE,
             step="enter",
             round=ctx.round_num,
             act=ProposeOpened(
-                node=walk.lead.name if node is None else node,
+                node=walk.proposer,
                 budget_rounds=cycle.session.run_budget().rounds,
                 parent_round=cycle.line_reference.round,
                 arms=opening.arms,
                 facts=opening.facts,
-                model=None if node is None else ctx.optimizer.model(node),
+                model=ctx.optimizer.model(walk.proposer),
             ),
         )
     )

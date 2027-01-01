@@ -240,7 +240,11 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
       threads.setFileDetail(
         threadKey.current,
         ids[i]!,
-        beside ? `read by the check-in${quoted}` : `${draft.held.n_samples} rows`,
+        beside?.block_set
+          ? `prompt blocks, kept for block_pool.active as ${beside.block_set}`
+          : beside
+            ? `read by the check-in${quoted}`
+            : `${draft.held.n_samples} rows`,
       );
     });
 

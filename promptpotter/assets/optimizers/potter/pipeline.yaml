@@ -14,7 +14,8 @@ main:
   - escalation.escalation_ladder
 nodes:
   # Run init's, both: the pools `l1_generate` draws from, seeded once before round 0's critique
-  # reads them. The block pool holds what the campaigns its paths name earned on this answer space.
+  # reads them. The block pool holds what the campaigns its paths name earned on this answer space,
+  # and the sets of blocks they name.
   block_pool:
     member: block_pool
     config:
@@ -79,6 +80,8 @@ nodes:
     config:
       offspring: 0
       donor_from: measured
+      blocks_per_field: 1
+      left_empty: 1.0
       tournament: 2
   locus_crossover:
     member: locus_crossover

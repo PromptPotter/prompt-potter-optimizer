@@ -29,6 +29,12 @@ python -m promptpotter new my-rows.csv --file guide.md --file my-prompt.txt
 
 A dataset you added earlier takes the same steps when you pick it from the list. `python -m promptpotter delete-dataset <name>` removes one, and its campaigns and their results stay.
 
+## What if I have prompt blocks of my own?
+
+Put them in one file, a JSON object a line, `{"field": "persona", "text": "You are a referee of arguments."}`, and hand it in like any other file: `--file my-blocks.jsonl`. `field` is a prompt field; whatever else a line says is kept and not read, and the check-in's model never sees the file. It is kept under its SHA-256 and extension, which the check-in and `trail` name.
+
+A start draws on it where the optimizer's `block_pool.active` lists that name: `<hash>.jsonl` for the whole set, `<hash>.jsonl/persona` for one field, `<hash>.jsonl/<block id>` for one block. The optimizer may then reuse a block; with `mating.donor_from: block_pool` a recombination takes its donor from them. To find out which blocks help at all, set `mating.left_empty` as well: every candidate then holds many blocks, each time the ones with the fewest answers so far. A second start on another dataset lists `<campaign>/asked` beside the set and goes on from the first one's counts.
+
 ## What if I don't have a backend?
 
 A plain prompt needs none: PromptPotter calls the model itself, on the key in your `.env`, for the shipped datasets and your own table alike. To tune a pipeline of your own, put it behind a backend: [`operations/backend-integration.md`](../operations/backend-integration.md).
