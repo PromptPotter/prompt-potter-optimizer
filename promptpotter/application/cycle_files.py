@@ -81,7 +81,7 @@ def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: 
     cycle = view_cycle(stores, path)
     scope_root = cycle.dir if scope == "cycle" else campaign_root_dir_for(cycle.stores.base_dir, cycle.hop.campaign_id)
     if not scope_root.exists():
-        raise NotFoundError(f"Scope root not found: {cycle.hop.campaign_id}/{cycle.hop.cycle_id}")
+        raise NotFoundError(f"Scope root not found: {cycle.hop.address}")
 
     resolved = _resolve_safe_file(scope_root, file)
     held = stat_optional(resolved)

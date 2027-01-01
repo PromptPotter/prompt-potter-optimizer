@@ -145,7 +145,7 @@ class Job(JobAsked):
     @property
     def what(self) -> str:
         """What holds the slot, in words: every surface naming a job says it this way."""
-        where = None if self.hop is None else f"{self.hop.campaign_id}/{self.hop.cycle_id}"
+        where = None if self.hop is None else self.hop.address
         match self.holder:
             case CampaignLaunch(label=str(label)):
                 return f"root {label} on {where}"
