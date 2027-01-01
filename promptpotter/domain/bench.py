@@ -450,7 +450,8 @@ def _between(read: Estimate | None) -> str | None:
 
 def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: Asking | None) -> Said:
     """THE score of a run, every surface's: the start's level, then the kept prompt's. Read on the test set once both
-    were asked it, on the training questions until then, which its `sub` says; *bench* is ``None`` where none was read."""
+    were asked it, on the training questions until then, which its `sub` says, as it does where the test cannot tell the
+    gain from chance; *bench* is ``None`` where none was read."""
     said = partial(Said, key="result", tone="quiet", label="Result")
     if standing is None:
         return said(value="—", detail=asking and f"{asking.scored} of {asking.rows} start questions answered")
@@ -465,6 +466,7 @@ def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: 
             levels, notes = [start.fitness, won.fitness], [numbered(won.n, "test question")]
             if (lift := bench.vs_origin.lift("fitness")) is not None:
                 notes.append(", ".join(filter(None, (f"Gain {lift.estimate.point}", _between(lift.estimate)))))
+                said = partial(said, sub=None if lift.side == "above" else "no clear gain")
             arm = pick if (pick := standing.selection) is not None and pick.key == won.arm.key else won.arm
             notes.append(f"Winner: {arm.label}, round {arm.round}")  # Its name here: a pass may bear the parent's.
     else:
