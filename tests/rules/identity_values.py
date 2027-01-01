@@ -14,7 +14,7 @@ _L1 = Variation(by=Author(kind="step", name="potter:l1_generate"))
 
 
 # A panel's `inner_campaign` that reads a held-out lift: two rounds, a bench graded at the end,
-# its potter seat drawing 4 + 2 x 3 rows, inside the smallest search split here (`overrun_split`).
+# its potter seat drawing 4 + 2 x 3 rows, inside the smallest search split here (`short_of_rows`).
 _GEOMETRY: dict[str, Any] = {
     "sp_budget_origin": 4,
     "dataset_split": {"bench": 20, "demo": 0, "tolerance": 2},

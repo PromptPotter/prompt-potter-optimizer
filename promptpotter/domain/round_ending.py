@@ -246,7 +246,7 @@ class Chosen(NamedTuple):
 
 def chosen(
     leads: Mapping[ArmKey, float],
-    goal: RunGoal | None,
+    goal: RunGoal,
     taken: Mapping[ArmKey, Taken],
     *,
     ranks: Literal["lift", "ranking"],
@@ -258,20 +258,19 @@ def chosen(
     less the goal's `charge`; the most worth leads, then the cheaper (or faster), then the wider read. It is crowned
     where it is worth more than the prompt in hand, or as much and cheaper (and *passes* holds), and the line may step
     onto it where it is worth no less, nor as much and dearer. What no backend reported decides nothing."""
-    held = {} if goal is None else {key: taken[key] for key in leads if key in taken}
+    held = {key: taken[key] for key in leads if key in taken}
     more = {key: held[key].doublings if key in held else 0.0 for key in leads}
-    worth = {k: lead - goal.charge(held[k]) if goal is not None and k in held else lead for k, lead in leads.items()}
+    worth = {key: lead - goal.charge(held[key]) if key in held else lead for key, lead in leads.items()}
     over = {key: (worth[key], -more[key]) for key in leads}
     crown = {key: at > (0, 0) and (passes is None or passes[key]) for key, at in over.items()}
     stands = {key: at >= (0, 0) for key, at in over.items()}
     by: dict[ChoiceRule, Mapping[ArmKey, float]] = {} if passes is None else {"crown": crown}
-    by[ranks if goal is None or goal.more_right is None else "worth"] = worth
-    if goal is not None:
-        by[goal.then] = {key: -at for key, at in more.items()}
+    by[ranks if goal.more_right is None else "worth"] = worth
+    by[goal.then] = {key: -at for key, at in more.items()}
     if cells is not None:
         by["cells"] = cells
     leading, behind = foremost(leads, by)
-    said = {} if goal is None else {key: took.said(goal.then) for key, took in held.items()}
+    said = {key: took.said(goal.then) for key, took in held.items()}
     refused = {
         key: f"{'more right, but' if leads[key] > 0 else 'no more right, and'} too dear: {at}"
         for key, at in said.items()

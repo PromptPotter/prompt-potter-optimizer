@@ -1,13 +1,15 @@
 """An outer dataset's ``panel``: its typed cells, and a cell's entry under its spawn."""
 
-import itertools
-import re
+import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import Field, PrivateAttr, model_validator
 
 from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
+from promptpotter.application.datasets.loaders import own_bank
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -15,7 +17,10 @@ from promptpotter.application.optimizer_manifest import (
     fired_on,
     select_optimizer,
 )
+from promptpotter.application.session import read_before
+from promptpotter.config.settings import EnvBlock
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
@@ -32,9 +37,15 @@ from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, OperatorInputError
+from promptpotter.shared.hashing import stable_hash
+
+
+def panel_refusal(said: str) -> OperatorInputError:
+    return OperatorInputError(said, code="pipeline_config_invalid")
 
 
 def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
@@ -43,11 +54,6 @@ def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
         return PinnedCell.from_pin(sample.source_pin or {}, seats)
     except ValueError as exc:
         raise CellUnscoreableError(f"{sample.query!r} is no cell of an inner panel: {exc}", spent={}) from exc
-
-
-def _level_slug(value: object) -> str:
-    """A generated seat's id, byte-stable across runs."""
-    return re.sub(r"[^A-Za-z0-9]+", "-", str(value)).strip("-") or "none"
 
 
 class InnerTasks(FrozenModel):
@@ -60,43 +66,15 @@ class InnerTasks(FrozenModel):
     inner_nodes: dict[str, dict[str, ManifestNodeOverlay]] = Field(default_factory=dict)
     tasks: list[Seat] = Field(min_length=1)
 
-    @model_validator(mode="before")
-    @classmethod
-    def _expand_axes(cls, data: object) -> object:
-        """Only a BALANCED factorial makes a marginal readable: two hand-listed axes can cut one partition."""
-        if not isinstance(data, dict) or "axes" not in data:
-            return data
-        raw = dict(data)
-        axes = raw.pop("axes")
-        if raw.get("tasks"):
-            raise ValueError("a panel declares `axes:` or `tasks:`, never both")
-        if not isinstance(axes, dict) or not axes:
-            raise ValueError("`axes:` must be a non-empty mapping of cell field → list of levels")
-        # A route order belongs to ONE model, so it is declared on the cell and never crossed; a
-        # held-out seat is a role in the panel, which a factorial has no level for.
-        griddable = set(Seat.model_fields) - {"id", "inner_route_order", "held_out"}
-        for key, levels in axes.items():
-            if key not in griddable:
-                raise ValueError(f"`axes.{key}` is no griddable cell field: one of {', '.join(sorted(griddable))}")
-            if not isinstance(levels, list) or not levels:
-                raise ValueError(f"`axes.{key}` must be a non-empty list of levels")
-            if len({_level_slug(v) for v in levels}) != len(levels):
-                raise ValueError(f"`axes.{key}` repeats a level: two spellings of one value are one cell")
-        keys = list(axes)
-        raw["tasks"] = [
-            {"id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
-            for combo in itertools.product(*(axes[k] for k in keys))
-        ]
-        return raw
-
     def dataset_for(self, cell: Seat) -> str:
         return cell.inner_dataset or self.inner_benchmark
 
     def query_of(self, cell: Seat) -> str:
-        """The cell's row as the outer reads it, spelled off what it IS (the fields that tell two
-        cells apart, `_cells_are_distinct`'s), so renaming its seat moves no `Sample.key`."""
+        """The cell's row as the outer reads it, spelled off what it IS, so two cells never share one
+        (`_cells_are_distinct`) and renaming a seat moves no `Sample.key`."""
         route = "+".join(cell.inner_route_order or ())
-        parts = (cell.inner_model, cell.inner_provider, route)
+        start = f"start-{stable_hash(cell.start, length=8)}" if cell.start else None
+        parts = (cell.inner_model, cell.inner_provider, route, start)
         return "/".join([self.dataset_for(cell), f"seed-{cell.run_seed}", *(p for p in parts if p)])
 
     @property
@@ -106,10 +84,9 @@ class InnerTasks(FrozenModel):
     def resolve_cells(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
         """Each cell runs its own optimizer: the treatment is the cell's."""
         if named := sorted({"evaluator", "graded_parts", "keys"} & self.inner_campaign.keys()):
-            raise OperatorInputError(
+            raise panel_refusal(
                 f"the panel's `inner_campaign` names `{'`, `'.join(named)}`: a seat is graded by its own dataset's, "
-                "declared in that dataset's `campaign:` block, and paid on this campaign's `keys`",
-                code="pipeline_config_invalid",
+                "declared in that dataset's `campaign:` block, and paid on this campaign's `keys`"
             )
         by_dataset: dict[str, InnerCell] = {}
         definitions: dict[str, RunnableDefinition] = {}
@@ -118,23 +95,16 @@ class InnerTasks(FrozenModel):
                 resolved = resolve_dataset(stores.dataset_roots, name)
             except DatasetAccessError as missing:
                 seats = ", ".join(cell.id for cell in self.tasks if self.dataset_for(cell) == name)
-                raise OperatorInputError(
-                    f"seat(s) {seats} measure {name!r}, which no tier this account reads holds",
-                    code="pipeline_config_invalid",
-                ) from missing
+                said = f"seat(s) {seats} measure {name!r}, which no tier this account reads holds"
+                raise panel_refusal(said) from missing
             dataset = definitions[name] = runnable_definition(resolved)
             if dataset.owner.self_optimization:
                 # Its seat keys would be built at this panel's own init, and no inner run spawns one.
-                raise OperatorInputError(
-                    f"{name!r} is an outer dataset: name an inner_benchmark on another backend",
-                    code="pipeline_config_invalid",
-                )
+                raise panel_refusal(f"{name!r} is an outer dataset: name an inner_benchmark on another backend")
             laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root)
             selected = select_optimizer(laid.optimization, stores.root)
             if (refused := _unreadable_geometry(laid)) is not None:
-                raise OperatorInputError(
-                    f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
-                )
+                raise panel_refusal(f"the panel's `inner_campaign` over {name!r} {refused}")
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
         estimator = BehaviourKeys.held().estimator
@@ -166,24 +136,70 @@ class InnerTasks(FrozenModel):
     @model_validator(mode="after")
     def _cells_are_distinct(self) -> InnerTasks:
         """`inner_campaign_id` is content-addressed: a twin resumes the first's campaign or trips the one-producer guard."""
-        seen_ids: set[str] = set()
-        for cell in self.tasks:
-            if cell.id in seen_ids:
-                raise ValueError(f"duplicate task id {cell.id!r}")
-            seen_ids.add(cell.id)
-        seen_specs: dict[tuple[object, ...], str] = {}
+        seen: dict[str, str] = {}
         for task in self.tasks:
-            key = (
-                self.dataset_for(task),
-                task.run_seed,
-                task.inner_model,
-                task.inner_provider,
-                tuple(task.inner_route_order or ()),
-            )
-            if (twin := seen_specs.get(key)) is not None:
+            if task.id in seen.values():
+                raise ValueError(f"duplicate task id {task.id!r}")
+            if (twin := seen.setdefault(self.query_of(task), task.id)) != task.id:
                 raise ValueError(f"tasks {twin!r} and {task.id!r} are one inner campaign: give one another seed")
-            seen_specs[key] = task.id
         return self
+
+
+class SelfEnv(EnvBlock, env_prefix="PROMPTPOTTER_SELF_"):
+    # The file listing the seats a panel is drawn from (`SeatPool`); unset, a panel runs the `tasks` it ships.
+    SEATS: str = ""
+
+
+env_block = SelfEnv()
+
+
+class SeatPool(FrozenModel):
+    """A person's own list of seats, a file outside the repo: each a dataset and the model answering it, from the
+    dataset's own prompt or from the one an earlier run ended on (`Seat.start`)."""
+
+    # Another number draws other seats.
+    draw: int = 0
+    # How many it draws of each role, half of each begun at a prompt of their own.
+    searched: int = Field(ge=1)
+    held_out: int = Field(ge=1)
+    seats: list[Seat] = Field(min_length=1)
+
+    @classmethod
+    def named(cls) -> SeatPool | None:
+        if not (path := env_block.SEATS):
+            return None
+        try:
+            return cls.model_validate(read_yaml(Path(path)))
+        except (OSError, ValueError) as fault:
+            said = f"PROMPTPOTTER_SELF_SEATS names {path}, which reads as no list of seats: {fault}"
+            raise panel_refusal(said) from fault
+
+    def drawn(self) -> list[Seat]:
+        """By each seat's content, so a seat added to the file moves few others."""
+        out: list[Seat] = []
+        for held_out, wanted in ((False, self.searched), (True, self.held_out)):
+            for stuck, n in ((False, wanted - wanted // 2), (True, wanted // 2)):
+                of = [s for s in self.seats if s.held_out is held_out and (s.start is not None) is stuck]
+                if len(of) < n:
+                    raise panel_refusal(
+                        f"the seats file lists {len(of)} seats with `held_out: {str(held_out).lower()}` and "
+                        f"{'a' if stuck else 'no'} `start:`, and this panel draws {n}: add {n - len(of)} under `seats:`"
+                    )
+                out += sorted(of, key=lambda seat: stable_hash([self.draw, seat.pin()]))[:n]
+        return out
+
+
+def _with_rows_read(stores: Stores, seat: Seat, dataset: RunnableDefinition) -> Seat:
+    """*seat* with the rows the run its start came from read (`Seat.read`), kept from here on: that run may go."""
+    if seat.came_from is None:
+        return seat
+    keys = read_before(stores, seat.came_from)
+    if not (rows := {s.id for s in own_bank(stores, dataset).samples if s.question_key in keys}):
+        raise panel_refusal(
+            f"seat {seat.id!r}: the run it came from, {seat.came_from}, read no row of {dataset.name!r}: name the dataset "
+            "that run searched, or the ids its writers read, as `read:`"
+        )
+    return seat.model_copy(update={"read": sorted(rows | {*(seat.read or ())})})
 
 
 class ResolvedInnerPanel(FrozenModel):
@@ -192,15 +208,14 @@ class ResolvedInnerPanel(FrozenModel):
 
     inner_panel: InnerTasks
     _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
-    # By seat id, the rows its plan's search split holds, ``None`` where it sets some aside for its writer: such a run
-    # ends before it would read a row again (`round.py::rounds_end`). Laid as the bank is built, before any arm is.
-    _search_rows: dict[str, int | None] = PrivateAttr(default_factory=dict)
+    # By seat id, its plan's cut of its bank. Laid as the outer's bank is built, before any arm is.
+    _cuts: dict[str, BankPartition] = PrivateAttr(default_factory=dict)
     # What its seats' plans send on (`PipelineRead.inner_places`), laid with them.
     _inner_places: dict[tuple[str, str], None] = PrivateAttr(default_factory=dict)
 
     @property
-    def search_rows(self) -> dict[str, int | None]:
-        return self._search_rows
+    def cuts(self) -> dict[str, BankPartition]:
+        return self._cuts
 
     @property
     def inner_places(self) -> dict[tuple[str, str], None]:
@@ -209,8 +224,12 @@ class ResolvedInnerPanel(FrozenModel):
     @classmethod
     def read(cls, stores: Stores, panel: Mapping[str, Any]) -> ResolvedInnerPanel:
         parsed = InnerTasks.model_validate(panel)
-        read = cls(inner_panel=parsed)
-        read._resolved = parsed.resolve_cells(stores)
+        if (pool := SeatPool.named()) is not None:
+            parsed = InnerTasks.model_validate({**panel, "tasks": pool.drawn()})
+        cells, definitions = parsed.resolve_cells(stores)
+        seats = tuple(_with_rows_read(stores, seat, definitions[parsed.dataset_for(seat)]) for seat in parsed.tasks)
+        read = cls(inner_panel=parsed.model_copy(update={"tasks": list(seats)}))
+        read._resolved = replace(cells, cells=seats), definitions
         return read
 
     def resolved(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
@@ -262,20 +281,19 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     return None
 
 
-def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int | None) -> str | None:
-    """A seat whose origin and rounds draw past its *search*-row split re-reads rows its line was selected
-    on, which a draw reading unseen rows first promises it never does. Asked of the seat's plan, off the
-    cut it made (`spawn.py::panel_rows`), and of each arm laid on it (`spawn.py::_seat_campaign`)."""
+def short_of_rows(laid: CampaignConfig, selected: ManifestSelection, cut: BankPartition) -> str | None:
+    """A seat whose *cut* holds fewer rows than its run asks: its test's, those its writer reads, each once however few
+    the bank would leave it (`Proposer.questions_shown`), or its start's where it reads none, and every round's own.
+    Asked of the seat's plan (`spawn.py::panel_rows`) and of each arm laid on it (`spawn.py::_seat_campaign`)."""
     rounds = laid.optimization.budget.rounds
-    if not selected.sampler.reads_unseen or rounds is None or search is None:
+    if not selected.sampler.reads_unseen or rounds is None:
         return None
-    cells = selected.round_cells_asked(search)
-    if (draws := laid.sp_budget_origin + rounds * cells) <= search:
+    test, race = len(cut.bench), selected.round_cells_asked(len(cut.training))
+    read = (selected.questions_shown(sys.maxsize) if cut.answered else 0) or laid.sp_budget_origin
+    asks, held = test + read + rounds * race, test + len(cut.training)
+    if asks <= held:
         return None
-    return (
-        f"draws {laid.sp_budget_origin} + {rounds} x {cells} = {draws} rows past its {search}-row training set: "
-        "a round would read rows its line was selected on"
-    )
+    return f"asks {test} test + {read} read + {rounds} x {race} raced = {asks} rows, and it holds {held} its start never read"
 
 
 def cell_optimizer(inner: ManifestSelection) -> CellOptimizer:
