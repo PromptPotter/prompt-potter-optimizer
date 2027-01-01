@@ -40,7 +40,7 @@ export function VerifyAction({ cycle: address, candidate, label }: { cycle: stri
   const [saturated, setSaturated] = useState<{ at: string; answer: Saturated } | null>(null);
   const said = saturated?.at === here ? saturated.answer : null;
   // The served admission of the cycle it files on, the one the command is refused by, its reader
-  // joined (`read_only`: it reads the passes and presses none); null under a moment.
+  // joined (`read_only`: it reads the passes and presses none); null until that cycle is read.
   const admission = useCycleAt(address)?.facts.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
@@ -56,7 +56,7 @@ export function VerifyAction({ cycle: address, candidate, label }: { cycle: stri
       : admission.refusal
         ? PASS_REFUSAL_INFO[admission.refusal]
         : counted
-          ? offer?.said
+          ? offer.said
           : `“${samples}” is no count of cells: give a whole number in the options, or leave it blank.`;
 
   function run() {
@@ -80,7 +80,7 @@ export function VerifyAction({ cycle: address, candidate, label }: { cycle: stri
   return (
     <div className="verify-action">
       {offered ? <div className="verify-action-row">
-        <Button onClick={run} disabled={busy || !counted || !admission.can_run || offer?.samples === 0}>
+        <Button onClick={run} disabled={busy || !counted || !admission.can_run || offer.samples === 0}>
           {busy ? "Verifying…" : `Verify ${label}`}
         </Button>
         {pass.stop && (
@@ -120,7 +120,7 @@ export function VerifyAction({ cycle: address, candidate, label }: { cycle: stri
                   type="text"
                   inputMode="numeric"
                   value={samples}
-                  placeholder={offer ? String(offer.samples) : undefined}
+                  placeholder={String(offer.samples)}
                   aria-label="Fresh cells to measure; blank takes the most offered"
                   aria-invalid={!counted}
                   onCommit={setSamples}

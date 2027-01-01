@@ -11,7 +11,7 @@ from promptpotter.application.initialization.roots import root_name, row_name, s
 from promptpotter.application.jobs.launcher.admission import admissions, open_jobs, run_marks
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import manifest_files
-from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
+from promptpotter.application.pipeline_responses import Unread, cycle_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
@@ -74,7 +74,7 @@ from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     dataset_of_campaign_id,
 )
-from promptpotter.infrastructure.store.read_model import Moment, derived_rows
+from promptpotter.infrastructure.store.read_model import derived_rows
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
@@ -139,7 +139,7 @@ def _cycle_figures(
     *,
     campaign_id: str,
     on_live_cycle: bool,
-    spent: Spend[BookKey] | None,
+    spent: Spend[BookKey],
     lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
@@ -147,11 +147,7 @@ def _cycle_figures(
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
-    rows.append(
-        _figure("spend", "Spend", "—", "a replay reads no bill")
-        if spent is None
-        else _spend_figure("spend", "Spend", spent)
-    )
+    rows.append(_spend_figure("spend", "Spend", spent))
     if not on_live_cycle or bench is not None:
         said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
         rows.append(Figure(**dict(said)))
@@ -166,15 +162,15 @@ def _cycle_figures(
     return rows
 
 
-def _unresolved_lines(root: Unread[CampaignRunsWith]) -> list[Said]:
-    """A root's refusal is served as it was raised: which data broke is what the reader acts on."""
-    return [] if root.unread is None else [caveat_row("unresolved", root.unread)]
+def _unresolved_lines(ran: Unread[CampaignRunsWith]) -> list[Said]:
+    """A cycle's refusal is served as it was raised: which data broke is what the reader acts on."""
+    return [] if ran.unread is None else [caveat_row("unresolved", ran.unread)]
 
 
-def _cycle_said_lines(root: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
-    if root.unread is None and line.unread is not None:
+def _cycle_said_lines(ran: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
+    if ran.unread is None and line.unread is not None:
         return [caveat_row("unscored", _UNSCORED, detail=line.unread)]
-    return _unresolved_lines(root)
+    return _unresolved_lines(ran)
 
 
 def candidate_lines(standing: CandidateStanding, reading: ArmReading) -> list[Said]:
@@ -220,15 +216,13 @@ class CycleShape(NamedTuple):
     spawn: CycleSpawn | None
 
 
-def seat_asker(stores: Stores, hop: CycleHop, moment: Moment | None) -> SpawnedBy | None:
+def seat_asker(stores: Stores, hop: CycleHop) -> SpawnedBy | None:
     """Who asked *hop*'s latest seat, off its own last launch's wiring line: a fork borrows none of its parent's."""
-    wired = stores.campaigns.read(hop, last(RunWiringRecord, CYCLE), moment=moment)
+    wired = stores.campaigns.read(hop, last(RunWiringRecord, CYCLE))
     return None if wired is None else wired.seated_by
 
 
-def cycle_shape(
-    stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex, moment: Moment | None
-) -> CycleShape:
+def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: CycleHop, index: CycleIndex) -> CycleShape:
     mint: CycleMint = index.minted_as
     # Inner by where it lives: a rebase pair in the inner tree has no `spawned_by`.
     if mint == "root" and (index.spawned_by is not None or stores.campaigns.inner):
@@ -239,7 +233,7 @@ def cycle_shape(
         if fork is None or parent_id is None or cut is None
         else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
     )
-    task = None if (asker := seat_asker(stores, hop, moment)) is None else asker.task or None
+    task = None if (asker := seat_asker(stores, hop)) is None else asker.task or None
     # A root is named for its dataset, an inner cycle for the outer panel cell its latest seat measures.
     label = (
         campaign.dataset_name
@@ -258,13 +252,10 @@ class CycleGiven(NamedTuple):
     supersede: SupersedeLine
     # The parent a superseding fork has yet to take (`CycleIndex.taken_forks`).
     untaken: str | None
-    moment: Moment | None
-    root: Unread[CampaignRunsWith]
+    ran: Unread[CampaignRunsWith]
     # Its campaign's line and that line's bench; ``None`` for a cycle beside it, whose config is its own.
     line: tuple[Unread[CampaignConfig], BenchScore | None] | None
-    spent: Spend[BookKey] | None
-    # The head's under any moment: a moment replays the record, never a process, and a replayed stop beside a live
-    # phase is no state.
+    spent: Spend[BookKey]
     run: RunState
     state: HierarchyState
 
@@ -272,13 +263,13 @@ class CycleGiven(NamedTuple):
 def cycle_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, given: Mapping[CycleHop, CycleGiven], hop: CycleHop
 ) -> HierarchyCycle:
-    index, supersede, untaken, moment, root, held_line, spent, run, state = given[hop]
-    at, runs_with = CampaignCycle(campaign, hop.cycle_id), root.value
+    index, supersede, untaken, ran, held_line, spent, run, state = given[hop]
+    at, runs_with = CampaignCycle(campaign, hop.cycle_id), ran.value
     line, bench = (line_config(stores, at), None) if held_line is None else held_line
     limits = binding_run_limits(stores, at, line.value, run)
-    # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
+    # Before its first launch a cycle declares no wiring, so its declared cap binds.
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
-    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index, moment)
+    mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
         HierarchyTag(kind="mint", value=mint, label=CYCLE_MINT_INFO[mint].word),
@@ -298,10 +289,11 @@ def cycle_entry(
         standing=index.standing,
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
+        runs_with=runs_with,
         graded_parts=None if line.value is None else line.value.graded_parts,
         composite_formula=index.composite_formula,
         bench=bench,
-        verify=None if moment is not None else cycle_verify(stores, at),
+        verify=cycle_verify(stores, at),
         deep=None,
     )
     return HierarchyCycle(
@@ -320,10 +312,10 @@ def cycle_entry(
             spent=spent,
             lives=None
             if (lives := None if line.value is None else line.value.optimization.lives) is None
-            else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
+            else stores.campaigns.standing_rounds(hop, moment=None).lives(lives),
         ),
         climb=_cycle_climb(facts),
-        lines=_cycle_said_lines(root, line),
+        lines=_cycle_said_lines(ran, line),
         state=state,
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
@@ -354,40 +346,28 @@ def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWi
     return tags
 
 
-@dataclass(frozen=True)
-class CycleReads:
-    """A campaign's cycles as of one moment: each index at it and at its head, root first."""
-
-    moment: Moment | None
-    cycles: list[tuple[CycleHop, CycleIndex, CycleIndex]]
+# A campaign's cycles, each with its index, root first.
+type CycleReads = list[tuple[CycleHop, CycleIndex]]
 
 
-def campaign_cycle_reads(stores: Stores, campaign: Campaign, *, moment: Moment | None) -> CycleReads:
-    """Each cycle's index read once: a cycle minted after the moment is not among them, nor any of a deleted campaign's,
-    which kept its results alone."""
+def campaign_cycle_reads(stores: Stores, campaign: Campaign) -> CycleReads:
+    """Each cycle's index read once; none of a deleted campaign's, which kept its results alone."""
     if campaign.lifecycle_status == "deleted":
-        return CycleReads(moment, [])
-    return CycleReads(
-        moment,
-        sorted(
-            (
-                (hop, index, now)
-                for hop, now in stores.campaigns.campaign_cycles(campaign.campaign_id)
-                if (index := now if moment is None else stores.campaigns.load(hop, moment=moment)) is not None
-            ),
-            key=lambda entry: (entry[0].cycle_id != campaign.root_cycle_id, entry[1].created_at),
-        ),
+        return []
+    return sorted(
+        stores.campaigns.campaign_cycles(campaign.campaign_id),
+        key=lambda entry: (entry[0].cycle_id != campaign.root_cycle_id, entry[1].created_at),
     )
 
 
 def campaign_span(campaign: Campaign, held: CycleReads) -> HierarchySpan:
-    last = max((index.updated_at for _, index, _ in held.cycles), default=campaign.created_at)
+    last = max((index.updated_at for _, index in held), default=campaign.created_at)
     return HierarchySpan(opened_at=campaign.created_at, last_at=last)
 
 
-def campaign_status(stores: Stores, campaign: Campaign, *, moment: Moment | None = None) -> RunStatus:
+def campaign_status(stores: Stores, campaign: Campaign) -> RunStatus:
     """Its line cycle's, as `HierarchyState.status`, with no admission read."""
-    live = stores.campaigns.live_cycle(campaign.root_hop, moment=moment)
+    live = stores.campaigns.live_cycle(campaign.root_hop)
     return RunStatus.of(stores.campaigns.run_state(live), lifecycle=campaign.lifecycle_status)
 
 
@@ -395,25 +375,28 @@ def campaign_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int
 ) -> HierarchyCampaign:
     """Each cycle's entry is kept while its mark and what it is given stand, so a write in one words that one alone
-    anew; a moment's is not kept."""
-    moment, kept = held.moment, campaign.lifecycle_status != "deleted"
-    indexes = {hop.cycle_id: index for hop, index, _ in held.cycles}
+    anew."""
+    kept = campaign.lifecycle_status != "deleted"
+    indexes = {hop.cycle_id: index for hop, index in held}
     live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
-    holder, heads = live_at.hop, {hop.cycle_id: now for hop, _, now in held.cycles}
-    hops = dict.fromkeys((holder, *(hop for hop, _, _ in held.cycles)))
-    marks = run_marks(stores, campaign, {hop: supersede_walk(hop.cycle_id, heads.get).live for hop in hops})
+    holder = live_at.hop
+    hops = dict.fromkeys((holder, *(hop for hop, _ in held)))
+    marks = run_marks(stores, campaign, {hop: supersede_walk(hop.cycle_id, indexes.get).live for hop in hops})
     runs = admissions(stores, campaign, marks)
     states = {
-        hop: HierarchyState.of(run, heads.get(hop.cycle_id), lifecycle=campaign.lifecycle_status, admission=admission)
+        hop: HierarchyState.of(run, indexes.get(hop.cycle_id), lifecycle=campaign.lifecycle_status, admission=admission)
         for hop, (run, admission) in runs.items()
     }
     # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.
-    root = campaign_runs_with(stores, campaign) if kept else Unread(None, None)
-    runs_with = root.value
+    ran = {
+        hop: cycle_runs_with(stores, CampaignCycle(campaign, hop.cycle_id)) if kept else Unread(None, None)
+        for hop in hops
+        if depth > 0 or hop == holder
+    }
+    runs_with = ran[holder].value
     held_line = line_config(stores, live_at) if kept else Unread(None, None)
     bench: BenchScore | None = None
-    # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
-    if moment is None and held_line.value is not None and held.cycles:
+    if held_line.value is not None and held:
         try:
             bench = cycle_bench(stores, live_at)
         except CAMPAIGN_UNREAD as exc:
@@ -425,27 +408,21 @@ def campaign_entry(
             cycle=index,
             supersede=supersede_walk(hop.cycle_id, indexes.get),
             untaken=None
-            if (left := heads.get(now.supersedes or "")) is None or hop.cycle_id in left.taken_forks
+            if (left := indexes.get(index.supersedes or "")) is None or hop.cycle_id in left.taken_forks
             else left.cycle_id,
-            moment=moment,
-            root=root,
+            ran=ran[hop],
             line=(held_line, bench) if hop == holder else None,
-            spent=None
-            if moment is not None
-            else charged.filed_under(stores.charges.held_on(stores.campaigns.ledger(hop))),
+            spent=charged.filed_under(stores.charges.held_on(stores.campaigns.ledger(hop))),
             run=runs[hop][0],
             state=states[hop],
         )
-        for hop, index, now in held.cycles
+        for hop, index in held
         if depth > 0 or hop == holder
     }
 
     entry = partial(cycle_entry, stores, inside, campaign, given)
-    if moment is None:
-        key = ("cycle entries", stores.base_dir, campaign.campaign_id, filable(stores.identity))
-        cycles = derived_rows(key, {hop: (marks[hop], given[hop]) for hop in given}, entry, lambda _: ())
-    else:
-        cycles = {hop: entry(hop) for hop in given}
+    key = ("cycle entries", stores.base_dir, campaign.campaign_id, filable(stores.identity))
+    cycles = derived_rows(key, {hop: (marks[hop], given[hop]) for hop in given}, entry, lambda _: ())
     live, state = cycles.get(holder), states[holder]
     spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = _spend_figure("spend_lifetime", "Spent", spent)
@@ -454,11 +431,11 @@ def campaign_entry(
         Said(
             key=f"beside:{hop.cycle_id}", tone=on.tone, label=f"{on.label}: {_cycle_label(at.minted_as, hop.cycle_id)}"
         )
-        for hop, at, _ in held.cycles
+        for hop, at in held
         if hop != holder and states[hop].attached
         for on in [states[hop].status]
     ]
-    unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)]
+    unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(ran[holder])]
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,
@@ -669,7 +646,7 @@ def list_hierarchy(
             continue
 
         def entered(campaign: Campaign = campaign) -> HierarchyCampaign:
-            held = campaign_cycle_reads(leaf, campaign, moment=None)
+            held = campaign_cycle_reads(leaf, campaign)
             return campaign_entry(leaf, inside, campaign, held, depth=depth)
 
         if (listed := walk.read(campaign.campaign_id, entered)) is not None:

@@ -184,7 +184,7 @@ export const COST_REMAINDER_KEY = "cost-remainder";
 // bill, a stacked band across its candidates. Per candidate: each arm's own bill as served (none
 // filed is unknown, never $0; a served 0 is a measured zero), and beside them the round's remainder
 // as its own outlined mark: the calls its arms share are the round's, split nowhere. A slot of no
-// arm, or ahead of the viewed moment, holds no bill, so none is unknown there.
+// arm holds no bill, so none is unknown there.
 export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: boolean): PlotSeries<MeasurandUnit>[] {
   const { rounds, series } = dash.spend_by_round;
   const kind = (k: number, label: string) => ({ key: `cost-${k}`, label, ink: seriesVar(k), unit: "usd" as const, mark: "stack" as const });

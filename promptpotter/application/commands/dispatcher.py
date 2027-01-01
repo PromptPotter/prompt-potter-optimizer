@@ -410,7 +410,7 @@ class CommandDispatcher:
         stores, hop = resolve_cycle_path(self.stores, call.payload.path)
         acting = self if stores is self.stores else CommandDispatcher(stores, job_registry=self._attached)
         at = stores.campaigns.campaign_cycle(hop)
-        if stores.campaigns.load(hop, moment=None) is None:
+        if stores.campaigns.load(hop) is None:
             raise NotFoundError(f"cycle not found: {hop.campaign_id}/{hop.cycle_id}", code="command_target_not_found")
         if isinstance(call.payload, LoopPayload):
             # The one read for a handler before its filing; it refuses nothing, and a holder gone since only makes the

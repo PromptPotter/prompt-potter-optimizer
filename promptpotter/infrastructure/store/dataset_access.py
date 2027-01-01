@@ -362,8 +362,6 @@ def state_fixed_answers(roots: DatasetRoots, slug: str, said: bool) -> None:
 
 def delete_own_definition(roots: DatasetRoots, slug: str) -> None:
     """The definition the account holds, its side files with it; the rows it cut stay banked, as its campaigns drew them."""
-    if own_definition(roots, slug) is None:
-        raise dataset_not_found(roots, slug)
     rmtree_robust(roots.own / slug)
 
 

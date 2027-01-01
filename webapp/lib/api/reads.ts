@@ -91,7 +91,6 @@ const KINDS = {
   "cycle-round-audit": once,
   "cycle-file": once,
   "cycle-files": once,
-  "cycle-fork-preview": once,
   answer: once,
   "campaign-storage": once,
   "workspace-storage": once,
@@ -170,13 +169,12 @@ export function cellsRead(
   name: string,
   slice: Pick<ReadInputs<"dataset-cells">, "address" | "candidate_id" | "round" | "status">,
   // A null order is the dataset's `CampaignConfig.hard_sample_order`; label from the echo.
-  { scope, order, at }: Required<Pick<ReadInputs<"dataset-cells">, "scope" | "order" | "at">>,
+  { scope, order }: Required<Pick<ReadInputs<"dataset-cells">, "scope" | "order">>,
 ): ReadDescriptor<ReadAnswers["dataset-cells"] | null> {
   const asked = { name, limit: 1000, ...slice };
   return {
-    // The server replays the CYCLE scope alone and refuses `at` elsewhere.
-    ...read("dataset-cells", { ...asked, scope, order, at: scope === "cycle" ? at : null }),
-    // A re-ranked, re-scoped or replayed slice still in flight dims this one rather than blanking.
+    ...read("dataset-cells", { ...asked, scope, order }),
+    // A re-ranked or re-scoped slice still in flight dims this one rather than blanking.
     keep: readUrl("dataset-cells", asked),
   };
 }
@@ -215,21 +213,19 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
   return { ...res, data: { ...dash, rounds: held.rounds, line: [...held.line, ...dash.line] } };
 }
 
-// `at` is a leaf-cycle ledger offset (`StepFacts.offset`); `samples` the picked ones
-// (`ServedDashboard.compared`).
+// `samples` the picked ones (`ServedDashboard.compared`).
 export function dashboardRead(
   address: string,
-  at: number | null,
   samples: readonly number[] | null,
 ): ReadDescriptor<ServedDashboard, DashboardBody> {
-  const asked = { address, at, samples: samples?.join(",") || null };
+  const asked = { address, samples: samples?.join(",") || null };
   const url = readUrl("cycle-dashboard", asked);
   return {
     ...read("cycle-dashboard", asked),
     load: (signal, etag) => loadDashboard(url, etag, signal),
     // A warming cycle has no dashboard yet.
     accept: (body): body is ServedDashboard => "series_version" in body,
-    // Moving the viewed moment keeps the unit's last snapshot rather than blanking the page.
+    // Moving the picked samples keeps the unit's last snapshot rather than blanking the page.
     keep: readUrl("cycle-dashboard", { address }),
   };
 }
@@ -296,12 +292,6 @@ export function evidenceRead(
   };
 }
 
-// `cycle` owns the ledger `at` is an offset into: the viewed leaf, not the campaign's root.
-export interface SubtreeMoment {
-  at: number;
-  cycle: string;
-}
-
 // The entry *asked* for with every level under it, as *is* takes it; any other level there is a failed read.
 function entryAt<E extends HierarchyEntry>(
   asked: ReadInputs<"hierarchy-subtree">,
@@ -331,14 +321,10 @@ export function entryRead(address: string): ReadDescriptor<RunEntry> {
 }
 
 // The campaign at `address` with every level under it; `lens` is `evaluator:<name>=<expression>` or `abort:<variant>`.
-export function subtreeRead(
-  address: string,
-  lens: string | null,
-  moment: SubtreeMoment | null,
-): ReadDescriptor<HierarchyCampaign> {
+export function subtreeRead(address: string, lens: string | null): ReadDescriptor<HierarchyCampaign> {
   return {
-    ...entryAt({ address, lens, at: moment?.at, at_cycle: moment?.cycle }, isCampaign),
-    // A lens or moment re-keys the read; the campaign's last tree stands meanwhile.
+    ...entryAt({ address, lens }, isCampaign),
+    // A lens re-keys the read; the campaign's last tree stands meanwhile.
     keep: readUrl("hierarchy-subtree", { address }),
   };
 }
