@@ -6,81 +6,68 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.4] — 2027-01-01
+
+> **0.9.3 → 0.9.4.** A round reads up to 200 of your examples with their right answers, thinks once, and writes the prompt's elements new. On ten public tasks neither version had met, five rounds took 0.9.3 from 54.8 to 67.0 right of 100 and this release from 55.0 to 73.8; its first round alone reached 70.6. A plain prompt needs only a model key, with no second program. One limit covers the search and the final test, and a run stops before it. 84 commits since `v0.9.3` carry the detail.
+
+### Breaking
+
+- **Runs and unstarted setups from 0.9.3 do not open; accounts, sign-ins, API keys, grants, money and datasets stay.** Old runs stay listed, marked "older release", and can only be deleted. A home that holds answers only 0.9.3 can read (after `compact-archive`, or of self-optimization runs) asks for `promptpotter land-data` once: it drops those, and they are bought again when needed. (f1116e3ca7, 3368576970, 1801815550)
+- **A table uploaded with 0.9.3 without naming a model starts nothing** until the line `connector: termnorm` is deleted from its `dataset.yaml`. Its answers are then measured again. (064be24296)
+- **No run sends its final test by itself, a comparison's included.** `bench_trigger: at_end` asks for it at the start. (1aaaf96ce3)
+- **Settings that are gone refuse the file that states them**, until the line goes.
+  - Replaced: `halt_at_fitness` by `goal.right`; `packs` and a `block_packs/` folder by a file of blocks handed in; an optimizer's `layout` by `panels`; inside `optimizer_narrowing`, `param_keys` and `param_allowed_values` by `open` and `allowed`. (2239a0cbc3, 3664382402, 5b0c469890, d3bb090b5b, 38ec1c3e76)
+  - Of a dataset or campaign: `display_metric`, `graded_parts.composite`, `origin_panel_cells`, `lives`, `optimization.determinism.seed`, `dataset_split.validation`, and `retrieval_shortfall` or `unread_sends` in a formula. (2239a0cbc3, 46ce3e4616, 29a1e7eeb9)
+  - Of an optimizer: `block_access`, `schema_family` at `l1_generate`, `schema_field_rename`, `recombination_host`, `n_variants_steer_cap`, `discretionary_chars`, `elects_on`, `pool_parent`, `cuts_on`, `bound_on`, `refit`, `shape`, `dispatch`, `read_order`, `rebase_capability`, `reelect_capability`, `terminate_capability`. (fb55437bb5, 29a1e7eeb9, 4cc4e6f431, d3bb090b5b, 38cca80e7e)
+  - Out of bounds: `temperature` past 0 to 2, `top_p` past 0 to 1, `max_tokens` below 1. So are an unknown name at the head of a `task.md`, and a plain `{{word}}` in a prompt that nothing fills. (4bbd76a183, 9e0ef365ab, 04dd2f2ef2)
+- **Files of your own in the data folder stop every start until they load**: `free_tier.yaml` without `campaign`, `task_models` and `optimizer_models`, `model_catalogue.yaml` without `default_route` and `ranges`, an optimizer without `available_models`. On a server, `RATE_LIMITS` and `SHARED_ARCHIVE` in `.env` are no longer read, and `EXHIBIT_CAMPAIGN` has to name a new run. `update.sh` and `land-data` take no `--reset`. (41b2eaafe5, 515a52c657, 9dd77aece1, 29a1e7eeb9, f1116e3ca7)
+- **The host is one account, `default`**, at the terminal and in the browser. Where the host has signed in on a server before, the upgrade refuses `projects/ID/user.json` and names `ID`. With the server stopped, move a `projects/default` that stands aside, then type in the data folder: `ID=…; mv projects/$ID projects/default; for d in .inner/*/$ID; do [ -d "$d" ] && mv "$d" "${d%/*}/default"; done; grep -rlIZ "$ID" . | xargs -0r sed -i "s/$ID/default/g"`. API keys the host saved there are sealed to the old name: delete `projects/default/api_keys.json` and add them again. (405b013404)
+- **The right `campaign.babysit` is `campaign.hands_on`.** Where the upgrade refuses `identity/grants.json` or `identity/tokens.json`, type in the data folder: `sed -i 's/campaign\.babysit/campaign.hands_on/g' identity/grants.json identity/tokens.json`. (405b013404)
+- **`grant.json` is no longer read**: an account's allowance stands in its `money_book.jsonl` alone. Where the upgrade refuses one, run `promptpotter set-coupon` for that account on 0.9.3 first. (405b013404)
+- **Terminal**: a run is named by its address, `campaign::cycle` or the campaign alone, in place of `--campaign` and `--cycle`. `resume --set config.<path>=VALUE` replaces `--steer`, `final-test` replaces `held-out`, `delete-answers` replaces `compact-archive`, and `new --config` lies over the dataset's settings where it replaced them. Gone: `reindex`, `archive-inventory`, `open-origin-draft`, `set-limits --overshoot`, `--at`, `export --tier notebook` and `package`, and uploads in `.ods` or `.xls`. (018c14aa08, 835679598f, 1801815550, 29a1e7eeb9, e76ce091f5, 5ac17388b8, 064be24296, b884c52c92, a4d3392e9a)
+- **API**: `open-fork-draft` and `start-fork` replace `fork-cycle`; `config` replaces `config_overrides` and `campaign_config`, in `run_campaign` too; `set-api-key` takes `key` in place of `provider`; `/feed?address=` replaces `events:subscribe`; `export.json` is version 14. The install's `/docs` lists every route that stands. (fe64924299, 835679598f, b884c52c92, 46ce3e4616)
+
 ### Added
 
-- **The check-in reads every file you drop**: your rows, and a guide, the prompt you use today or notes beside them. It sets the start up from all of them and asks only what none of them says. In a terminal, `new rows.csv --file guide.md`.
-- **`delete-dataset`**, and a Delete button beside your own datasets. Its campaigns and their results stay.
+- **Optimize a plain prompt without a backend**: your table and a model key are enough. (064be24296)
+- **Drop your own files beside the table**: a guide, notes, an answer's JSON schema, or the prompt you use today, which starts the run word for word. In a terminal, `--file`. (079f31bff3, 04dd2f2ef2)
+- **Say what a run is for with `goal`**, a step of its own in the setup: the share right, a time and a price limit for an answer, and whether its price or its time counts beside that. The run stops once its winner surely reaches the share; a share of 1 never stops it. (2239a0cbc3)
+- **Decide on the final test when you see its price**: run it, raise the limit, or skip it. (1aaaf96ce3)
+- **Hold several keys per provider** and choose which one pays for which part. (b884c52c92)
+- **Take the winner along**: `export --tier prompt`, `curl` for one ready request, `preset` to store it at OpenRouter. (064be24296)
+- **Add rows to a dataset or take rows out** with `edit-rows`; each edit makes a new version. `delete-dataset` removes one. (4c3b4edf71, 079f31bff3)
+- **Name `{{question}}`, `{{labels}}` or a kept column in a prompt**, and each row fills it. (04dd2f2ef2)
+- **See who wrote each changed line** behind one small icon, and what was done to a run by hand. (aca2ef7a46, 19dbb7552c)
+- **Change a proposed version before it is measured**, where `arm_gate` is `review`. (a5667aa99e)
+- **Bring your own prompt blocks** as a file, which the optimizer draws on where its `block_pool.active` names it. (5b0c469890)
+- **Read why a version won or lost**, and what Verify may cost before you press it. (faded9d9e1)
 
 ### Changed
 
-- **`compact-archive` is `delete-answers`**, which deletes every answer one dataset measured. While a campaign stands on one of them it refuses, preview and press alike, and names the campaigns to delete first. The compressed copy of the archive is gone, and `compact`, `restore` and `purge-cold` with it: it freed about 2%.
-- **A start or a round with a fifth or more of its answers cut off at their token limit says so**, and names what to change. Such a start waits for your word. Until now it read as healthy, or blamed the form of the replies.
-- **A setting is locked by one switch**: `--set config.optimizer_narrowing.<node>.<setting>.open=true` at a terminal, the padlock on the page. `allowed` beside it lists the values. A single allowed value no longer closes a setting, and opening one the dataset does not offer is refused by name. A definition or script that states `param_keys` or `param_allowed_values` under `optimizer_narrowing` says it this way now.
-- **A setting is changed one way everywhere**: `--set config.<path>=<value>` on `new`, `resume` and the check-in, and one `config` object in the API (`mint-campaign`, a root, `fork-cycle`) and in `run_campaign`. `resume --steer NODE.PARAM=VALUE` is `--set config.pipeline_overlay.NODE.PARAM=VALUE`, and a root's `config_overrides` is `config.optimization`. `null` clears a setting, and an emptied one stays empty. A path nobody may set there is refused by its name. `new NAME --config FILE` lies over the dataset's own settings, where it replaced them all. A fork records only what you changed.
-- **A saved dataset takes the same check-in as a new file**, so it too learns whether its answers are a fixed list of labels. A yes is written into the dataset, and a campaign that ran without the labels then asks for a fresh start.
-- **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
-- **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
-- **potter's writer reads every edit the last rounds tried**, where a long list was cut before. A long opening that every question shares is shown once, so each excerpt shows the question's own part.
-- **potter's critique looks for the rule behind the misses**: it reads every question the parent answered, the right ones too, and writes down which condition calls for which answer before it names a failure. On ten datasets that follow an unwritten rule its prompts ended about 12 points higher in our test; seven ordinary ones showed no clear gain. A run costs about a fifth more.
-- **What each of potter's calls reads is a setting**: `panels` names the pieces of evidence a call is shown, out of one table of 29 (`dispatch/library.py`). A campaign sets the list (`--set config.optimization.nodes.l1_critique.config.panels='[...]'`), potter's second layer changes it for the rounds to come, and a self-optimization run searches it; a list without what the call must name in its reply is refused before any spend. `notes_chars` bounds the critique's working, and 0 takes it out. `discretionary_chars` is gone. As shipped the critique reads what it read before, and a long task text is no longer left out without a word. The writer sees up to three quoted runs whatever their length, and the rounds and money left stand earlier in its prompt.
-- **potter's second layer judges the edits**: whether they differ enough and aim at real failures. Its note reaches the writer until a round wins. Until now its reasons reached no other layer.
-- **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
-- **Picked rounds add up on the page**: with samples or rounds picked, the chart compares candidates only on the questions the origin and those rounds' winners all answered. The rest are drawn dashed.
-- **Picking questions no longer moves a round's winner** in the candidates' tree: the winner is the one the run chose, and the levels answer the pick. The run left behind by a rewind names the formula its comparison is read under, and a metric of your own shows its formula's unit, or none.
-- **A candidate pinned under another formula is read as the tree reads it**: the run's own recorded choices are made again, and the page names the round and the kind of choice that would have gone another way. Until now the page had a rule of its own, which missed early cuts, and levi's and gepa's winners were never asked.
-- **Every winner is asked the origin's first 20 questions** (`origin_panel_cells`, was 0), so its lift over the origin shows by default. That is up to 20 more answers per winner, and no decision reads them. A larger value than the origin was asked is no longer refused.
-- **A candidate says in one sentence why it won or lost**, beside its score on every page and at the terminal.
-- **Verify says its price before you press it**, and its result stands beside the candidate's score.
-- **Every optimizer offers the same ten models**, and a free account sees those its start takes. An install's own free-tier file or optimizer manifest deletes its model list.
-- **A start is refused where it asks for what will not be sent**: a host on a TermNorm node, or a thinking level the model does not offer. Both were taken in silence.
-- **On a server, a run that is going while you upgrade stays on its own release's code to its end.** Until now a part it loaded late came from the new release.
-- **Resume and Fork say at the press why they cannot run**: the backend gives no answer within 5 seconds, the definition changed, or the money does not reach. Until now the run began first and then stopped.
-- **A start stands as a campaign from its press.** One that waits in line is in your list at once, not begun yet, and a fork in line starts from its parent as it stood then. Cancelled there, or with its backend gone, it stays as an empty campaign to resume or delete, and counts as one of the account's campaigns of the day. Until now nothing stood until a slot was free. The first start of a dataset nobody described to the check-in waits at the press for one model call. It keeps the cap and the number of rounds it was pressed with; a cap typed at Resume or Fork is likewise the campaign's from the press, also where you cancel the run in line. A start that fails leaves its draft as it was, and a campaign's spend includes what its check-in cost, except in a comparison, whose roots start on equal money.
-- **Forking a side branch leaves the running campaign running.** A rewind takes the line, so it still pauses it. The campaign's row in the sidebar names a fork that runs beside it, and Steer & fork takes a higher spend cap where the running campaign holds all of the old one.
-- **A refused edit puts its box back** to the value that runs, with the reason under it, and a Start pressed from that box sends nothing. Until now `12.5` in `max_tokens` and then Start used the draft up.
-- **On Windows a campaign can be deleted while its trace is being sent.** The delete stopped half way and left the campaign in no list. A page open on a campaign of many runs no longer holds two threads for each of them.
-- **A refused text names its field and its limit**: "origin_prompts.llm_only.persona: String should have at most 16384 characters", where it said "object or null".
-- **Someone reading a run that is not theirs reads its limits and settings as text**, where disabled boxes and a locked switch stood. Its samples are said to be not theirs to read, where the page said there were none.
-- **A score is always named and reads alike**: "fitness 85% against C0's 25%", with the rule that chose at a tie. A plain score shows three digits. The chart's reading line, Leader's table, the constant's floor and the origins' list say it too, and potter's, levi's and gepa's prompts.
-- **Dropped rows whose answer is an object**, `{"vendor": "Alder", "total": 12.5}`, **are graded field by field**, and the critique reads which field a reply missed. Until now only lists of accepted values were recognised.
-- **A rewind onto a formula whose grader never saw the kept rounds is refused**, naming the grader, where it went on from rounds that read unscored.
-- **A call that left and reported no bill is said unknown in the run's spend too**, as in its row, and a ceiling counts the most it may have cost. A run whose host fails often reaches its ceiling sooner.
-- **Eight more shipped datasets offer the model and the thinking level**, both locked until a person opens them.
-- **Sentences that said what a run did not do are corrected**: a comparison's `p` names its own test, a level's band stays between 0 and 1, a candidate's two levels say which cells they are on, a rewound run's end card counts the rounds that stand, and a forked-on cycle's timeline shows its own steps.
-- **Emptying a setting takes its value away**, whoever set it: the dataset, the campaign or the candidate. Where nobody set one, or no run goes without it, the change is refused by name. Until now such a run could start and keep the old value.
-- **An open page asks only for what moved.** A run with its dashboard open takes about 40% less of the server's processor time, with the chat open about 20% less.
-- **You name a model, and OpenRouter's cheapest host answers it**: slow hosts are asked last, and none above twice the cheapest price. No model has a default host any more. `:nitro` after a model's name still asks for the fastest one, whatever it costs, and `route_order` for one you name.
-- **A named host is the one that answers**, where a node's `route_order` names it. Until now any other host within its price could step in. When all named ones are down, the call waits or fails and says whom it asked.
-- **The thinking levels a model offers come from OpenRouter's own list**, where five were guessed: `minimal`, `xhigh` and `max` run where a model has them, and `medium` is refused where it does not. The free tier offers DeepSeek V4 flash at `none` and GLM 5.3 flash at `low` alone, the levels both really have.
-- **capo drops no candidate before it has answered `elimination_n_min` questions**, as every other race does.
-- **API: a run's spend has one shape**, a `total` and one row per kind with the same fields in each: in `export.json` (version 12), the dashboard's `spend_metered`, and the JSON answer of `new` and `resume`.
-- **API: one live stream.** `GET /feed?address=<cycle>` carries that run's lines beside every move, resumed on `since`; `/cycles/{address}/events:subscribe` is gone.
-- **potter shows its writer phrasings of earlier campaigns only where the start names them**: `--set config.optimization.nodes.block_pool.config.active='["*"]'` for every campaign, or one's id or name, `<campaign>/persona` for one field of it, or one phrasing's id. It ships empty, where every earlier campaign was read. A path that keeps nothing, or reaches a campaign that cannot be read, is refused before anything is made, a fork's too; a rewind and an arm of a comparison take none, and a copy runs its source's. The setup page offers the campaigns whose phrasings this start can take.
+- **A round is one request that thinks and writes the prompt's elements**, each whole, in place of five small edits written without thinking: every element in the first round, later those the misses speak for. It may add elements of its own and take them out again; the five a prompt starts with stay. After three rounds without a gain, L2 may ask for up to 4 candidates a round. (fb55437bb5)
+- **The up to 200 examples it reads are set aside**: a new version is compared on 40 others, 20 in a table under 200 rows. A run ends when none are left, so an uploaded table of 100 rows gives two rounds and one of 500 gives five. (fb55437bb5)
+- **Price counts in every round**: a prompt at twice the price wins only with more than 3 more right of 100, and one at half the price wins with up to 3 fewer. `goal.more_right` changes the 3. (2239a0cbc3)
+- **A run shows one Result, and always a number**: an estimate from the questions its rounds asked, then the final test's in its place. (d82bcfb136)
+- **One limit covers the search and the final test, and a run stops before it**, never after one call more. At most a quarter of it is kept for the test, which asks fewer questions where that does not pay for all. (1aaaf96ce3, b884c52c92)
+- **A dataset that names no limit gets 4 cents and 10 rounds**, where it was 2.5 cents and 5; a new free account holds 50 cents where the host sets no `HOST_COUPON`. (41b2eaafe5, fb55437bb5)
+- **Both example datasets start on the default model and limit**, where they named their own. (fb55437bb5)
+- **You name a model, and OpenRouter's cheapest host that is not slow answers it**; no model has a default host any more. A host you name is the only one that answers, and `:nitro` after a model's name still asks for the fastest. (9dd77aece1, aba86b64ca)
+- **A start that cannot run says why when you press it**; one waiting in line stands in your list. (565191cd07)
+- **Duplicate opens the filled setup**, so you can change it before Start. (e76ce091f5)
+- **Earlier campaigns' phrasings are used only where you name those campaigns.** (4cc4e6f431)
+- **Verify and the final test send one call at a time** until you ask for more. (fea893fd67)
 
 ### Fixed
 
-- **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two.
-- **Steer & fork takes the first press on Confirm** after you type in a prompt field.
-- **A model or thinking level typed on an upload is the one that runs.** On a free account the first model of its list took its place without a word; now Start names the models it may use. An upload's file states the model its start resolved, so a later release does not move it.
-- **A finished score no longer moves.** Where a grading model gave no answer for a question and one arrived later, a held-out score changed without a word. It now stays as it was made; one with too many gaps says that a resume or the held-out button sends it again.
-- **A comparison shows a campaign under the formula its live run uses**, where a rewind under another formula left it under the old one. Its campaigns are read under the formula most of them share, and one graded otherwise is named, not dropped in silence.
-- **A question that was asked again costs what all its asks cost**, in the candidate's bill, the run and the export. Until now it cost its last answer alone. A formula's `cost` and `tokens` read the answer that came and none of the lost asks, so a backend's bad minute moves no score.
-- **An answer that never comes is asked for at most twice in self-optimization too**, where an inner run was started again and asked up to four times. Such a cell is now a gap that a resume fills.
-- **A backend that reports no tokens reads "—"**, never an estimate from the text's length, and so does a candidate's sum with one ask whose usage nobody read. `unread_sends` is no name a formula can read any more.
-- **A second start right after a first is no longer refused** as "still being admitted".
-- **An applied check-in proposal leaves the page at once**, and the others stay after an edit or a reload.
-- **The export holds each candidate's bill** (`spend`, `launches_unreplayed`), where both were empty.
-
-### Removed
-
-- **potter's setting `block_access`** (node `l1_generate`), with its `closed` mode: `block_pool.active` alone says what is in play. A file that states it is refused until the line is deleted.
-- **Two notes at a run's start**: that a self-optimization's instrument is new, and that earlier campaigns could not be read. A start surveys no other campaign's log unless it names one, so it is quicker on an account of many. "Identical origin already run" stays.
-- **The snippet library beside a prompt**: each field of a prompt is a plain text box. Block packs go with it: the `packs` setting (node `block_pool`), the `block_packs/` folders, `GET /library` and `snippet_versions` in a start or a fork. A file that states `packs` is refused until the line is deleted. Phrasings earned in past runs and example rows stay.
-- **potter's settings `dispatch`, `shape`, `read_order` and `refit`** (node `pobb`) and **`pool_parent`** (node `paired_election`): the way potter ships is now the only one. A file that states one is refused until the line is deleted.
-- **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. Delete `measurements/sample_folds` with it: the tally of settings that peaked and questions that always fail is gone too, and no page showed it. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.
-- **`optimization.determinism.seed`**: no call ever sent it. A file that states it is refused until the line is deleted.
-- **Bundled prices of hosts PromptPotter does not call.** It ships those of openai, openrouter, anthropic and groq; any other host has a price from the first daily download.
-- **`RATE_LIMITS`**, and with it the slowing down ahead of a provider's limit. On Groq or OpenAI direct a run now meets the limit, waits and goes on, as it does everywhere else. A `.env` that still sets it loads, and the line is not read: delete it.
+- **The model you type for an upload is the one that runs**, or the start says why not. (499eec1980)
+- **A one-column file whose text holds commas is read whole**, one that opens with `sep=` is split by that sign, and a row with too many cells is refused by its line, where its last cells were dropped. (fa01bd5bcf)
+- **Over a fixed list of labels, other spaces or punctuation no longer make an answer wrong.** (fa01bd5bcf)
+- **Many answers cut off at their token limit are reported**, with what to change. (44583a1156)
+- **A final score no longer moves when a grader's late reply arrives**, and a bill counts every ask of a question asked again. (f847c9b1d9)
+- **A host that refuses a request is left out and the next one is asked.** A question no host could answer is asked again, never marked wrong. (9dd77aece1)
+- **Deleting a campaign on Windows no longer stops half way.** (dd1c1d8c1f)
+- **Files of a run inside a self-optimization campaign are that run's own**, where the outer campaign's were listed. (440b90f7e2)
+- **Forking a side branch leaves the main run going.** (97b82cfb05)
 
 ## [0.9.3] — 2026-12-27
 
