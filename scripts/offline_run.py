@@ -232,7 +232,7 @@ PRICED_USD = 0.0005
 GOAL = RunGoal(right=1.0, then="price", within_usd=2 * PRICED_USD)
 # The limits that stop a run early: one its start and its test's set-aside leave less of than round 1's first call may
 # cost, so the send's own door refuses it; and one lowered as its writer replies.
-CAPPED_AT_START, START_USD = "capped-at-start", 0.071
+CAPPED_AT_START, START_USD = "capped-at-start", 0.055
 CAPPED_AS_WRITTEN = "capped-as-written"
 CAPPED = "capped"
 UNPRICED = "unpriced"
