@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from promptpotter.application.bench.line import held_out_paid
 from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -50,11 +51,11 @@ from promptpotter.application.preflight import (
     route_refusal,
     unpriced_refusal,
 )
-from promptpotter.application.scoring.sample_measurement import measured_cell_price, refuse_unsendable
+from promptpotter.application.scoring.sample_measurement import refuse_unsendable
 from promptpotter.application.session import Launch, Session, read_before, root_source
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, bench_split, partition_bank
+from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -166,41 +167,20 @@ class CyclePlan:
     def framed(self, framing: TaskDecomposition) -> CyclePlan:
         return replace(self, session=bind_resolution(self.session.framed(framing), self.cycle))
 
-    def held_out_passes(self, rounds: int | None) -> int | None:
-        """The most passes over its held-out rows its limit covers in *rounds*, sent by its trigger or on a press: the
-        start prompt's, and one for each pick its end grades; ``None`` where nothing bounds them."""
-        # A start no round follows is what it elects, so one pass grades both.
-        each = self.cycle.config.bench_trigger == "every_adoption" or rounds == 0
-        return 2 if not each else None if rounds is None else 1 + rounds
-
-    @property
-    def held_out_paid(self) -> int:
-        """The held-out rows `HELD_OUT_SHARE` of its budget pays for in every pass (`held_out_passes`, the two it is sure
-        of where nothing bounds them), at the archive's price of a cell: all of them where it holds none."""
-        rows, usd, cell = len(self.partition.bench), self.budget.usd, measured_cell_price(self.session)
-        if not rows or usd is None or cell is None:
-            return rows
-        paid = HELD_OUT_SHARE * usd / (self.held_out_passes(self.budget.rounds) or 2)
-        return rows if paid >= rows * cell.usd else max(1, int(paid / cell.usd))
-
     def holding_out(self, rows: int) -> CyclePlan:
         """It with its held-out rows cut to *rows* of them."""
-        if rows >= len(self.partition.bench):
-            return self
         partition = self.partition.asking(rows, seed=self.cycle.config.run_seed)
-        bench_rows = bench_split(s.key for s in partition.bench)
-        cut = self.drawn.model_copy(update={"bench_ids": [s.id for s in partition.bench], "bench_rows": bench_rows})
-        return replace(self, partition=partition, drawn=cut)
+        return replace(self, partition=partition, drawn=self.drawn.asking(partition.bench))
 
 
 def plans_under(plans: Sequence[CyclePlan], budgets: Sequence[Budget]) -> list[CyclePlan]:
     """One start's *plans*, each on the budget its admission answers, a mint's held-out rows cut to those the least of
-    them pays for (`CyclePlan.held_out_paid`): roots read against each other are graded on the same rows, so one that
+    them pays for (`line.py::held_out_paid`): roots read against each other are graded on the same rows, so one that
     joins standing roots keeps theirs (`root_plans`)."""
     on, first = [replace(plan, budget=budget) for plan, budget in zip(plans, budgets, strict=True)], plans[0]
     if first.copied or isinstance(first.session, Session) or _read_beside(first):
         return on
-    rows = min(plan.held_out_paid for plan in on)
+    rows = min(held_out_paid(plan.session, plan.budget, len(plan.partition.bench)) for plan in on)
     return [plan.holding_out(rows) for plan in on]
 
 

@@ -50,6 +50,11 @@ class PartitionRecord(BankFacts, CycleRecord):
             demo_ids=[s.id for s in partition.demo],
         )
 
+    def asking(self, bench: Sequence[Sample]) -> PartitionRecord:
+        """It with its held-out rows cut to *bench*."""
+        rows = {"bench_ids": [s.id for s in bench], "bench_rows": bench_split(s.key for s in bench)}
+        return self.model_copy(update=rows)
+
     def restored(self, bank: Sequence[Sample]) -> BankPartition:
         """*bank* is the one ``dataset_hash`` names, so a slot is its position."""
         return BankPartition(

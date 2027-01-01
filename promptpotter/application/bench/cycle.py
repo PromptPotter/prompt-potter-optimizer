@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, cast
 from promptpotter.application.bench.difficulty import DifficultyView
 from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
-from promptpotter.application.scoring.formula.compiler import grader_calls
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
@@ -274,24 +273,6 @@ class Cycle:
     def banked_walk(self, round_num: int) -> RoundProposedRecord | None:
         session = self.session
         return session.store.campaigns.standing_rounds(session.hop, moment=None).at(round_num).proposed
-
-    def resume_holds(self) -> MeterAmount | None:
-        """What a resume's book holds before its first cell: the bench's set-aside again, once round 0 closed
-        (`origin.py::origin_gate`). ``None`` where it may send anything first or its cell is no one send: a round
-        whose walk is not banked, a graded row, a connector holding its own sends; or where another live cycle of
-        the campaign moves what is left."""
-        session, closed = self.session, self.closed_rounds
-        campaigns = session.store.campaigns
-        if (
-            (closed and self.banked_walk(closed[-1].round + 1) is None)
-            or grader_calls(self.config.evaluator)
-            or session.backend_client.connector.holds_own_sends
-            or any(
-                campaigns.holder(at) for at in campaigns.campaign_cycle_hops(session.campaign_id) if at != session.hop
-            )
-        ):
-            return None
-        return self.aside
 
     def seat_walk(self, round_num: int, walked: OptimizerState) -> None:
         """A replayed walk runs no proposer: the cycle takes up the state its first walk left."""

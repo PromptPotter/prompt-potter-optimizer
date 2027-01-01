@@ -14,7 +14,7 @@ from promptpotter.application.session import Launch, Session
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition
+from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.phase_acts import (
     BlocksNeverDrawn,
@@ -77,14 +77,17 @@ def _listed_cell_usd(session: Session, dataset: Sequence[Sample], params: Pipeli
 
 
 def check_cap_funds_round(
-    res: Resolution, budget: Budget, search: int, price: float | None, *, billed: bool
+    res: Resolution, budget: Budget, partition: BankPartition, price: float | None, *, billed: bool
 ) -> CapUnderRound | None:
-    """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, funds not even the round's arm walks, a
-    cell at *price*, *billed* where the archive says one did. Asked only of a run that opens a round."""
+    """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, less what its held-out passes may take,
+    funds not even the start and one round's arm walks, a cell at *price*, *billed* where the archive says one did.
+    Asked only of a run that opens a round."""
     if (cap := budget.usd) is None or price is None:
         return None
-    name, cells = res.optimizer.name, res.optimizer.round_walk_cells_ceiling(search)
-    if (need := cells * price) <= cap:
+    name, search = res.optimizer.name, len(partition.search)
+    start = min(res.cycle.config.sp_budget_origin, len(partition.opening))
+    cells = start + res.optimizer.round_walk_cells_ceiling(search)
+    if (need := cells * price / (1 - HELD_OUT_SHARE if partition.bench else 1)) <= cap:
         return None
     return CapUnderRound(optimizer=name, cap=cap, need=need, cells=cells, search=search, price=price, billed=billed)
 
@@ -158,7 +161,7 @@ def run_preflight_checks(
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
     of_a_round = [
         RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
-        check_cap_funds_round(res, budget, len(dataset), price, billed=billed is not None),
+        check_cap_funds_round(res, budget, session.drawn, price, billed=billed is not None),
     ]
     found = [
         *(of_a_round if budget.rounds != 0 else ()),
