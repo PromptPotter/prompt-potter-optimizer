@@ -40,7 +40,6 @@ from promptpotter.config.settings import settings
 from promptpotter.connectors import direct, termnorm
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
-from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, reply_slot
@@ -50,7 +49,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
-from promptpotter.infrastructure.llm.registry import client_providers, default_routes, keyed_specs, openai_compat_spec
+from promptpotter.infrastructure.llm.registry import client_providers, keyed_specs, openai_compat_spec
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
@@ -239,7 +238,7 @@ def _priced(request: httpx.Request, model: str, body: dict[str, Any], *, reports
     host = urlsplit(str(request.url)).netloc
     provider = next((p for p in client_providers() if urlsplit(openai_compat_spec(p).base_url).netloc == host), None)
     if provider == "openrouter":
-        listing = openrouter_endpoints(model)
+        listing = openrouter_endpoints()
         return _openrouter_bill(body, listing) if reports else None
     return compute_usd(home_from_env(), model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
 
@@ -913,16 +912,15 @@ async def _never() -> httpx.Response:
     raise AssertionError("unreachable")
 
 
-def openrouter_endpoints(model: str) -> dict[str, Any]:
-    """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to,
-    each named as a reply served by it names it (`completion`'s ``provider``)."""
-    pinned = default_routes(home_from_env()).get("openrouter", {}).get(normalize_model_id(model), [])
+def openrouter_endpoints() -> dict[str, Any]:
+    """The hosts OpenRouter lists any model on: the world's own, named as a reply served by it names it
+    (`completion`'s ``provider``)."""
     return {
         "data": {
             "endpoints": [
                 {
-                    "tag": tag,
-                    "provider_name": name,
+                    "tag": "offlinehost",
+                    "provider_name": "OfflineHost",
                     "pricing": {
                         "prompt": f"{OPENROUTER_RATE[0]:.10f}",
                         "completion": f"{OPENROUTER_RATE[1]:.10f}",
@@ -934,7 +932,6 @@ def openrouter_endpoints(model: str) -> dict[str, Any]:
                         PROVIDER_REQUEST_PARAMS | {"reasoning", "structured_outputs", "tools"}
                     ),
                 }
-                for tag, name in (("offlinehost", "OfflineHost"), *((h, h) for h in pinned))
             ]
         }
     }
@@ -1126,8 +1123,7 @@ def install_network(router: Router) -> Callable[[], None]:
     def urlopen(url: Any, *_: Any, **__: Any) -> Any:
         target = url if isinstance(url, str) else url.full_url
         if "openrouter.ai/api/v1/models/" in target and target.endswith("/endpoints"):
-            model = target.partition("/models/")[2].removesuffix("/endpoints")
-            return _Body(json.dumps(openrouter_endpoints(model)).encode())
+            return _Body(json.dumps(openrouter_endpoints()).encode())
         if target == UPSTREAM_URL:
             return _Body(json.dumps(router.rates).encode())
         router.unrouted.add(f"urlopen {target}")
