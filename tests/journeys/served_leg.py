@@ -8,7 +8,7 @@ import os
 from collections import Counter, defaultdict
 from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from math import isclose
+from math import isclose, log2
 from pathlib import Path
 from statistics import fmean
 from typing import Any, NamedTuple
@@ -868,11 +868,11 @@ def a_cut_reply_is_finished_from_its_notes(leg: ServedLeg) -> Iterator[str]:
         yield "no reply of this leg was cut: the rule held vacuously"
 
 
-def the_winner_is_right_then_cheap(leg: ServedLeg) -> Iterator[str]:
+def the_winner_is_worth_its_price(leg: ServedLeg) -> Iterator[str]:
     """The loss: a round crowns a prompt that is no better than the one in hand, or a dear one. Of the rows a filed
     round's arm and the prompt in hand both answered, off their raw lines: an answer right counts 1, at twice the
-    goal's price limit 3/4 of it; the most right leads, between equals the cheaper; and the leader is crowned exactly
-    where it is more right than the prompt in hand, or as right and cheaper."""
+    goal's price limit 3/4 of it; of that lead twice the price costs `more_right` in 100, half pays as much back; the
+    most left leads, and is crowned exactly where anything is. Without a `more_right` price parts equals alone."""
     cases = set[str]()
     for cycle in leg.cycles:
         rows: defaultdict[tuple[int, str], dict[str, tuple[float, float | None]]] = defaultdict(dict)
@@ -886,29 +886,32 @@ def the_winner_is_right_then_cheap(leg: ServedLeg) -> Iterator[str]:
             if line["record_type"] != "decision" or line["kind"] != "round_winner":
                 continue
             goal, n, asked = line["inputs"]["goal"], line["round"], line["inputs"]
-            if goal is None or goal["then"] != "price" or goal["more_right"] or asked["crown"] != "any_gain":
+            if goal is None or goal["then"] != "price" or asked["crown"] != "any_gain":
                 continue
             read: dict[str, tuple[float, float]] = {}
-            right: dict[str, float] = {}
+            right: dict[str, tuple[float, float]] = {}
             for arm in asked["arms"]:
                 own, held = rows[n, arm], rows[n, asked["adopted"]]
                 if not (both := own.keys() & held.keys()):
                     continue
                 kept = [_kept(*own[k], goal["within_usd"]) - _kept(*held[k], goal["within_usd"]) for k in both]
                 prices = [(a, b) for k in both if (a := own[k][1]) is not None and (b := held[k][1]) is not None]
-                saved = fmean(b - a for a, b in prices) if prices else 0.0
-                read[arm] = (round(fmean(kept), 9), round(saved, 12))
-                right[arm] = fmean(own[k][0] - held[k][0] for k in both)
+                paid, other = (fmean(side) for side in zip(*prices, strict=True)) if prices else (0.0, 0.0)
+                right[arm] = (round(fmean(kept), 9), fmean(own[k][0] - held[k][0] for k in both))
+                if (each := goal["more_right"]) is None:
+                    read[arm] = (right[arm][0], round(other - paid, 12))
+                else:
+                    read[arm] = (round(fmean(kept) - (each / 100 * log2(paid / other) if paid else 0), 9), 0.0)
             (ending, leading), where = line["outcome"], f"{cycle.entry.address}/r{n}"
             if leading is None or not read:
                 continue
             if read[leading] != max(read.values()):
                 yield f"{where} leads with {leading} at {read[leading]}, of {read}"
             if (won := read[leading] > (0, 0) and read[leading][0] >= 0) != (ending == "crowned"):
-                yield f"{where} ended {ending} with {leading} at {read[leading]} (right, saved) of the prompt in hand"
-            if not read[leading][0]:
+                yield f"{where} ended {ending} with {leading} at {read[leading]} (worth, saved) of the prompt in hand"
+            if not right[leading][0]:
                 cases.add("as right and cheaper won" if won else "as right and dearer lost")
-            elif not won and right[leading] > 0:
+            elif not won and right[leading][1] > 0:
                 cases.add("more right past the limit lost")
     if leg.is_potters_pair and len(cases) != 3:
         yield f"held vacuously: of price's three cases its rounds met {sorted(cases)}"
@@ -1212,7 +1215,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(read_within_draw, _PRESSED),
     Invariant(no_row_a_writer_read_is_asked, (REBASED,)),
     Invariant(a_cut_reply_is_finished_from_its_notes, (UNBROKEN,)),
-    Invariant(the_winner_is_right_then_cheap, (UNBROKEN,)),
+    Invariant(the_winner_is_worth_its_price, (UNBROKEN,)),
     Invariant(a_refused_host_is_passed_and_books_nothing, (UPGRADED,)),
     Invariant(a_bill_never_passes_its_limit, (CAPPED_AT_START, CAPPED_AS_WRITTEN)),
     Invariant(round_bills_as_filed, (*_BILLED, *_FLOORED)),
