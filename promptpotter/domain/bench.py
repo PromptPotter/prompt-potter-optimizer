@@ -466,7 +466,9 @@ def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: 
             levels, notes = [start.fitness, won.fitness], [numbered(won.n, "test question")]
             if (lift := bench.vs_origin.lift("fitness")) is not None:
                 notes.append(", ".join(filter(None, (f"Gain {lift.estimate.point}", _between(lift.estimate)))))
-            notes.append(f"Winner: {won.graded_text}, round {won.arm.round}")
+            # By this cycle's name for it: a fork's pass may have been sent under its parent's.
+            arm = pick if (pick := standing.selection) is not None and pick.key == won.arm.key else won.arm
+            notes.append(f"Winner: {arm.label}, round {arm.round}")
     else:
         kept = standing.selection is not None and standing.selection.round > 0
         levels = [standing.start, standing.level] if kept else [standing.start]
