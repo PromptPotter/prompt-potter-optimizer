@@ -44,6 +44,15 @@ Your table is split once, at the start:
 
 The run ends when too few are left for a round, and says `no unread question is left`. A table of 100 rows keeps 20 for the test, has 40 read and compares on 40, 20 a round: it ends after two rounds. 40 to 79 rows give one, 80 to about 400 give two, 500 give five. A table of fewer than 40 rows is not split, since 20 to read and 20 to compare on are the fewest that tell anything: the model reads the same rows its prompts are compared on, so judge that result on new rows.
 
+## What a round does
+
+1. **One request writes the prompt.** The model reads the task, the current prompt, its rows and the misses, thinks once and rewrites elements of the prompt: every one in the first round, later those the misses speak for, and it may add one or take an added one out. Of a pipeline's several prompts it writes one a round, in turn.
+2. **The new version and the best so far answer the same new rows.** You see each answer come in. A version that can hardly win any more is stopped early.
+3. **The one worth more wins**: right answers, weighed against the price. The round's block says who won and whether the lead could be chance ([Reading the output](04-reading-the-output.md#round-summaries)).
+4. **A second request names what the misses share**, for the next round.
+
+In full: [the loop](../concepts/the-loop.md#one-round-start-to-end).
+
 ## What counts as better
 
 The page's goal step asks for these, and each may stay blank:

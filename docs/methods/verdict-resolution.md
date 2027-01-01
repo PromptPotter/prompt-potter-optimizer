@@ -73,8 +73,8 @@ BIC gate and beat 1PL's held-out log-likelihood by a margin, so a thin dataset n
 
 ## Reading a round — which column is the verdict
 
-**It does not grade its own homework.** With three arms and no real difference, *some* arm beats its
-parent most of the time. PromptPotter promotes the best it saw and marks the round's
+**It does not grade its own homework.** With no real difference, a new version still leads by
+chance in many rounds. PromptPotter promotes the best it saw and marks the round's
 `RoundAdvance` (`not separated` where the lift interval spans zero) on its round, on screen and on
 disk (`(ns)` beside its `p`). Degenerate candidates (a constant
 answer, an evaluator-gaming shape) are caught before they count, and the layer that validates a fix is
@@ -102,9 +102,7 @@ anytime-valid lower bound (`shared/statistics.py::anytime_level_lower` at `appli
 looked at every round spends no α it was not given; never a point estimate of a truncated draw, the
 crowning round's own selected reading, or a high-water over the rounds.
 The goal's `right` is its target, read right and within each limit it sets (`domain/round_ending.py::RunGoal`); 9 of 9 bounds at 0.56, 20 of 20 at 0.77, and none reaches 1. A target below 1 with no
-re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3 patience count the round's stall as L1's does
-(`escalation.py::_read_layer`), no high-water.
-
+re-read yet stands unarmed, and each round's readout says so.
 **States where θ is NOT ability, and the pushback above is wrong** — enumerated by
 `domain/ruler.py::ThetaCaveat`, served so the screen and the optimizer's `confounds` panel read one
 verdict, per level, per arm and per series (asked before differencing two levels); a sound round can
