@@ -128,30 +128,46 @@ class BankPartition:
         return replace(self, bench=tuple(s for s in self.bench if s.key in kept))
 
 
-def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:
-    """Ranks DISTINCT samples by *seed* and content, never their pin (an L4 instrument re-keys a
-    cell, never its rank), so every copy lands on its sample's side; a row a person added, or its source holds out, is
-    ranked nowhere, and one taken out, or kept from the bench (`held_out` false), leaves its place there empty. The demo
-    pool ranks first: a larger bench holds out no row a prompt found on the smaller one quotes."""
-    declared = {s.key for s in bank if s.held_out}
+def ranked(rows: Iterable[Sample], *, seed: int) -> tuple[Sample, ...]:
+    """*rows* by *seed* and content, never their pin: an L4 instrument re-keys a cell, never its rank."""
+
+    def rank(s: Sample) -> tuple[str, str]:
+        content = s.model_dump(include={"query", "ground_truth", "question"})
+        return stable_hash([seed, sample_key(**content, source_pin=None)]), s.key
+
+    return tuple(sorted(rows, key=rank))
+
+
+def partition_bank(
+    bank: Sequence[Sample], split: DatasetSplit, *, seed: int, read: frozenset[str] = frozenset()
+) -> BankPartition:
+    """Takes DISTINCT samples as `ranked`, so every copy lands on its sample's side; a row a person added, or its source
+    holds out, is ranked nowhere, a question *read* by the line it starts from is passed over for the bench, and a row
+    taken out, or kept from the bench (`held_out` false), leaves its place there empty. The demo pool ranks first: a
+    larger bench holds out no row a prompt found on the smaller one quotes."""
+    declared, kept = {s.key for s in bank if s.held_out}, {s.key for s in bank if s.held_out is False}
     asked = [s for s in bank if not s.taken_out]
-    content = {s.key: s.model_dump(include={"query", "ground_truth", "question"}) for s in bank}
-    rank = {k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()}
-
-    def ordered(rows: Iterable[Sample]) -> tuple[Sample, ...]:
-        return tuple(sorted(rows, key=lambda s: rank[s.key]))
-
     if repeats := sorted(s.id for s in bank if not s.held_out and s.key in declared):
         raise OperatorInputError(
             f"rows {repeats} repeat a row the dataset keeps for the test set, so one question would sit in "
             "both the training set and the test set.",
             code="pipeline_config_invalid",
         )
-    keys = sorted({s.key for s in bank if not s.added} - declared, key=rank.__getitem__)
-    held = split.demo + split.bench
+    order = ranked(bank, seed=seed)
+    question = {s.key: s.question_key for s in order if not s.added and s.key not in declared}
+    keys, held = list(question), split.demo + split.bench
     demo_keys = set(keys[: split.demo])
-    bench_keys = set(keys[split.demo : held]) - {s.key for s in bank if s.held_out is False} | declared
-    training = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
+    unread = [key for key in keys[split.demo :] if key not in kept and question[key] not in read]
+    places = split.bench - len(kept.intersection(keys[split.demo : held]))
+    if len(unread) < places and read:
+        raise OperatorInputError(
+            f"the test set asks for {split.bench} questions, and the run this starts from has read all but "
+            f"{len(unread)}, which alone may join it: set `config.dataset_split.bench` to at most {len(unread)}, or "
+            "add questions.",
+            code="pipeline_config_invalid",
+        )
+    bench_keys = set(unread[:places]) | declared
+    training = tuple(s for s in order if not s.taken_out and s.key not in bench_keys | demo_keys)
     if held > len(keys) or not training:
         raise OperatorInputError(
             f"`dataset_split` takes {held} of the {len(keys)} distinct questions of a {len(bank)}-row dataset "

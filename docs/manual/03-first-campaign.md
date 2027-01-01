@@ -38,7 +38,7 @@ When you meet rows the prompt gets wrong, add them to its dataset, under the sam
 
 Your table is split once, at the start:
 
-- **Test set:** a fifth, at most 100, from 100 different rows up. No model reads them before the final test. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
+- **Test set:** a fifth, at most 100, from 100 different rows up. No model reads them before the final test, and a run started from another run's prompt takes none that run has read. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
 - **Questions the writer read:** up to 200. The model that writes the prompt sees them with their right answers, so they never grade a prompt it wrote.
 - **Training set:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again.
 
