@@ -58,6 +58,7 @@ from promptpotter.shared.errors import (
     CellThrottledError,
     CellUnscoreableError,
     ErrorCategory,
+    UngeneratedRequestError,
     cell_failure,
 )
 from promptpotter.shared.tls import tls_context
@@ -529,7 +530,7 @@ class BackendClient[C: CellConnector]:
             lap = stopwatch()
             try:
                 result = await run(self.workload, sample, payload, pairs)
-            except (CellUnscoreableError, FailedSendError) as exc:
+            except (CellUnscoreableError, FailedSendError, UngeneratedRequestError) as exc:
                 # One clock for the whole cell, on its last step: a row's seconds are its steps' sum.
                 timings = dict.fromkeys(list(exc.spent or ())[-1:], lap())
                 reported = billed(

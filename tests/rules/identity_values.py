@@ -8,7 +8,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BankPartition, DatasetSplit, partition_bank
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.infrastructure.store.dataset_access import campaign_defaults
+from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 
 _L1 = Variation(node="potter:l1_generate", mode="llm")
 
@@ -24,7 +24,7 @@ _GEOMETRY: dict[str, Any] = {
 
 
 def _connector_config(**fields: Any) -> CampaignConfig:
-    threshold = campaign_defaults(fact_root())["optimization"]["degradation_threshold"]
+    threshold = shipped_defaults(fact_root(), "campaign")["optimization"]["degradation_threshold"]
     defaults = {"degradation_threshold": threshold}
     optimization = {**defaults, **fields.pop("optimization", {})}
     return defaulted_config({"optimization": optimization, **fields})

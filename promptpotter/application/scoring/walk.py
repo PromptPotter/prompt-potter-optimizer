@@ -498,7 +498,8 @@ class Walk:
             return at_once
         hole = self.sheet.hole
         run = list(takewhile(lambda c: c.facts.errored or hole(c), reversed(self.results)))
-        if sum(cell.facts.charged for cell in run) >= MAX_CONSECUTIVE_ERRORS:
+        charged = [c for c in run if c.facts.charged and not c.facts.too_long]
+        if len(charged) >= MAX_CONSECUTIVE_ERRORS:
             return WalkEnd.CONSECUTIVE_ERRORS
         return WalkEnd.UNMEASURED if sum(map(hole, run)) >= MAX_CONSECUTIVE_ERRORS else None
 

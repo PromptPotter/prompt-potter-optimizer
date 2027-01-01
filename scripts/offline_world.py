@@ -37,7 +37,7 @@ from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import settings
-from promptpotter.connectors import termnorm
+from promptpotter.connectors import direct, termnorm
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
@@ -48,6 +48,7 @@ from promptpotter.infrastructure import backend as engine_backend
 from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
+from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
 from promptpotter.infrastructure.llm.registry import default_routes, keyed_specs, openai_compat_spec, providers
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
@@ -308,25 +309,6 @@ WEB_SEARCH_NODE: dict[str, Any] = {
     "description": "Web search (offline TermNorm).",
     "spend_bound": {"kind": "web", "queries": 1, "usd_per_query": 0.01},
 }
-
-
-def prompt_node(name: str, start: Mapping[str, str]) -> dict[str, Any]:
-    """A node a test declares, served as `llm_only` is: its prompt fields, each starting as *start*."""
-    fields = list(start)
-    return LLM_ONLY_NODE | {
-        "prompt_info": {
-            **LLM_ONLY_NODE["prompt_info"],
-            "family": name,
-            "fields": fields,
-            "rewrite_field": fields[0],
-            "start": dict(start),
-        },
-        "optimizer": {
-            **LLM_ONLY_NODE["optimizer"],
-            "param_keys": [*(k for k in LLM_ONLY_NODE["optimizer"]["param_keys"] if k not in PROMPT_FIELDS), *fields],
-            "observation_name": name,
-        },
-    }
 
 
 # What the rebase leg's L2 steers L1 onto (`optimizer_contract.py::Steer`): no other leg's L2 steers.
@@ -689,8 +671,9 @@ CELL_SECONDS = 1.0
 
 
 class FakeBackend:
-    """The backend edge: TermNorm's wire at `AT`, the node graph `nodes` walked in order (`llm_only`
-    unless a test declares one, `prompt_node`), every path asked kept in `asked`. *faults* answer
+    """What answers a cell, one solver on two wires: TermNorm's at `AT`, the node graph `nodes` walked in order
+    (`llm_only` unless a leg lays another), every path asked kept in `asked`; and the model's own,
+    for the cells the `direct` connector sends it (`direct`, its faults filed under `LLM_WIRE`). *faults* answer
     a path's requests, in order, before the backend does; *hardness* moves each row's `k` by its
     own draw, so the δ ruler spans the rows and θ holds a level. *cell_usd* is the cost each cell
     reports, so a declared budget cuts a round (0.0 prices nothing)."""
@@ -763,10 +746,7 @@ class FakeBackend:
     def respond(self, request: httpx.Request, body: bytes) -> httpx.Response | Awaitable[httpx.Response] | None:
         path = request.url.path
         self.asked.append(path)
-        if script := self.faults.get(path):
-            fault = script.pop(0)
-            if isinstance(fault, httpx.RequestError):
-                raise fault
+        if (fault := self._fault(path)) is not None:
             return fault
         match path:
             case "/pipeline":
@@ -778,29 +758,65 @@ class FakeBackend:
                 answer = {"status": "success", "data": {"terms_count": len(self.terms)}}
             case "/matches":
                 payload = json.loads(body)
-                prompt = self.prompt(payload)
-                self.sent.append((prompt, payload["query"], current_round()))
-                answer = self.matches(payload)
-                hook = self.before_answer
-                # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
-                # in another order than sent, the same order in every process; while an act holds, it waits.
-                lag = draw("lag", self.decided(prompt), payload["query"]) % 4 * self.lag
-                if not lag and hook is None and self.acting is None:
-                    return _json(200, answer, request)
-
-                async def answered() -> httpx.Response:
-                    for _ in range(lag):
-                        await asyncio.sleep(0)
-                    if self.acting is not None:
-                        await asyncio.shield(self.acting)
-                    if hook is not None:
-                        _acted(hook)
-                    return _json(200, answer, request)
-
-                return answered()
+                return self._landed(payload, request, self.matches(payload))
             case _:
                 return None
         return _json(200, answer, request)
+
+    def _fault(self, path: str) -> httpx.Response | None:
+        if not (script := self.faults.get(path)):
+            return None
+        fault = script.pop(0)
+        if isinstance(fault, httpx.RequestError):
+            raise fault
+        return fault
+
+    def _landed(
+        self, payload: dict[str, Any], request: httpx.Request, answer: dict[str, Any]
+    ) -> httpx.Response | Awaitable[httpx.Response]:
+        """*payload*'s cell answered after its own lag, in loop turns keyed on what it asks: calls out at once return
+        in another order than sent, the same order in every process; while an act holds, it waits."""
+        prompt = self.prompt(payload)
+        self.sent.append((prompt, payload["query"], current_round()))
+        hook = self.before_answer
+        lag = draw("lag", self.decided(prompt), payload["query"]) % 4 * self.lag
+        if not lag and hook is None and self.acting is None:
+            return _json(200, answer, request)
+
+        async def answered() -> httpx.Response:
+            for _ in range(lag):
+                await asyncio.sleep(0)
+            if self.acting is not None:
+                await asyncio.shield(self.acting)
+            if hook is not None:
+                _acted(hook)
+            return _json(200, answer, request)
+
+        return answered()
+
+    def direct(self, request: httpx.Request, body: dict[str, Any]) -> httpx.Response | Awaitable[httpx.Response] | None:
+        """A cell the `direct` connector sends its model itself, answered by the one solver as the completion that
+        model gives; ``None`` for any other call: only a cell answers under `Answer`, or in text under a system turn."""
+        *system, user = itertools.takewhile(lambda turn: turn["role"] != "assistant", body["messages"])
+        schema = body.get("response_format", {}).get("json_schema")
+        if not (schema["name"] == direct.Answer.__name__ if schema else system or user["content"] in self.truth):
+            return None
+        if (fault := self._fault(LLM_WIRE)) is not None:
+            return fault
+        asked = {"prompt": "\n".join(turn["content"] for turn in system), "model": body["model"]}
+        payload = {"query": user["content"], "node_config": {direct.NODE: asked}}
+        solved = self.matches(payload)["data"]
+        said = solved[direct.RESULT_KEY][0]["candidate"]
+        if schema:
+            # Its answer in the slot listing it, else the last; every other slot blank.
+            label, slots = said.strip("*"), schema["schema"]["properties"]
+            slot = next((name for name, s in slots.items() if label in s.get("enum", ())), list(slots)[-1])
+            said = json.dumps({name: label if name == slot else "" for name in slots})
+        step = solved["step_tokens"][direct.NODE]
+        usage = USAGE | {"prompt_tokens": step["input"], "completion_tokens": step["output"]}
+        answer = completion(said, model=body["model"], usage=usage, usd=self.cell_usd)
+        answer["choices"][0]["message"]["reasoning"] = solved["reasoning_trace"]
+        return self._landed(payload, request, answer)
 
     def prompt(self, payload: dict[str, Any]) -> str:
         """Every node's prompt the cell sent, in walk order."""
@@ -921,6 +937,9 @@ def openrouter_endpoints(model: str) -> dict[str, Any]:
                     },
                     "max_completion_tokens": 32000,
                     "context_length": 131072,
+                    "supported_parameters": sorted(
+                        PROVIDER_REQUEST_PARAMS | {"reasoning", "structured_outputs", "tools"}
+                    ),
                 }
                 for tag, name in (("offlinehost", "OfflineHost"), *((h, h) for h in pinned))
             ]
@@ -993,7 +1012,8 @@ class Router:
         if u.netloc == FakeBackend.AT:
             answered = self.backend.respond(request, body)
         elif u.path.endswith(LLM_WIRE):
-            answered = self.llm.reply(request, json.loads(body))
+            sent = json.loads(body)
+            answered = self.backend.direct(request, sent) or self.llm.reply(request, sent)
         elif f"{u.netloc}{u.path}" == "openrouter.ai/api/v1/models":
             answered = _json(200, {"data": self.catalogue}, request)
         elif request.method == "GET" and f"{u.scheme}://{u.netloc}{u.path}" in _key_checks():
