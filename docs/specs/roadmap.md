@@ -40,8 +40,7 @@ offered at check-in, their lift and n kept, the provenance chip.
   run's reserve for its final check holds its room, since that run may wait on the asker.
 - An operator's own arm may write `l1_generate.answer_format`; the proposer may not (12-11). A served field nobody acts on is
   dropped (12-11). A fork saves only what was changed (12-27).
-- The formula language holds no area under a curve and no spread over a family of lifts: a curve is read once, with its error
-  (`bench/line.py::read_curve`). The closed-set reading takes 6 of 8,051 hits wrongly and stands: a rule for them would read prose.
+- The formula language holds no area under a curve and no spread over a family of lifts. The closed-set reading takes 6 of 8,051 hits wrongly and stands: a rule for them would read prose.
 - One process a seat is not planned. It would need the calls out and their pacing counted across processes, and a seat's pause,
   spawner and hold handed over by its job's lines.
 
@@ -127,7 +126,6 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 
 | Old way | Against | What is owed |
 |---|---|---|
-| a reply refused unless its prose names every setting it moved (KEY) | the edits, filed as data | `mutation_memory` shows L1 an earlier arm by its sentence alone (`panels.py::_Edit.mechanism`): the memory prints what each arm moved, then the refusal goes |
 | a fitness written by hand as `:.4f` in a model's prompt (KEY) | the one reader of a level, the part's own name | one paid read of potter with both |
 
 **When every box has landed a release that no longer writes the file.**
@@ -298,10 +296,8 @@ round.
    μ0's own error now rides the posterior.
 3. **Three arms instead of five** would give +9% lift per dollar and −27% lift per round. This is a
    derivation only, and it matters only where τ > 0.
-4. **An inner run that elects in two rounds is read, not excluded**: a seat benches
-   `every_adoption`, the end pass grading every selection its line adopted (one 20-row pass per extra
-   election), and `bench/line.py::read_curve` reads the area over them all. C0 re-measured
-   (2026-11-15, `promptpotter-self/panel`, $0.335, 85 min one cell at a time): the six seats read
+4. **An inner run that elects in two rounds is read, not excluded**, on the lift it ended on. C0 re-measured
+   on the mean over its rounds (2026-11-15, `promptpotter-self/panel`, $0.335, 85 min one cell at a time): the six seats read
    +7.5, 0, 0, 0, −5 and +10 held-out points, mean +2.1, fitness 0.52. Two inner runs adopted
    nothing; the four that did claimed +7.5 to +17.5 on their origin panels and read +7.5, +10, 0
    and −5 held out.

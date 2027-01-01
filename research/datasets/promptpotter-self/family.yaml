@@ -24,27 +24,33 @@ campaign:
   # permission, not an instrument: no cell's key (`domain/l4/cells.py::cell_key`) reads it.
   optimizer_narrowing:
     l1_generate: &pp_self_narrowing
-      model: {allowed: *pp_self_models}
+      model: {open: true, allowed: *pp_self_models}
     # `l1_score` is absent on purpose, and is the only node here that is: it is the measurement
     # node, so it runs no model and a permitted model set on it names nothing.
     l1_critique: *pp_self_narrowing
     l2_context: *pp_self_narrowing
     l3_plan: *pp_self_narrowing
   # ONE measurand: what the inner search DELIVERED on rows it never searched — `held_out_lift`, the
-  # ADOPTED prompt's headline fitness on the cell's held-out bench minus the origin's, over the
-  # round budget, so exploring costs nothing and a promotion that fits its own rows buys nothing.
+  # headline fitness of the prompt it ENDED on over the origin's, on the cell's held-out bench,
+  # so exploring costs nothing and a promotion that fits its own rows buys nothing.
   # Measured over a 39-cell panel, only a lift term discriminated between optimizer prompts; the
   # quality factors of a four-factor composite carried more seed variance than arm variance while
   # holding authority over the ordering. The search split's θ lift (`mean_round_delta`) is served beside it wherever the
   # inner series differences, and scores nothing: read on the rows the search selected on, it
   # is in-sample.
   # The re-anchor is LINEAR and only exists because a role part reads [0,1]: one headline point of lift is one fitness point, so the paired
-  # estimator's reported effect IS the mean held-out lift — a number you can read, not merely order
-  # by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
+  # estimator's reported effect IS the mean over cells of the lift each ended on — a number you can
+  # read, not merely order by. The window is half a unit each side of zero: a 100-row bench moves in steps of 0.01, so a
   # cell clips only past fifty rows of lift or loss. A `floored` cell measured no lift and scores 0.0.
+  # Its price is in the same score, since an arm may choose the optimizer's model: up to the median price
+  # of the origin's searches a cell keeps its score, at twice that it loses a tenth of it, never more than
+  # a fifth. Cheaper earns back only what a seat dearer than that median loses.
+  # `search_usd_at_most` counts a replayed call at its first bill, so a rerun reads alike.
   # Re-check here, not by intuition, once a banked corpus exists under this measurand.
   evaluator:
-    fitness: clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5)))
+    fitness: >-
+      clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5))
+      * keep(search_usd_at_most, 0.2, median(search_usd_at_most, rows=origin)))
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.
   bench_trigger: every_adoption
@@ -55,8 +61,9 @@ campaign:
     # It must also be falsifiable: ONE optimizing round is a coin toss rather than a test of a
     # challenger, whatever the outer SE reads under the held-out measurand.
     budget: {usd: 2.5, rounds: 2}
-    # The seats an arm is first judged on, each on another dataset (`strata` below).
-    elimination_n_min: 4
+    # The seats an arm is first judged on: every dataset and one of them twice (`strata` below), since four
+    # seats alone stop no arm. One under a member's six, so a seat nobody could measure leaves an arm electable.
+    elimination_n_min: 5
     # Potter's knobs — the overlay on its manifest's nodes (assets/optimizers/potter/).
     nodes:
       # A member names its `sp_budget_round`, all its search seats: every round reads each against
@@ -114,9 +121,10 @@ panel:
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. `tolerance` is one
     # tenth of the bench: a lost row or two voids no seat.
     dataset_split: {bench: 100, demo: 0, tolerance: 10}
-    bench_trigger: every_adoption
+    # The origin's pass and that of the prompt the run ended on, the two `held_out_lift` reads.
+    bench_trigger: at_end
     optimization:
-      # The width of the area `held_out_lift` reads, and inside every cell's key.
+      # Inside every cell's key.
       budget: {rounds: 3}
       determinism: {temperature: 0.0}
   # Each optimizer's nodes over the seats it runs (`tasks.py::InnerTasks._laid`): a seat on another
