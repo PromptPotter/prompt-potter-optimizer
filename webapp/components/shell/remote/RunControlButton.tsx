@@ -44,7 +44,7 @@ export function RunControlButton({ boxes }: { boxes: CapDrafts }) {
         aria-label={run.label}
         title={
           run.action === "pause"
-            ? "Pause at the next checkpoint, once cells in flight answer"
+            ? "Pause at the next checkpoint, once calls in flight answer"
             : unread
               ? "A cap typed below is refused: correct it first"
               : (run.stopNote ??

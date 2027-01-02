@@ -36,9 +36,8 @@ from promptpotter.shared.identity import (
 
 
 def set_user_settings(dispatched: Dispatched[SetUserSettingsPayload]) -> account.UserSettings:
-    sent = account.UserSettings(demo_mode_enabled=dispatched.payload.demo_mode_enabled)
     account_holdings.account_of(stores := dispatched.dispatcher.stores)
-    return account.set_user_settings(stores, sent)
+    return account.set_user_settings(stores, dispatched.payload)
 
 
 def accept_terms(dispatched: Dispatched[AcceptTermsPayload]) -> account.TermsConsent:

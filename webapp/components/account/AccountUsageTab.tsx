@@ -18,7 +18,7 @@ import {
 } from "@/lib/api/types";
 import { filled, fmtAgo } from "@/lib/format";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { openView } from "@/lib/state/workspace";
+import { openPage } from "@/lib/state/workspace";
 import { read } from "@/lib/api";
 
 export function AccountUsageTab() {
@@ -58,7 +58,7 @@ function AllowanceSection({ coupon }: { coupon: CouponStatus }) {
     <AccountSection
       title="Host allowance"
       lede={said.detail}
-      aside={<Button onClick={() => openView("account", "keys")}>{ACCOUNT_TAB_INFO.keys.label}</Button>}
+      aside={<Button onClick={() => openPage("account", "keys")}>{ACCOUNT_TAB_INFO.keys.label}</Button>}
     >
       <div className="account-wallet">
         <div className="account-wallet-cell">

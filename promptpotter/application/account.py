@@ -15,7 +15,9 @@ from pydantic import Field
 
 from promptpotter.application.release_notice import ReleaseNotice, held_release
 from promptpotter.config.settings import TERMS_VERSION, auth_is_open, settings
+from promptpotter.domain.arrangement import Arrangement
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
+from promptpotter.domain.command_payloads import SetUserSettingsPayload
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.identity import accounts, tokens
@@ -204,18 +206,22 @@ def me(account: Account, user: User | None, *, configured: Iterable[str]) -> MeR
 
 
 class UserSettings(StrictModel):
-    """The caller's per-user preferences."""
+    """What the caller sets for itself."""
 
     demo_mode_enabled: bool
+    arrangement: Arrangement | None = Field(
+        description="Where the boxes of a campaign's page stand; null while they stand as they first did."
+    )
 
 
 def user_settings(account: Account) -> UserSettings:
-    return UserSettings(demo_mode_enabled=account_or_opening(account).demo_mode_enabled)
+    user = account_or_opening(account)
+    return UserSettings(demo_mode_enabled=user.demo_mode_enabled, arrangement=user.arrangement)
 
 
-def set_user_settings(account: Account, settings_sent: UserSettings) -> UserSettings:
-    account.users.update(lambda user: user.model_copy(update=settings_sent.model_dump()))
-    return settings_sent
+def set_user_settings(account: Account, sent: SetUserSettingsPayload) -> UserSettings:
+    account.users.update(lambda user: user.model_copy(update=sent.model_dump()))
+    return user_settings(account)
 
 
 class TermsConsent(StrictModel):

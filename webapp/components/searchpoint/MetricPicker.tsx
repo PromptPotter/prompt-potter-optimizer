@@ -28,21 +28,16 @@ export function MetricPicker({
         </Button>
       )}
     >
-      {({ close }) => (
-        <MenuRadioGroup
-          label="Metric"
-          // The resolved key, not `metric`, which is "" until the operator picks.
-          value={custom ? customValue : reading.spec.key}
-          options={[
-            ...reading.catalogue.map((m) => ({ value: m.key, label: m.label })),
-            { value: customValue, label: "Custom expression…" },
-          ]}
-          onChange={(v) => {
-            onMetric(v);
-            close();
-          }}
-        />
-      )}
+      <MenuRadioGroup
+        label="Metric"
+        // The resolved key, not `metric`, which is "" until the operator picks.
+        value={custom ? customValue : reading.spec.key}
+        options={[
+          ...reading.catalogue.map((m) => ({ value: m.key, label: m.label })),
+          { value: customValue, label: "Custom expression…" },
+        ]}
+        onChange={onMetric}
+      />
     </Menu>
   );
 }

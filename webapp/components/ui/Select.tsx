@@ -4,6 +4,8 @@ export interface SelectOption<T extends string> {
   value: T;
   label: ReactNode;
   disabled?: boolean;
+  // What it stands under, with the others of that name.
+  group?: string;
 }
 
 type Owned = "value" | "defaultValue" | "onChange" | "children";
@@ -22,6 +24,15 @@ export function Select<T extends string>({
   onChange: (value: T) => void;
   placeholder?: string;
 } & Omit<SelectHTMLAttributes<HTMLSelectElement>, Owned>) {
+  const drawn = (group: string | undefined) =>
+    options
+      .filter((o) => o.group === group)
+      .map((o) => (
+        <option key={o.value} value={o.value} disabled={o.disabled}>
+          {o.label}
+        </option>
+      ));
+  const groups = [...new Set(options.flatMap((o) => o.group ?? []))];
   return (
     <select {...rest} value={value} onChange={(e) => onChange(e.target.value as T)}>
       {placeholder !== undefined && value === "" ? (
@@ -29,11 +40,8 @@ export function Select<T extends string>({
           {placeholder}
         </option>
       ) : null}
-      {options.map((o) => (
-        <option key={o.value} value={o.value} disabled={o.disabled}>
-          {o.label}
-        </option>
-      ))}
+      {drawn(undefined)}
+      {groups.map((group) => <optgroup key={group} label={group}>{drawn(group)}</optgroup>)}
     </select>
   );
 }

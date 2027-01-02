@@ -11,11 +11,11 @@ export function SetupStep({
 }: {
   step: Step;
   answer: ReactNode;
-  gapped: ReadonlySet<Step | null>;
+  gapped?: ReadonlySet<Step | null>;
   children: ReactNode;
 }) {
   // Read once: React rewrites `open` on every prop change, which would shut a step the operator opened.
-  const [initiallyOpen] = useState(gapped.has(step));
+  const [initiallyOpen] = useState(gapped?.has(step));
   return (
     <details className="setup-step" open={initiallyOpen}>
       <summary>

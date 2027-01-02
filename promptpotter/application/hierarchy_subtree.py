@@ -153,6 +153,12 @@ class _Read:
         o = self.owner.candidates.get(arm.round)
         return None if o is None else o.arms.get((arm.round, arm.arm))
 
+    @property
+    def origin(self) -> str | None:
+        """Round 0's one arm, from its first answer on; none on a branch cut before it."""
+        o = self.owner.candidates.get(0)
+        return None if o is None else next((o.cycle.at_round(0, key) for round_, key in o.arms if round_ == 0), None)
+
     def crown(self, round_: int) -> str | None:
         election = self.owner.elections[round_].elections[round_]
         selected = None if election is None else election.selected
@@ -526,36 +532,36 @@ class _Build:
         )
 
     def _deep(self, cycle: _ListedCycle) -> CycleDeep:
-        head, hung = cycle.head, cycle.hangs_from
+        head, hung, standing = cycle.head, cycle.hangs_from, cycle.index.standing
+        picked = None if standing is None else standing.selection
         return CycleDeep(
             lens_criterion=None,
             lens_shift=None,
             lens_fork=None,
-            origin=head.crown(0) if 0 in head.owner.candidates else None,
+            origin=head.origin,
+            best=None if picked is None else head.address(RoundArm(round=picked.round, arm=picked.key)),
             from_candidate=hung.address if cycle.index.fork is not None and hung is not None else None,
             unreadable_inner=cycle.unreadable,
         )
 
     def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle], files: list[CommandKind]) -> HierarchyCycle:
         entry, rounds, delete = self.entries[cycle.address], self._rounds(cycle, siblings), CommandKind.DELETE_CYCLE
-        acts = entry.acts
+        acts: list[Act] = []
         if entry.facts.spawn is not None and delete in files and not any(r.children for r in rounds):
             label, sends = "delete this empty fork", {"address": cycle.address}
-            acts = [*acts, Act(kind=delete, sends={**sends}, label=label, doing="deleting…", removes=True)]
+            acts = [Act(kind=delete, sends={**sends}, label=label, doing="deleting…", removes=True)]
         facts = entry.facts.model_copy(update={"deep": self._deep(cycle)})
         return entry.model_copy(update={"children": [*rounds, *cycle.unplaced], "facts": facts, "acts": acts})
 
     def _rounds(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> list[HierarchyRound]:
         head = cycle.head
-        crowned = [c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected]
-        stands = crowned[-1].address if crowned else None
         rounds: list[HierarchyRound] = []
         # A round re-run in place short of where a fork's cut stood still lists what ran there; one
         # it only re-elected lists on its parent.
         ran = {r for r, o in head.owner.candidates.items() if o is head}
         for round_ in sorted(ran | {c.round for c in cycle.candidates}):
             members = [
-                self._candidate(cycle, c, stands=stands, stood_on=any(s.head.holds(c) for s in siblings))
+                self._candidate(cycle, c, stood_on=any(s.head.holds(c) for s in siblings))
                 for c in cycle.candidates
                 if c.round == round_
             ]
@@ -569,9 +575,7 @@ class _Build:
             )
         return rounds
 
-    def _candidate(
-        self, cycle: _ListedCycle, c: _Candidate, *, stands: str | None, stood_on: bool
-    ) -> HierarchyCandidate:
+    def _candidate(self, cycle: _ListedCycle, c: _Candidate, *, stood_on: bool) -> HierarchyCandidate:
         retired = c.status != "live"
         reading = c.arm.reading
         verdict = arm_verdict(reading, retired=retired)
@@ -581,12 +585,9 @@ class _Build:
             tags.append(superseded_tag(by.address, self.entries[by.address].facts.mint))
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(
-            individual=c.arm.state.individual.id,
             standing=standing,
             reading=reading,
             selected=not retired and reading.election.selected,
-            crown=None if retired else reading.election.crown,
-            stands=c.address == stands,
             main_line=_main_line(c),
             descends_from=None if c.descends_from is None else c.descends_from.address,
             donor=None if c.donor is None else c.donor.address,

@@ -46,7 +46,7 @@ SCHEMA_OWNED_FIELDS: frozenset[str] = frozenset({*OUTPUT_CONTRACT_KEYS, "schema_
 # `pipeline_overlay.py::node_rule` merges an `object` one level; an `array` replaces wholesale.
 NESTED_PARAM_TYPES: frozenset[str] = frozenset({"object", "array"})
 
-ParamKind = Literal["model", "enum", "number", "bool", "string", "prompt", "description", "nested"]
+ParamKind = Literal["model", "enum", "number", "bool", "string", "list", "prompt", "description", "nested"]
 
 # Each JSON Schema type a param declares, to the Python values it admits and the row kind it reads as.
 JSON_TYPES: dict[str, tuple[tuple[type, ...], ParamKind]] = {
@@ -55,7 +55,7 @@ JSON_TYPES: dict[str, tuple[tuple[type, ...], ParamKind]] = {
     "number": ((int, float), "number"),
     "string": ((str,), "string"),
     "object": ((dict,), "nested"),
-    "array": ((list,), "nested"),
+    "array": ((list,), "list"),
 }
 
 
@@ -362,7 +362,10 @@ class NodePromptInfo(FrozenModel):
 
 
 # Exactly what `pipeline_parsing.py::_derive_node_kind` can emit, plus the two `io` ends.
-ViewKind = Literal["io", "llm", "tool", "retriever", "cache", "measurement", "member"]
+ViewKind = Literal[
+    "io", "llm", "tool", "retriever", "cache", "measurement",
+    "sampler", "eliminator", "selector", "algorithm", "controller",
+]  # fmt: skip
 
 
 class NodeKindInfo(NamedTuple):
@@ -380,10 +383,11 @@ NODE_KIND_INFO: Worded[ViewKind, NodeKindInfo] = Worded(
         "retriever": NodeKindInfo("retriever", "Retriever — ranks candidates from the index by similarity. No prompt."),
         "cache": NodeKindInfo("cache", "Cache — short-circuits the pipeline on a known hit. No prompt."),
         "measurement": NodeKindInfo("system step", "System step — runs a whole pipeline rather than a prompt."),
-        "member": NodeKindInfo(
-            "member",
-            "Optimizer member — code that samples, cuts, elects or steers the round, set by its knobs. No prompt.",
-        ),
+        "sampler": NodeKindInfo("sampler", "Draws the questions the round asks."),
+        "eliminator": NodeKindInfo("eliminator", "Stops a candidate early once it can hardly come out best."),
+        "selector": NodeKindInfo("selector", "Says which candidate won the round."),
+        "algorithm": NodeKindInfo("code", "Code of the optimizer's own; it calls no model."),
+        "controller": NodeKindInfo("controller", "Calls the next level in once rounds bring no gain."),
     }
 )
 assert set(NODE_KIND_INFO) == set(get_args(ViewKind))
@@ -395,6 +399,9 @@ class PipelineViewNode(FrozenModel):
     id: str
     description: str = ""
     kind: ViewKind
+    step: str = Field(
+        default="", description="The step of the flow it runs in, by that node's id: a step's is its own."
+    )
     tier: int = 0
     rank: int = 0
 
@@ -404,7 +411,7 @@ class PipelineViewEdge(FrozenModel):
 
     from_: str = Field(alias="from")
     to: str
-    # `alternative` runs from the chain's end to a node a controller's alternative pipeline adds.
+    # `alternative` leaves the chain's end for a node no walk lists, `directive` returns from it to the chain's start.
     kind: Literal["forward", "loop", "directive", "alternative"] = "forward"
 
 
@@ -675,7 +682,7 @@ class PipelineNode(FrozenModel):
         if key in self.prompt_fields:
             return "prompt"
         typed = JSON_TYPES.get(facts.json_type or "string", ((), "string"))[1]
-        if typed == "nested" or (key != "model" and facts.allowed is None):
+        if typed in ("nested", "list") or (key != "model" and facts.allowed is None):
             return typed
         return "model" if key == "model" else "enum"
 
@@ -718,6 +725,8 @@ _PARAM_ROLES: dict[str, ParamRole] = {
     SCHEMA_TOGGLE_PARAM: "answer_format",
     "schema_family": "schema_family",
 }
+# The settings a reader looks for first, in the order every surface lists them; any other follows by its name.
+_LEADING_PARAMS = ("model", "provider", "reasoning_effort", SCHEMA_TOGGLE_PARAM, "temperature", "max_tokens")
 
 
 Pickable = Literal["any", "permitted", "none"]
@@ -1212,8 +1221,8 @@ class PipelineSchema(FrozenModel):
                 keys.add("model")
             offering = (declared and declared.get_node(n.name)) or n
             # The prompt rows lead in the node's declared order: that roster is the editor's.
-            ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
-            for key in ordered:
+            rest = keys - {*n.prompt_fields, *_LEADING_PARAMS, OUTPUT_SCHEMA_KEY}
+            for key in [*n.prompt_fields, *(k for k in _LEADING_PARAMS if k in keys), *sorted(rest)]:
                 row, kind = n.facts(key), n.kind_of(key)
                 # What THIS CAMPAIGN states, as a steer's verdict reads it, never the model-resolved space nor
                 # `model_options`, a search's draw where no list is stated: the editor emits it back.

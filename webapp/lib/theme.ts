@@ -1,15 +1,6 @@
 import { createModuleStore } from "@/lib/state/module-store";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-export function getCss(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-}
-
-// A px token's number, for a text measure that cannot read `var()` (`PipelineFlow.tsx`'s label widths).
-export function cssPx(name: string): number {
-  return parseFloat(getCss(name));
-}
-
 // `--chart-series-1..8` in `foundation/tokens.css`.
 const SERIES_SLOTS = 8;
 
@@ -20,6 +11,14 @@ function seriesToken(index: number): string {
 export function seriesVar(index: number): string {
   return `var(${seriesToken(index)})`;
 }
+
+// The series that are hues: a neutral one reads as no candidate's.
+const HUES = [0, 1, 3, 5, 4, 7];
+
+// A candidate's colour by its place among those that have one (`useLeaderEvidence.ts::useLeaderRoster`), and that of one
+// nothing singles out.
+export const candidateInk = (place: number): string => seriesVar(HUES[place % HUES.length]!);
+export const QUIET_INK = "var(--color-border)";
 
 type Theme = "light" | "dark";
 

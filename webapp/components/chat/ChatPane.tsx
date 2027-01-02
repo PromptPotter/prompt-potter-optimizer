@@ -1,12 +1,13 @@
 // The disabled controls are INTENTIONAL placeholders (`docs/specs/roadmap.md` § Host assistant): never hide them.
 import { useLayoutEffect, useState } from "react";
 import { useViewedCycle } from "@/lib/state/lineage";
-import { openView, useViewed } from "@/lib/state/workspace";
+import { BEST } from "@/lib/address";
+import { choose, useViewed } from "@/lib/state/workspace";
 import { NEW_CHECKIN } from "@/lib/hooks/useIngestFlow";
 import { useCheckinSubject } from "@/lib/state/ingest-flow";
 import { IngestComposer, useIngestItems } from "@/components/ingest/IngestConversation";
 import { STOP_REASON_INFO, type HierarchyCycle } from "@/lib/api/types";
-import { PipelineStack } from "@/components/pipeline/PipelineStack";
+import { PipelineHero } from "@/components/pipeline/PipelineHero";
 import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import {
   appendRun,
@@ -74,7 +75,7 @@ export function ChatPane() {
     // No provider is sign-in off: whoever runs it at home.
     const stop = cycle?.state.stop?.stop_reason;
     if (me && !me.provider && stop && stop !== "nothing_kept" && stop !== "rebased_to_fork" && STOP_REASON_INFO[stop].outcome === "success") {
-      mounted.push({ id: "winner", kind: "block", node: <Button onClick={() => openView("leader")}>Open the winning prompt</Button> });
+      mounted.push({ id: "winner", kind: "block", node: <Button onClick={() => choose(BEST)}>Open the winning prompt</Button> });
     }
   }
   if (subject === null && viewed) {
@@ -95,7 +96,7 @@ export function ChatPane() {
       {/* A run's alone: over a check-in its steps draw the draft's pipeline. */}
       {subject === null && viewed && status === "authed" && (
         <div className="wf-hero">
-          <PipelineStack datasetName={viewed.dataset} />
+          <PipelineHero />
         </div>
       )}
 

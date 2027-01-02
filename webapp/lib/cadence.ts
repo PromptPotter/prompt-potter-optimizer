@@ -9,7 +9,8 @@ export const RECONNECT_POLL_MS = 5000;
 export const HOST_BEAT_MS = 10_000;
 
 export const ELAPSED_TICK_MS = 1000;
-export const MASK_LENS_DEBOUNCE_MS = 250;
+// Boxes at rest this long are told to the account: a drag is many moves.
+export const KEEP_BOXES_MS = 600;
 export const GONE_NOTICE_MS = 8000;
 // REACHABLE, hence `role="note"` rather than tooltip; WCAG 1.4.13 applies.
 export const HOVER_CLOSE_GRACE_MS = 160;

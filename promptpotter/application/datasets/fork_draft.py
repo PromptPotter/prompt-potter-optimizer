@@ -201,7 +201,7 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
             permitted=permitted,
         ),
         config=config,
-        goal=None,
+        goal=config.goal,
         pipeline=resolve_pipeline_for_fork(stores, at, draft.draft_id, forked),
         proposals=[],
         answer_terms_size=0,

@@ -112,7 +112,7 @@ def kept_end(rounds: Sequence[Round], end: RunEnd) -> RunEnd:
     if kept or not concluded:
         return end
     tested = sum(rr.candidates_scored for rr in past)
-    said = f"{tested} candidate(s) tested over {len(past)} closed round(s) past the origin, none elected"
+    said = f"{tested} candidate(s) tested over {len(past)} closed round(s) past the start, none kept"
     return replace(end, reason=StopReason.NOTHING_KEPT, detail=f"{said} ({end.detail or info.label.lower()})")
 
 

@@ -1,6 +1,9 @@
 import { memo, useMemo } from "react";
+import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
+import { candidatesAt } from "@/lib/derivations";
+import { useViewedLineage } from "@/lib/state/lineage";
+import { navigate, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
-import type { HierarchyCycle } from "@/lib/api/types";
 import { cssPct } from "@/lib/format";
 import type { PlotAxis } from "@/lib/plot-axis";
 import { useStableContent } from "@/lib/stable";
@@ -18,8 +21,21 @@ interface Props {
   geo: ReturnType<typeof usePairedTree>;
   // The pick's address (`workspace.tsx::usePick`): the one pick the freed tree lights too.
   pickedAddress: string | null;
-  forkedFrom: ReadonlyMap<string, HierarchyCycle>;
-  onFreeHierarchy: (cycle: HierarchyCycle) => void;
+}
+
+// The cycle forked from each candidate of the viewed one, by its address.
+function useForks(): ReadonlyMap<string, string> {
+  const { index } = useViewedLineage();
+  const viewed = useViewed()?.address ?? null;
+  return useMemo(() => {
+    const own = new Set<string>(candidatesAt(index, viewed).map((c) => c.address));
+    return new Map(
+      index.cycles.flatMap(({ address, facts }): [string, string][] => {
+        const from = facts.deep?.from_candidate ?? null;
+        return from && own.has(from) ? [[from, address]] : [];
+      }),
+    );
+  }, [index, viewed]);
 }
 
 // The lineage lane's marks: each candidate hangs from the main it continues; a dashed link reaches
@@ -28,9 +44,9 @@ interface Props {
 export const DendrogramStrip = memo(function DendrogramStrip({
   geo,
   pickedAddress,
-  forkedFrom,
-  onFreeHierarchy,
 }: Props) {
+  const forks = useForks();
+  const { revealLane } = useCampaignForest();
   return (
     <>
       {/* Each link a beam at its row and the stubs that reach it. */}
@@ -43,15 +59,18 @@ export const DendrogramStrip = memo(function DendrogramStrip({
       {/* Index in the key: a repair re-measures without re-minting, so two bars can share an address. */}
       {geo.nodes.map((n, i) => {
         if (n.address === null) return null;
-        const forkCycle = forkedFrom.get(n.address);
+        const fork = forks.get(n.address);
         const tone = cx(n.is_selected ? "winner" : "unselected", n.address === pickedAddress && "selected");
         return (
           <g key={`${n.key}|${i}`}>
             <circle className={cx("cand-dendro-dot", tone, n.retiredBy && "retired")} cx={cssPct(n.xf)} cy={n.y} r={3} />
-            {forkCycle && (
+            {fork && (
               <g
-                {...pressable(() => onFreeHierarchy(forkCycle))}
-                aria-label={`A sibling cycle was forked from ${n.label} — free the lineage tree on it`}
+                {...pressable(() => {
+                  revealLane(fork);
+                  navigate({ cycle: fork });
+                })}
+                aria-label={`A sibling cycle was forked from ${n.label}: open it`}
                 className="cand-dendro-fork"
               >
                 <title>Forked here — free the lineage tree on the sibling cycle</title>

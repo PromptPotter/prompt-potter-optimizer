@@ -1,6 +1,7 @@
 @layer ui {
 .scroll {
-  --rows-row: 30px;
+  /* A skin that packs its rows says how low. */
+  --rows-row: var(--rows-packed, 30px);
   overflow: auto;
   position: relative;
 }

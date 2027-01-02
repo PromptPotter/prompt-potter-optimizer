@@ -1,6 +1,6 @@
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { useAuth } from "@/lib/state/auth";
-import { navigate, openView, useViewed } from "@/lib/state/workspace";
+import { navigate, openPage, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { fmtAgo } from "@/lib/format";
 import { ACCOUNT_TAB_INFO, RUN_PHASE_INFO, type HierarchyCycle } from "@/lib/api/types";
@@ -25,7 +25,7 @@ export function JobsDock() {
     if (campaign?.entry_kind !== "campaign") return [c.label, null];
     return [campaign.label, campaign.facts.root === c.address ? null : c.label];
   };
-  const openUsage = () => openView("account", "usage");
+  const openUsage = () => openPage("account", "usage");
   const jobs = [
     ...running.map((c) => ({
       key: c.address,
@@ -70,16 +70,12 @@ export function JobsDock() {
           </button>
         )}
       >
-        {({ close }) => (
           <>
             {jobs.map(({ key, status, words: [name, sub], open }) => (
               <MenuCheck
                 key={key}
                 on={key === viewedRoot}
-                onClick={() => {
-                  open();
-                  close();
-                }}
+                onClick={open}
               >
                 <span className="jobs-dock-row">
                   <span className={cx("phase-chip", `tone-${status.tone}`)}>
@@ -92,16 +88,12 @@ export function JobsDock() {
               </MenuCheck>
             ))}
             <MenuItem
-              onClick={() => {
-                openUsage();
-                close();
-              }}
+              onClick={openUsage}
             >
               {jobs.length === 0 ? `${said}. ` : ""}
               {ACCOUNT_TAB_INFO.usage.label}
             </MenuItem>
           </>
-        )}
       </Menu>
     </div>
   );

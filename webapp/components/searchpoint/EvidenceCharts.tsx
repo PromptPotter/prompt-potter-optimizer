@@ -12,7 +12,7 @@ export type EvidenceView = "grouped" | "lines" | "merged";
 // stacked: one subject's value on another's is a sum nobody measured.
 const VIEW_MARK: Record<Exclude<EvidenceView, "merged">, PlotSeries["mark"]> = { grouped: "bar", lines: "line" };
 
-// A subject's ink, its place in Leader's roster.
+// A subject's ink, its place in the table's roster.
 export type InkOf = (key: string) => string;
 
 export const EvidenceCharts = memo(function EvidenceCharts({
@@ -37,7 +37,7 @@ export const EvidenceCharts = memo(function EvidenceCharts({
 
   if (cells.length === 0) {
     return (
-      <Empty>No selected subject reached a cell under this metric, so there is nothing to plot.</Empty>
+      <Empty>No selected subject answered a question under this metric, so there is nothing to plot.</Empty>
     );
   }
 
@@ -62,8 +62,8 @@ export const EvidenceCharts = memo(function EvidenceCharts({
   return (
     <Plot
       axis={axis}
-      hint="Hover, press or ← → the lane to read a cell."
-      lanes={[{ key: "cells", label: spec.axis_label, sub: `${cells.length} cells`, series, axisLabels: true, current: null, said, reading: said }]}
+      hint="Hover, press or ← → the lane to read a question."
+      lanes={[{ key: "cells", label: spec.axis_label, sub: fmtCells(cells.length), series, axisLabels: true, current: null, said, reading: said }]}
     />
   );
 });
@@ -78,11 +78,11 @@ export function Coverage({ evidence }: { evidence: Evidence }) {
   return (
     <>
       <p className="l4-subtle">
-        Cell coverage — <code>?</code> not measured by this subject, <code>x</code> measured but
+        Questions answered — <code>?</code> not measured by this subject, <code>x</code> measured but
         unreadable under this metric. Never a zero.
       </p>
       <Matrix
-        ariaLabel="Cell coverage"
+        ariaLabel="Questions answered"
         rows={evidence.subjects.map((s) => ({ key: s.key, label: s.label, title: s.key }))}
         columns={cells.map((cell, i) => ({ key: cell, label: `#${i + 1}`, title: cell }))}
         cell={(subject, cell) => {

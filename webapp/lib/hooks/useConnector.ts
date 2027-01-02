@@ -13,7 +13,7 @@ import { useCheckinDraft } from "@/lib/state/ingest-flow";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
 import { useViewed } from "@/lib/state/workspace";
-import type { NodeScope } from "@/lib/address";
+import { cycleIn, type NodeScope } from "@/lib/address";
 
 // The backend the viewed pipeline runs on.
 interface BackendReading {
@@ -22,11 +22,11 @@ interface BackendReading {
   health: BackendHealthResponse | null;
 }
 
-// Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline; or at the cycle *address*
-// names (a pin's), whose campaign may be another than the viewed one.
+// Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline; or at the cycle or the candidate
+// *address* names (a pin's), whose campaign may be another than the viewed one.
 export function useConnector(address: string | null = null): ReadResult<CampaignPipelineResponse> {
   const viewed = useViewed();
-  const placed = usePlaceAt(address);
+  const placed = usePlaceAt(address && cycleIn(address));
   const checkin = useCheckinDraft();
   const draft = address === null ? checkin : null;
   const { campaign } = address === null ? (viewed ?? placed) : placed;
@@ -49,6 +49,15 @@ export function useScopedPipeline(
   const read = useConnector(address);
   const served = shownData(read);
   return { read, pipeline: scope === "optimizer" ? (served?.optimizer_setup ?? null) : served };
+}
+
+// What a scope is at the viewed level: what a self-optimization searches is an optimizer itself.
+export function useScopeName(scope: NodeScope): string {
+  const outer = shownData(useConnector())?.self_optimization ?? false;
+  const viewed = useViewed();
+  const inner = viewed !== null && viewed.campaign !== viewed.rootCampaign;
+  if (scope === "target") return outer ? "inner optimizer" : "target";
+  return outer ? "outer optimizer" : inner ? "inner optimizer" : "optimizer";
 }
 
 export function useBackend(): BackendReading {

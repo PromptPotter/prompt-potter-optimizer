@@ -2,6 +2,18 @@
 
 A running campaign prints per-sample lines, round summaries and annotation lines. Every launch also writes them to the cycle's `readout.log`, whose path it prints as `Readout:`. To watch in the browser, [start the page](03-first-campaign.md#start-it).
 
+## On the page
+
+A run has two pages. **Chat** follows its answers as they come in. **Campaign** shows the run, and whatever you press slides in from the right:
+
+- **The figures** go from the start prompt to the best so far: right answers, price, time, prompt length. `All candidates` under them unfolds every prompt of the run side by side. The small ring beside the pipeline opens the optimizer around it, here and in the chat; a step of it pressed shows its parts one under another, each with its settings, the prompt as it was sent and what came out.
+- **The chart** draws each round's candidate against the prompt it had to beat, on the same questions. The green mark is the test set. Its `⋯` sets the questions, the formula and the rows it reads, and opens a second chart.
+- **The best prompt** starts with the path to it, each prompt kept with what it gained over the one before. Below, its settings and each part of its text are one line each; pressed, a line shows its text with what is new in it marked. `marked against` picks what it is held against: any prompt of this run, or the best of another run on the same questions.
+- **Press anything** to read it: a candidate in the chart, a round in the page's head, a step of the pipeline, or a word at the top for the questions, the evidence or the files of the whole run. Back, Esc, ✕ and a press on the empty page each let go of it.
+- **Change anything** in a step of the pipeline, a setting or a part of its text, and a fork's setup opens with your change in it. Nothing runs before you press Start.
+
+`⋯` › `Keep it beside` gives what you read a box of its own. You move a box by its head and resize it at its edge; your account keeps where they stand.
+
 ## Per-sample lines
 
 Every sample scored prints a line:
@@ -39,7 +51,7 @@ ROUND 3/10
   1   C3.1        50        74%     [60%, 85%]  +16.0 pts  *
   2   C2.1        50        58%     [43%, 72%]        ---
   3   C3.3     14/50        57%     [29%, 82%]        ---  (eliminated)
-  ✓ C3.1: Won round 3: 74% against C2.1's 58% on 50 cells.
+  ✓ C3.1: Won round 3: 74% against 58% for C2.1, on the same 50 questions.
   · C3.3: Stopped after 14 of 50 cells. The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea.
   decided on 50 shared, lift +16.0 pts [+4.0, +28.0]  |  separated by the exact sign test
 ```

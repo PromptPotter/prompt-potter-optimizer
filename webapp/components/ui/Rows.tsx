@@ -74,6 +74,8 @@ export function Rows<I extends RowItem>({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: rowEstimate,
+    // The head, about a row tall, moves the body down by itself.
+    scrollPaddingEnd: rowEstimate(),
     overscan: 12,
     enabled: windowed,
   });

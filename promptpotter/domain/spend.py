@@ -153,7 +153,7 @@ PREFIX_STATE_TITLES: Worded[PrefixState, str] = Worded(
         "the prefix was cold. A measurement, not a missing one.",
         "unreported": "This provider reported no cache accounting, so whether it collected the prefix "
         "is unknown. Not the same as no hit.",
-        "replayed": "Replayed from our own archive — no provider was reached, so the cell cost "
+        "replayed": "Replayed from our own archive — no provider was reached, so the answer cost "
         "nothing and there is no discount to report.",
     }
 )
@@ -188,7 +188,7 @@ type TokenUsageKind = Literal["optimizer", "backend", "judge", "diagnostic", "be
 
 #: In DISPLAY ORDER.
 SPEND_KIND_LABELS: Worded[TokenUsageKind, str] = Worded(
-    {"backend": "Connector", "optimizer": "Optimizer", "judge": "Judge", "diagnostic": "Diagnostic", "bench": "Bench"}
+    {"backend": "Answers", "optimizer": "Optimizer", "judge": "Judge", "diagnostic": "Diagnostic", "bench": "Test set"}
 )
 if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
     raise RuntimeError("SPEND_KIND_LABELS is out of step with TokenUsageKind (domain/spend.py)")

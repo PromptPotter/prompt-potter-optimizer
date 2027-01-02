@@ -48,8 +48,6 @@ from promptpotter.domain.refusal import FAILURE_KINDS, FailureKind
 from promptpotter.domain.said import TONES
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import LiftWord
-from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
-from promptpotter.infrastructure.run_state import RECENT_STEP_S
 from promptpotter.main import API_ROUTERS, app
 from promptpotter.presentation.api.routers.commands import commands_router
 from promptpotter.shared.named_rows import returned
@@ -497,7 +495,7 @@ def _emit_command_kinds() -> str:
 
 def _emit_host_views() -> str:
     return (
-        "// The views a host's page may draw (application/host_surface.py::HostView).\n"
+        "// The box kinds a host's page may draw (application/host_surface.py::HostView).\n"
         f"export const HOST_VIEWS = {json.dumps(HOST_VIEWS)} as const;"
     )
 
@@ -509,16 +507,6 @@ def _emit_failure_kinds() -> str:
         "// What a reader does with a refusal, by its filed code (domain/refusal.py::FAILURE_KINDS).\n"
         f"export type FailureKind = {kinds};\n"
         "export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {\n" + rows + "};"
-    )
-
-
-def _emit_live_windows() -> str:
-    return (
-        "// How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).\n"
-        f"export const HEARTBEAT_INTERVAL_S = {HEARTBEAT_INTERVAL_S:g};\n"
-        "// The shortest silence between two ray steps worth marking. Mirror of\n"
-        "// infrastructure/run_state.py::RECENT_STEP_S, the window a gap is ordinary in.\n"
-        f"export const RECENT_STEP_S = {RECENT_STEP_S:g};"
     )
 
 
@@ -620,7 +608,6 @@ def main() -> int:
     blocks.append(_emit_served_words())
     blocks.append(_emit_failure_kinds())
     blocks.append(f"export const DEFAULT_GOAL: RunGoal = {defaults_config(entry_root()).goal.model_dump_json()};")
-    blocks.append(_emit_live_windows())
     blocks.append(_emit_id_component())
     content = _HEADER + "\n\n".join(blocks) + "\n"
     print(f"{'wrote' if replace_changed(_OUT_PATH, content) else 'unchanged'} {_OUT_PATH.relative_to(REPO)}")

@@ -19,6 +19,10 @@
 
 /* A wide screen's pill floats clear of the edge; the spacer at every pane's foot reserves the lift too. */
 .shell:has(> .remote-control){--remote-dock-lift:16px}
+/* Over the left column, never over what is read. */
+@media not all and (max-width:880px){
+  .shell:is(.has-columns,:has(> .side-panel)) > .remote-control{left:calc(var(--sidebar-width) + var(--beside) * var(--left-share) / 2)}
+}
 @media (max-width:880px){
   .shell:has(> .remote-control){--remote-dock-lift:0px}
   .remote-control{

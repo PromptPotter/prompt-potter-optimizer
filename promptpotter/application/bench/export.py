@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import ClassVar
 
-from promptpotter.application.bench.line import own_level
+from promptpotter.application.bench.line import own_level, run_result
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.session import drawn_bank
@@ -11,7 +11,7 @@ from promptpotter.config.settings import APP_VERSION
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import level_on, result_said
+from promptpotter.domain.bench import level_on
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
@@ -83,7 +83,7 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
             if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:
                 said.append(goal.met(closed.rows(close.election.ended_on), slots))
     if close is not None and facts.bench is not None:
-        said.append(said_text(result_said(facts.bench, stores.campaigns.state(at.hop, CycleState.run_standing), None)))
+        said.append(said_text(run_result(stores, at, facts.bench)))
     moved = changed_from(arm, rounds.through(number), press_words(stores, named=False))
     said += [state.written.said for state in moved[-1:] if state.written]
     skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"

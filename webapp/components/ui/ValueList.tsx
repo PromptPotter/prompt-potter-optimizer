@@ -50,7 +50,7 @@ export function ValueList({
       renderTrigger={({ open, toggle }) => (
         <button
           type="button"
-          className={s.trigger}
+          className={cx(s.trigger, readOnly && s.read)}
           onClick={toggle}
           aria-expanded={open}
           aria-haspopup={onPick ? "listbox" : true}

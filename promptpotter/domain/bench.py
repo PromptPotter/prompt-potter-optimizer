@@ -1,4 +1,4 @@
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from functools import cached_property, partial
@@ -236,7 +236,7 @@ class BenchReading(OwnLevel):
     def graded_text(self) -> str:
         """THE wording of whom it graded: its arm, and who re-elected it there."""
         stated = self.reelection
-        return self.arm.label + ("" if stated is None else f", re-elected by {stated.by.display}")
+        return self.arm.label + ("" if stated is None else f", chosen by {stated.by.display}")
 
     @property
     def said(self) -> str:
@@ -278,7 +278,7 @@ class PassRefusal(StrEnum):
 
 PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
     {
-        PassRefusal.INNER: "An inner run is one cell of its outer campaign; no command grades its line.",
+        PassRefusal.INNER: "An inner run is one answer of its outer campaign; no command grades its line.",
         PassRefusal.HELD_ELSEWHERE: (
             "Another cycle (`held_by`) holds this campaign's line, and the final test grades the "
             "campaign's result. Ask for that cycle."
@@ -296,9 +296,9 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
         PassRefusal.NO_HOLDOUT: READING_STATE_INFO[ReadingState.NO_HOLDOUT].sentence,
         PassRefusal.IN_FLIGHT: "A pass is scoring this cycle now; its reading lands when it ends.",
         PassRefusal.SELECTING: "The run is still selecting. Ask again once it has paused or ended.",
-        PassRefusal.ORIGIN_UNSCORED: "The origin is unscored or judged unhealthy, so nothing stands to grade against.",
+        PassRefusal.ORIGIN_UNSCORED: "The start is unscored or judged unhealthy, so nothing stands to grade against.",
         PassRefusal.GRADED: "The line's selection is already graded.",
-        PassRefusal.NO_SELECTION: "No round closed past the origin, so there is no selection to grade.",
+        PassRefusal.NO_SELECTION: "No round closed past the start, so there is no selection to grade.",
         PassRefusal.READ_ONLY: "You read this run; asking for its passes is not yours.",
     }
 )
@@ -463,10 +463,15 @@ def _between(read: Estimate | None) -> str | None:
     return f"between {text(read.ci_lo, read.unit)} and {text(read.ci_hi, read.unit)}"
 
 
-def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: Asking | None) -> Said:
+def result_said(
+    bench: BenchScore | None,
+    standing: RunStanding | None,
+    asking: Asking | None,
+    trained: Callable[[], Sequence[OwnLevel]],
+) -> Said:
     """THE score of a run, every surface's: the start's level, then the kept prompt's. Read on the test set once both
-    were asked it, on the training questions until then, which its `sub` says, as it does where the test cannot tell the
-    gain from chance; *bench* is ``None`` where none was read."""
+    were asked it, on every training question each answered (*trained*, `line.py::run_result`) until then, which its `sub` says, as it
+    does where the test cannot tell the gain from chance; *bench* is ``None`` where none was read."""
     said = partial(Said, key="result", tone="quiet", label="Result")
     if standing is None:
         return said(value="—", detail=asking and f"{asking.scored} of {asking.rows} start questions answered")
@@ -485,9 +490,9 @@ def result_said(bench: BenchScore | None, standing: RunStanding | None, asking: 
             arm = pick if (pick := standing.selection) is not None and pick.key == won.arm.key else won.arm
             notes.append(f"Winner: {arm.label}, round {arm.round}")  # Its name here: a pass may bear the parent's.
     else:
-        kept = standing.selection is not None and standing.selection.round > 0
-        levels = [standing.start, standing.level] if kept else [standing.start]
-        read = numbered(None if levels[-1] is None else levels[-1].n, "training question")
+        read_on = trained()
+        kept, levels = len(read_on) > 1, [own.fitness for own in read_on] or [None]
+        read = numbered(read_on[-1].n if read_on else None, "training question")
         notes = [f"From {read}" if (ends := _between(levels[-1])) is None else f"{ends.capitalize()}, from {read}"]
         said = partial(said, sub="estimate")
         if bench is not None:

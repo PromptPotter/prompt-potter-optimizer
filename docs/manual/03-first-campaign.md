@@ -55,7 +55,7 @@ In full: [the loop](../concepts/the-loop.md#one-round-start-to-end).
 
 ## What counts as better
 
-The page's goal step asks for these, and each may stay blank:
+The goal line under the chat's input asks for these, and each may stay blank:
 
 - **Right answers**, in %: the run stops once its winner, asked again on later rows, surely gets that share. Blank is 100: the budget or the rows end it.
 - **Time limit**, in seconds an answer, and **Price limit**, in dollars per 1,000 answers: within it an answer keeps its full score, at twice it three quarters.

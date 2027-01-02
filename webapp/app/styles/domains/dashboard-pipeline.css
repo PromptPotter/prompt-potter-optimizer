@@ -1,70 +1,153 @@
-.workflow-status{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono)}
-.workflow-status.is-running{color:var(--color-live-text)}
-.workflow-status:empty{display:none}
-.workflow-status button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:start}
-
-.round-axis{display:flex;align-items:center;gap:var(--space-8);flex:0 1 auto;min-width:0}
-.round-axis-label{font-size:var(--text-xs);letter-spacing:.08em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600;flex:0 0 auto}
-.round-axis-scroll{display:flex;align-items:center;gap:var(--space-4);min-width:0;overflow-x:auto;scrollbar-width:none}
-.optimizer-pane .round-axis-scroll{max-width:260px}
-.round-tab{flex:0 0 auto;min-width:26px;height:26px;padding:0 var(--space-6);border-radius:13px;border:1px solid var(--color-border);background:transparent;color:var(--color-text-secondary);font-family:var(--font-mono);font-size:var(--text-sm);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1;transition:background-color 100ms,color 100ms,border-color 100ms}
-.round-tab:hover{color:var(--color-text-primary);border-color:var(--color-text-secondary)}
-.round-tab.active{background:var(--color-accent);color:var(--color-text-on-accent);border-color:var(--color-accent);font-weight:600}
-.round-tab-live{padding:0 var(--space-10);font-weight:600;gap:var(--space-6)}
-.round-tab-live-dot{width:6px;height:6px;border-radius:50%;background:var(--color-live);box-shadow:0 0 4px var(--color-live);display:inline-block;animation:round-tab-live-pulse 1.6s ease-in-out infinite}
-@keyframes round-tab-live-pulse{0%,100%{opacity:.5}50%{opacity:1}}
-.workflow-graph{background:var(--color-background-tertiary);background-image:radial-gradient(circle,var(--color-border) 1px,transparent 1px);background-size:24px 24px;width:100%;display:flex;align-items:center;justify-content:center}
-.workflow-mech{display:inline-flex;padding:2px var(--space-6);line-height:1;color:var(--color-text-secondary)}
+.workflow-mech{display:inline-flex;align-items:center;gap:var(--space-4);padding:2px var(--space-6);line-height:1;color:var(--color-text-secondary)}
 .workflow-mech:hover{color:var(--color-accent)}
-.workflow-mech.has-clash{color:var(--color-warn);gap:var(--space-4);align-items:center}
+.workflow-mech.has-clash{color:var(--color-warn)}
 .workflow-mech-count{font-size:var(--text-xs);font-weight:600;font-variant-numeric:tabular-nums}
-/* Also read by the pipeline renderer's dots, locks and frames below. */
 @keyframes pulse-active{0%,100%{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--color-live) 52%,transparent))}50%{filter:drop-shadow(0 0 14px color-mix(in srgb,var(--color-live) 85%,transparent))}}
-.pipeline-zoom{display:flex;align-items:center;gap:var(--space-4);flex-shrink:0;margin-right:var(--space-8)}
-.pipeline-zoom-btn{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:26px;height:26px;border:0.5px solid var(--color-border);border-radius:var(--border-radius-sm);
-  background:var(--color-background-secondary);color:var(--color-text-secondary);
-  cursor:pointer;transition:color .12s,border-color .12s,background .12s
-}
-.pipeline-zoom-btn:hover{color:var(--color-accent);border-color:var(--color-accent)}
-.pipeline-zoom-btn[aria-pressed="true"]{color:var(--color-text-on-accent);background:var(--color-accent);border-color:var(--color-accent)}
-.pipeline-stack{flex:1 1 100%;padding:0 var(--space-16);display:grid;grid-template-columns:auto minmax(0,auto);align-items:center;justify-content:center}
-.pipeline-stack > .pipeline-stack-note{grid-column:1 / -1}
+/* The run's pipeline (`pipeline/PipelineHero.tsx`): its ring stands still at the left, the optimizer opens around it. */
+.hero{display:flex;align-items:center;gap:var(--space-16);min-width:0;max-width:100%}
+.hero.is-small{gap:var(--space-8)}
+.hero.is-open{align-items:flex-start}
+.hero.is-small.is-open,.hero.is-small.is-open > .hero-body{flex:1}
+.hero-body{min-width:0;flex:0 1 auto}
+.hero-rail{flex:none;display:flex;flex-direction:column;align-items:center;gap:var(--space-4)}
+.hero-ring{padding:var(--space-4);border-radius:50%;line-height:0}
+.hero-ring:hover,.hero-ring[aria-expanded="true"]{background:color-mix(in srgb,var(--color-accent) 12%,transparent)}
+.hero-note{margin:var(--space-8) 0 0;font-size:var(--text-xs);color:var(--color-text-secondary);text-align:center}
 
 .wf-hero{position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--space-6) var(--space-10);padding:var(--space-16) var(--space-16) var(--space-18);max-width:var(--reading-measure);margin:0 auto;width:100%}
-.wf-hero-flow{display:flex;align-items:center;justify-content:center;gap:0;padding:var(--space-10) 0}
-.wf-hero-node{background:var(--color-background-secondary);border:1px solid var(--color-border);border-radius:var(--border-radius-lg);padding:var(--space-14) var(--space-24);text-align:left;min-width:140px;display:flex;flex-direction:row;align-items:center;gap:var(--space-12);position:relative;z-index:2}
-.wf-hero-node .ico{color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
-.wf-hero-node .text-col{display:flex;flex-direction:column;gap:2px;min-width:0}
-.wf-hero-node.llm{
-  flex-direction:column;align-items:stretch;gap:var(--space-4);
+
+/* One pipeline (`pipeline/PipelineFlow.tsx`): a column a place in it, its lines between, its ways back beneath. */
+.flow{--line:color-mix(in srgb,var(--color-accent) 60%,var(--color-background-primary));min-width:0;max-width:100%;padding:var(--space-10) 0}
+/* The padding is glow room: `pulse-active` reaches 14px and the scroller's own clip would shave the halo. */
+.flow:not(.is-sole){overflow-x:auto;padding:var(--space-14);scrollbar-width:thin}
+.flow.is-small{--line:var(--color-accent);padding:0}
+.flow-grid{display:grid;align-items:center;justify-content:center;width:max-content;max-width:100%;margin-inline:auto}
+.flow:not(.is-sole) > .flow-grid{justify-content:safe center}
+.flow.is-small > .flow-grid{margin-inline:0}
+.flow-column{display:grid;grid-auto-rows:minmax(var(--step-h),auto);row-gap:var(--row-gap);align-items:center;min-width:0;grid-row:1}
+.flow:not(.is-sole) > .flow-grid > .flow-column{grid-auto-rows:var(--step-h);min-width:max-content}
+.flow-gap{position:relative;display:flex;justify-content:flex-end;min-width:0;grid-row:1}
+.flow-lines{display:block;flex:none;filter:drop-shadow(0 0 5px var(--color-accent-glow))}
+.flow-line{fill:none;stroke:var(--line);stroke-width:1.6}
+.flow-head{fill:var(--line)}
+.is-small .flow-lines{filter:none}
+.is-small .flow-line{stroke-width:1.2}
+.is-sole .flow-line{stroke:var(--color-accent);stroke-width:2}
+.is-sole .flow-head{fill:var(--color-accent)}
+.flow-pass{height:1.6px;background:var(--line)}
+
+/* A way back runs under its steps from the last into the first; where several do they share both uprights, so one
+   head goes in. */
+.flow-back{
+  --in:var(--space-24);position:relative;align-self:stretch;
+  margin:calc(-1 * var(--rise)) var(--in) calc(var(--back-h) / 2);
+  border:1.6px solid var(--line);border-top:0;border-radius:0 0 var(--turn) var(--turn);z-index:1
+}
+.flow-back::before{
+  content:"";position:absolute;left:-.8px;top:0;transform:translateX(-50%);
+  border:calc(var(--head) * .55) solid transparent;border-top:0;border-bottom:var(--head) solid var(--line)
+}
+.is-small .flow-back{--in:var(--space-14);border-width:1.2px;border-top:0}
+/* A finger's press area on a way back is its row's height. */
+@media (pointer:coarse){.is-small > .flow-grid{--back-h:var(--touch-target-min)!important}}
+.flow-back.is-idle{--line:var(--color-border);z-index:0}
+.flow-back.is-on{--line:var(--color-accent);z-index:2}
+/* No width of its own: what stands on a way back never spreads the steps above it. */
+.flow-via{display:grid;place-items:center;grid-template-columns:minmax(0,auto);justify-content:center;width:0;min-width:100%;height:var(--back-h);padding-inline:calc(var(--space-24) + var(--space-8));z-index:3}
+.flow-word{padding-inline:var(--space-6);background:var(--color-background-primary);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.is-small .flow-column > .flow-word{padding-inline:0 var(--space-4);background:none}
+.is-small .flow-gap + .flow-column > .flow-word{padding-inline:var(--space-4) 0}
+
+/* The button is a step's press area, which a finger's minimum outgrows. */
+.flow-press{display:grid;align-items:center;width:100%;padding:0;border:0;background:none;font:inherit;color:inherit;cursor:pointer}
+.flow-press:disabled,.flow-sole:disabled{cursor:default}
+.flow-step{
+  position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
+  height:var(--step-h);min-width:96px;padding:0 var(--space-14);
+  border:1px solid var(--color-accent);border-radius:var(--border-radius-md);
+  background:linear-gradient(180deg,rgba(var(--color-accent-rgb),.18),rgba(var(--color-accent-rgb),.05)),var(--color-background-primary);
+  transition:border-color .15s,box-shadow .15s
+}
+.flow-name{flex:none;display:inline-flex;align-items:center;gap:var(--space-4)}
+.flow-step .lbl{font-size:var(--text-md);font-weight:600;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;color:var(--color-text-primary)}
+.flow-step .val{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.flow-step.has-ink{border-bottom:3px solid var(--ink)}
+.flow-step.is-idle{border-color:var(--color-border);background:var(--color-background-primary)}
+.flow-step.is-idle .lbl{color:var(--color-text-secondary)}
+/* The step that runs a pipeline holds it, under its own line. */
+.flow-column:has(> .flow-holds){grid-auto-rows:var(--holds-h)!important}
+.flow-step.flow-holds{height:100%;gap:var(--space-4);padding:0 var(--space-10)}
+.flow-holds > *{flex:none;width:auto}
+@media (pointer:coarse){.flow-holds > .flow{padding-block:11px}}
+.flow-line-name{display:flex;align-items:baseline;gap:var(--space-8);height:20px}
+.is-small .flow-step{min-width:0;padding:0 var(--space-8)}
+.is-small .flow-step .lbl{font-size:var(--text-xs)}
+.is-small .flow-step.has-ink{border-bottom-width:2px}
+.flow-via .flow-step{flex-direction:row;gap:var(--space-8);height:calc(var(--back-h) - var(--space-8));min-width:0;padding:0 var(--space-10)}
+.flow-via .flow-step .lbl{font-size:var(--text-xs)}
+.flow-via .flow-step .val{max-width:none}
+.flow-via .flow-step.is-idle .val{font-family:inherit}
+.flow-press:hover .flow-step{border-color:var(--color-accent)}
+.flow-press:hover .flow-step.has-ink{border-bottom-color:var(--ink)}
+:is(.flow-step,.flow-card.llm).selected{box-shadow:inset 0 0 0 1px var(--color-accent),0 0 16px var(--color-accent-glow)}
+:is(.flow-step,.flow-card.llm).active{border-color:var(--color-live);box-shadow:0 0 7px color-mix(in srgb,var(--color-live) 55%,transparent);animation:pulse-active 1.6s ease-in-out infinite}
+
+.flow-card{display:flex;align-items:center;gap:var(--space-12);position:relative;z-index:2;min-width:140px;padding:var(--space-14) var(--space-24);border:1px solid var(--color-border);border-radius:var(--border-radius-lg);background:var(--color-background-secondary);text-align:left}
+.flow-card .ico{color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.flow-card .text-col{display:flex;flex-direction:column;gap:2px;min-width:0}
+.flow-card .lbl{font-size:var(--text-md);letter-spacing:.08em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600}
+.flow-card .val{font-size:var(--text-md);font-weight:500;color:var(--color-text-primary);font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
+.flow-card.flow-end{min-width:0;padding:var(--space-10) var(--space-14)}
+.flow-card.llm{
+  flex-direction:column;align-items:stretch;gap:var(--space-4);min-width:0;
+  border-color:var(--color-accent);
   background:linear-gradient(180deg,rgba(var(--color-accent-rgb),0.18) 0%,rgba(var(--color-accent-rgb),0.05) 100%);
-  border:1px solid var(--color-accent);
   box-shadow:0 0 28px var(--color-accent-glow),inset 0 1px 0 rgba(255,255,255,0.05);
   backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
-  min-width:0;cursor:pointer;font:inherit;color:inherit;transition:border-color .15s,box-shadow .15s
+  -webkit-backdrop-filter:blur(10px)
 }
-.wf-hero-node.llm .head{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:var(--space-10)}
-.wf-hero-node.llm .ico{color:var(--color-accent)}
-.wf-hero-node .lbl{font-size:var(--text-md);letter-spacing:.08em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600}
+.flow-card.llm .head{display:flex;align-items:center;justify-content:center;gap:var(--space-10)}
+.flow-card.llm .ico{color:var(--color-accent)}
 /* The label wraps at the `<wbr>` after each underscore; unbroken it pushed the box over its Output chip. */
-.wf-hero-node.llm .lbl{font-size:var(--text-xl);color:var(--color-text-primary);letter-spacing:.04em;min-width:0}
-.wf-hero-end{min-width:0;padding:var(--space-10) var(--space-14)}
-.wf-hero-node .val{font-size:var(--text-md);font-weight:500;color:var(--color-text-primary);font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}
-.wf-hero-node.llm .val{color:var(--color-accent);align-self:center;text-align:center;max-width:220px}
-.wf-hero-node.llm.active{border-color:var(--color-live);box-shadow:0 0 7px color-mix(in srgb,var(--color-live) 55%,transparent);animation:pulse-active 1.6s ease-in-out infinite}
-.wf-hero-arrow{
-  flex:1 0 40px;max-width:180px;min-width:40px;height:2px;position:relative;margin:0 -1px;
-  background:linear-gradient(90deg,transparent 0%,var(--color-accent) 18%,var(--color-accent) 82%,transparent 100%);
-  box-shadow:0 0 10px var(--color-accent-glow),0 0 22px var(--color-accent-glow)
+.flow-card.llm .lbl{font-size:var(--text-xl);color:var(--color-text-primary);letter-spacing:.04em;min-width:0}
+.flow-card.llm .val{color:var(--color-accent);align-self:center;text-align:center;max-width:220px}
+.flow-sole{background:none;border:0;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:var(--space-4);width:100%}
+.flow-tag{font-size:var(--text-xs);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--color-text-secondary);text-align:center;padding-bottom:var(--space-4);font-family:var(--font-mono)}
+.flow-tag.is-named{color:var(--color-text-primary)}
+.flow-tag-sub{display:block;padding-top:var(--space-4);color:var(--color-text-secondary);font-weight:400}
+
+/* A level and what runs inside it. Child combinators: a descendant selector would re-cut every deeper one too. */
+.flow-level{min-width:0;max-width:100%;border-radius:12px}
+.flow-level > .flow{display:flex;align-items:center;gap:var(--space-16);padding:var(--space-10) var(--space-14);border-radius:12px 12px 0 0}
+.flow-level.is-accent > .flow{background:color-mix(in srgb,var(--color-accent) 10%,transparent)}
+.flow-level > .flow > .flow-tag{flex:0 0 auto;padding-bottom:0;line-height:1;text-align:left;white-space:nowrap}
+.flow-level > .flow > .flow-grid{margin-inline:auto}
+.flow-nested{padding:var(--space-6) var(--space-8)}
+.flow-nested > .flow.is-sole{padding:0}
+.flow-nested .flow-card{min-width:0;padding:var(--space-8) var(--space-10)}
+.flow-nested .flow-card.llm .lbl{font-size:var(--text-lg);letter-spacing:.02em}
+.flow-nested .flow-card .ico svg{width:20px;height:20px}
+@container column (max-width:640px){
+  .flow-nested{padding-inline:var(--space-4)}
+  .flow{padding:var(--space-4) 0}
+  .flow:not(.is-sole):not(.is-small){padding:var(--space-10) var(--space-4)}
+  .flow-card.flow-end{padding:0 var(--space-4);gap:0;justify-content:center;background:none;border:0}
+  .flow-end .ico svg{width:22px;height:22px}
+  .flow-end .text-col{display:none}
+  /* Its column is as wide as the card, so the line out begins at it. */
+  .flow-column:has(> .flow-card.llm){max-width:238px}
+  .flow-card.llm{padding:var(--space-4) var(--space-10)}
+  .flow-card.llm .lbl{font-size:var(--text-md)}
+  .flow-card.llm .head{gap:var(--space-6)}
+  .flow-card.llm .ico svg{width:18px;height:18px}
+  /* The model wraps at its own width under the node's name, so the card never outgrows its column. */
+  .flow-sole{flex-flow:row wrap;align-items:baseline;justify-content:center;gap:0 var(--space-6);width:auto}
+  .flow-card.llm .val{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .flow-step{min-width:0;padding:0 var(--space-8)}
+  .flow-step .lbl{font-size:var(--text-sm)}
+  .flow-tag{padding-bottom:0}
 }
-.wf-hero-arrow::after{
-  content:'';position:absolute;right:6px;top:50%;transform:translateY(-50%);width:0;height:0;
-  border-left:9px solid var(--color-accent);border-top:5px solid transparent;border-bottom:5px solid transparent;
-  filter:drop-shadow(0 0 5px var(--color-accent-glow))
-}
+
 .connector{position:absolute;left:50%;top:50%;transform:translate(-50%,calc(-50% - 7px));z-index:3}
 .connector-dot{display:inline-block;vertical-align:middle;width:14px;height:14px;position:relative;cursor:pointer}
 .connector-dot::before{
@@ -93,121 +176,10 @@
 .connector-pop-sec .sec-doc{margin-left:auto;font-size:var(--text-xs)}
 .connector-pop-empty{font-size:var(--text-xs);font-style:italic;color:var(--color-text-secondary)}
 .connector-pop-foot{margin-top:var(--space-8);padding-top:var(--space-6);border-top:1px dashed var(--color-border);font-size:var(--text-xs);color:var(--color-text-secondary);font-style:italic;text-align:center}
-.wf-hero-node.llm.wf-hero-node-multi{
-  gap:0;padding:var(--space-10) var(--space-18) var(--space-8);
-  min-width:280px;max-width:560px
-}
-/* A ring folds to its box (`layoutGrid` `maxW`), so it takes the whole width it is given. */
-.wf-hero-node.llm.wf-hero-node-multi.is-ring{width:100%;max-width:none}
-/* The padding is glow room: `pulse-active` reaches 14px and the rail's own clip would shave the halo. */
-.wf-hero-multi-rail{max-width:100%;padding-block:var(--space-8);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-behavior:smooth}
-/* No height: one contradicting the strip's `height={canvasH}` makes `meet` scale the level instead of shortening it. */
-.wf-hero-multi-svg{display:block;overflow:visible}
-.wf-hero-multi-svg .edge{stroke:var(--color-accent);stroke-opacity:.55;stroke-width:1.5;fill:none;filter:drop-shadow(0 0 3px var(--color-accent-glow))}
-.wf-hero-multi-svg .edge.kind-loop{stroke:var(--color-success);stroke-dasharray:5 3}
-.wf-hero-multi-svg .edge.kind-alternative{stroke:var(--color-accent-strong);stroke-dasharray:2 3}
-.wf-hero-multi-svg .edge.kind-directive{stroke-dasharray:4 3}
-.wf-hero-multi-svg .edge.muted{stroke-opacity:.22}
-.wf-hero-multi-svg .wf-arrow{fill:var(--color-accent);fill-opacity:.55}
-.wf-hero-multi-svg .wf-arrow.kind-loop{fill:var(--color-success)}
-.wf-hero-multi-svg .wf-arrow.kind-alternative{fill:var(--color-accent-strong)}
-.wf-hero-multi-node{cursor:pointer;transition:transform .18s ease}
-.wf-hero-multi-node:focus-visible .node{filter:drop-shadow(0 0 6px var(--color-accent-glow))}
-.wf-hero-multi-node .node{fill:var(--color-accent);stroke:var(--color-accent);stroke-width:1;filter:drop-shadow(0 0 4px var(--color-accent-glow));transition:transform .15s,filter .15s}
-.wf-hero-multi-node:hover .node{transform-box:fill-box;transform-origin:center;transform:scale(1.18)}
-.wf-hero-multi-node .node.selected{filter:drop-shadow(0 0 7px var(--color-accent-glow)) drop-shadow(0 0 11px var(--color-accent-glow))}
-.wf-hero-multi-node .node.active{fill:var(--color-live);stroke:var(--color-live);filter:drop-shadow(0 0 7px color-mix(in srgb,var(--color-live) 55%,transparent));animation:pulse-active 1.6s ease-in-out infinite}
-.wf-hero-multi-node .node-lock .body{fill:var(--color-text-secondary)}
-.wf-hero-multi-node .node-lock .shackle{fill:none;stroke:var(--color-text-secondary);stroke-width:1.5;stroke-linecap:round}
-.wf-hero-multi-node .node-lock.is-open .body,
-.wf-hero-multi-node .node-lock.is-open .shackle{opacity:.7}
-.wf-hero-multi-node .node-reach{fill:none;stroke:var(--color-accent);stroke-width:1.1;opacity:.55}
-.wf-hero-multi-node:hover .node-reach{opacity:.9}
-.wf-hero-multi-node .node-reach.active{stroke:var(--color-live);opacity:.95}
-.wf-hero-multi-node .node-nest .frame{fill:none;stroke:var(--color-text-secondary);stroke-width:1.4}
-.wf-hero-multi-node .node-nest .inner{fill:var(--color-text-secondary);opacity:.7}
-.wf-hero-multi-node .node-nest.selected .frame{stroke:var(--color-accent)}
-.wf-hero-multi-node .node-nest.selected .inner{fill:var(--color-accent)}
-.wf-hero-multi-node:hover .node-nest .frame{stroke:var(--color-text-secondary)}
-.wf-hero-multi-node:hover .node-nest .inner{fill:var(--color-text-secondary)}
-/* Last, so running outranks selected/hover. */
-.wf-hero-multi-node .node-nest.active .frame{stroke:var(--color-live)}
-.wf-hero-multi-node .node-nest.active .inner{fill:var(--color-live)}
-.wf-hero-multi-node .node-nest.active{animation:pulse-active 1.6s ease-in-out infinite}
-.wf-hero-multi-node .node.kind-measurement{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 3px color-mix(in srgb,var(--color-accent) 25%,transparent))}
-.wf-hero-multi-node .node:is(.kind-tool,.kind-retriever){opacity:.85}
-.wf-hero-multi-node .node.kind-cache{fill:var(--color-text-secondary);stroke:var(--color-text-secondary);filter:drop-shadow(0 0 2px color-mix(in srgb,var(--color-accent) 25%,transparent))}
-.wf-hero-multi-node .node-label{font-size:var(--text-xs);font-weight:500;fill:var(--color-text-primary);font-family:var(--font-mono);pointer-events:none}
-.wf-hero-multi-node .node-sub{font-size:var(--text-xs);fill:var(--color-text-secondary);font-family:var(--font-mono);pointer-events:none}
-.wf-hero-multi-tag{font-size:var(--text-xs);font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--color-text-secondary);text-align:center;padding-bottom:var(--space-4);font-family:var(--font-mono)}
-.wf-hero-multi-tag.names-dataset{color:var(--color-text-primary)}
-.wf-hero-multi-tag-sub{display:block;padding-top:var(--space-4);color:var(--color-text-secondary);font-weight:400}
-.wf-hero-multi-node.muted{opacity:.42}
-.wf-hero-multi-node.muted:hover,
-.wf-hero-multi-node.muted:focus-visible{opacity:1}
-.wf-hero-multi-node.inert{cursor:default}
-.wf-hero-multi-node.inert:hover .node{transform:none}
-.wf-hero-sole{background:none;border:0;font:inherit;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:var(--space-4);width:100%}
-.wf-hero-sole:disabled{cursor:default}
-/* `max-width` is load-bearing: unbounded, the wrapper squeezes the flanking chips instead of letting the rail scroll. */
-.wf-hero-unit{display:flex;flex-direction:column;min-width:0;max-width:100%;position:relative;z-index:2}
-/* Child combinators: a descendant selector would re-cut every deeper box too. */
-.wf-hero-unit.has-nested{border-radius:12px}
-.wf-hero-unit.has-nested > .wf-hero-node.llm{
-  max-width:none;
-  flex-direction:row;align-items:center;gap:var(--space-10);
-  padding:var(--space-6) var(--space-12);
-  border:0;box-shadow:none;background:none;border-radius:12px 12px 0 0
-}
-.wf-hero-unit.tone-accent.has-nested > .wf-hero-node.llm{background:color-mix(in srgb,var(--color-accent) 10%,transparent)}
-/* The tag is the level's name: it keeps its width and the rail scrolls, never the other way. */
-.wf-hero-unit.has-nested > .wf-hero-node.llm > .wf-hero-multi-tag{
-  padding-bottom:0;line-height:1;text-align:left;
-  flex:0 0 auto;white-space:nowrap
-}
-.wf-hero-unit.has-nested > .wf-hero-node.llm > .wf-hero-multi-rail{flex:1 1 auto;min-width:0}
-.wf-hero-nested{padding:var(--space-6) var(--space-8);border-radius:0 0 12px 12px}
-.wf-hero-nested > .wf-hero-flow{padding:0}
-.wf-hero-nested .wf-hero-node{min-width:0;padding:var(--space-8) var(--space-10)}
-.wf-hero-nested .wf-hero-node.llm .lbl{font-size:var(--text-lg);letter-spacing:.02em}
-/* Room for the connector dot at its middle: narrower and the dot sits on the end chips. */
-.wf-hero-nested .wf-hero-arrow{min-width:36px;max-width:56px}
-.wf-hero-nested .wf-hero-node .ico svg{width:20px;height:20px}
-@container column (max-width:640px){
-  .wf-hero-nested{padding-left:var(--space-4);padding-right:var(--space-4)}
-  .wf-hero-flow{padding:var(--space-4) 0;max-width:100%;min-width:0}
-  .wf-hero-end{
-    flex:0 0 auto;min-width:0;
-    padding:0 var(--space-4);gap:0;justify-content:center;
-    background:none;border:0;box-shadow:none
-  }
-  .wf-hero-end .ico svg{width:22px;height:22px}
-  .wf-hero-end .text-col{display:none}
-  .wf-hero-node.llm{
-    flex:1 1 auto;min-width:0;max-width:min(238px,100%);
-    padding:var(--space-4) var(--space-10);gap:var(--space-4);
-  }
-  .wf-hero-node.llm.wf-hero-node-multi{min-width:0;max-width:100%}
-  .wf-hero-node.llm .lbl{font-size:var(--text-md)}
-  .wf-hero-node.llm .head{gap:var(--space-6)}
-  .wf-hero-node.llm .ico svg{width:18px;height:18px}
-  /* The model wraps at its own width under the node's name, so the hero never outgrows its column. */
-  .wf-hero-sole{flex-flow:row wrap;align-items:baseline;justify-content:center;gap:0 var(--space-6);width:auto}
-  .wf-hero-node.llm .val{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-  .wf-hero-multi-tag{padding-bottom:0}
-  .pipeline-stack{padding:0}
-  .wf-hero-arrow{flex:0 1 auto;min-width:14px;max-width:32px}
-}
-
-.pipeline-stack-note {
-  font-size:var(--text-xs);
-  color: var(--color-text-secondary);
-  text-align: center;
-  margin: var(--space-8) 0 0;
-}
-
-.wf-hero-node.llm:hover { border-color: var(--color-accent); }
-.wf-hero-node.llm.selected {
-  border-color: var(--color-accent);
-  box-shadow: inset 0 0 0 1px var(--color-accent), 0 0 16px var(--color-accent-glow);
-}
+/* One round (`RoundPane.tsx`): its steps, and under them how long each took. */
+.round-steps{display:flex;flex-direction:column;align-items:stretch;gap:var(--space-6);max-width:max-content}
+.round-steps small{font-size:var(--text-xs);font-weight:400;opacity:.8}
+.round-time{display:flex;gap:2px;height:5px}
+.round-time > i{flex:0 1 3px;min-width:3px;border-radius:2px;background:var(--ink);opacity:.45}
+.round-time > .on{opacity:1}
+.round-set{padding:0;font-size:inherit;color:var(--color-accent)}

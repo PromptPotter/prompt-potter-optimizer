@@ -161,6 +161,7 @@ class _Overlay:
                         lens_shift=shift,
                         lens_fork=fork,
                         origin=deep.origin,
+                        best=deep.best,
                         from_candidate=deep.from_candidate,
                         unreadable_inner=deep.unreadable_inner,
                     )

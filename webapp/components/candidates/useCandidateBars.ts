@@ -1,54 +1,31 @@
 import { useMemo } from "react";
+import { barsAreCycles, candidateBars, candidateName, candidatesAt, cycleAt, roundsOf } from "@/lib/derivations";
+import { useChart } from "@/lib/state/chart";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import type { Candidate, ServedRound } from "@/lib/api/types";
-import {
-  barsAreCycles,
-  candidateBars,
-  candidatesAt,
-  cycleAt,
-  type LineageIndex,
-} from "@/lib/derivations";
-import { useKeys, usePick, useViewed } from "@/lib/state/workspace";
-import { useDevice } from "@/lib/state/view-state";
-import { sampleSet } from "@/lib/address";
+import { useViewedLineage } from "@/lib/state/lineage";
+import { usePick, useViewed } from "@/lib/state/workspace";
 import type { CandidateBar } from "@/lib/types";
 
-const NO_LINE: Candidate[] = [];
+export interface Bars {
+  views: CandidateBar[];
+  // The candidate whose own runs the bars are, as its pick drills into it; null where they are the cycle's candidates.
+  drilled: string | null;
+}
 
-export function useCandidateBars(index: LineageIndex) {
+const NO_BARS: Bars = { views: [], drilled: null };
+
+export function useCandidateBars(): Bars {
   const { dash } = useViewedDashboard();
+  const { index } = useViewedLineage();
   const viewed = useViewed()?.address ?? null;
-  const pickedAddress = usePick();
-
-  const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
-
-  const sampleUniverse = useMemo(() => sampleSet(history.flatMap((r) => r.measured)), [history]);
-
-  // A pick holding inner cycles is drilled into: its bars are those cycles.
-  const viewedNode = useMemo(() => {
-    if (!viewed) return undefined;
-    const picked = candidatesAt(index, viewed).find((c) => c.address === pickedAddress);
-    return picked && barsAreCycles(picked) ? picked : (cycleAt(index, viewed) ?? undefined);
-  }, [index, viewed, pickedAddress]);
-
-  const line = dash?.line ?? NO_LINE;
-  const areCycles = useMemo(() => barsAreCycles(viewedNode), [viewedNode]);
-
-  const picked = !!useKeys().samples?.length && !areCycles;
-
-  const every = useDevice("everyCandidate");
-  const views = useMemo<CandidateBar[]>(
-    () => candidateBars({ index, viewedNode, line, closed: history, every }),
-    [index, viewedNode, line, history, every],
-  );
-
-  return {
-    history,
-    sampleUniverse,
-    viewedNode,
-    areCycles,
-    // Every bar reads on the picked samples' shared ones (`ServedDashboard.compared`), and no other bar is drawn.
-    picked,
-    views,
-  };
+  const pick = usePick();
+  const { leaders } = useChart();
+  return useMemo(() => {
+    if (dash === null) return NO_BARS;
+    const picked = candidatesAt(index, viewed).find((c) => c.address === pick);
+    const drilled = barsAreCycles(picked) ? picked : undefined;
+    const viewedNode = drilled ?? cycleAt(index, viewed) ?? undefined;
+    const views = candidateBars({ index, viewedNode, line: dash.line, rounds: roundsOf(dash), leaders });
+    return { views, drilled: drilled ? candidateName(drilled) : null };
+  }, [dash, index, viewed, pick, leaders]);
 }

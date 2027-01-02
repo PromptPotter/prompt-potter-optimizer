@@ -38,8 +38,8 @@ export function ConnectorInspector() {
   const interior = interiorNodes(served?.view ?? null);
 
   const pop = (
-    <div role="group" aria-label="Connector state">
-      <ReadState read={read} subject="this campaign's connector" idle={null}>
+    <div role="group" aria-label="Backend state">
+      <ReadState read={read} subject="this campaign's backend" idle={null}>
         {() => null}
       </ReadState>
       <div className="connector-pop-head">
@@ -105,7 +105,7 @@ export function ConnectorInspector() {
         <span
           className="connector-dot"
           role="img"
-          aria-label={`Connector ${connector ?? PLACEHOLDER} — ${label}`}
+          aria-label={`Backend ${connector ?? PLACEHOLDER} — ${label}`}
         />
       </HoverCard>
     </div>

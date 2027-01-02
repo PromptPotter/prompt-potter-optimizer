@@ -4,21 +4,29 @@ import { cx } from "@/lib/cx";
 import type { HierarchyRow, UnstartedCampaign } from "@/lib/api/types";
 import { Figure, FigureRow } from "@/components/shell/FigureRow";
 
-// An entry's served lines under its title, then its figures.
+// An entry's served lines under its title, which opens it where `onOpen` is asked, then its figures.
 export function SummaryBlock({
   entry,
   dense = false,
   actions,
+  onOpen,
 }: {
   entry: HierarchyRow | UnstartedCampaign;
   dense?: boolean;
   actions?: ReactNode;
+  onOpen?: () => void;
 }) {
   return (
     <div className={cx("summary-block", dense && "is-dense")}>
       <header className="summary-block-head">
         <div className="summary-block-titleline">
-          <span className="summary-block-title">{entry.label}</span>
+          {onOpen ? (
+            <button type="button" className="quiet-btn summary-block-title" onClick={onOpen}>
+              {entry.label}
+            </button>
+          ) : (
+            <span className="summary-block-title">{entry.label}</span>
+          )}
           {entry.tags.map((t) => (
             <span key={`${t.kind}:${t.value}`} className="tag summary-block-tag">
               {t.label}

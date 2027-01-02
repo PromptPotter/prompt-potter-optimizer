@@ -2,16 +2,18 @@
 /* A spacer ITEM, not padding: Chrome omits a flex container's end padding from scrollable overflow. */
 .content::after{content:"";display:block;flex:0 0 auto;height:var(--pane-foot)}
 /* `.main`, each `.view` and the side panel are the `column` a header's fold and a pane's narrow layout read (`Toolbar.module.css`). */
-.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;container:column / inline-size}
-.view-tabs{display:flex;flex:0 0 auto;padding:var(--space-6) var(--space-18);border-bottom:0.5px solid var(--color-border);overflow-x:auto;scrollbar-width:thin}
-.views-row{flex:1;display:flex;min-height:0}
-.views{flex:1;display:flex;min-height:0;overflow-x:auto;scroll-snap-type:x mandatory}
-.view{flex:1 0 min(var(--box-min),100%);min-width:0;min-height:0;display:flex;flex-direction:column;scroll-snap-align:start;container:column / inline-size}
-.view + .view{border-left:0.5px solid var(--color-border)}
-/* What is opened beside the columns (`ui/SideLayer.tsx`), never so wide that no column stands. */
-.side-panel{position:relative;flex:0 0 max(320px,min(var(--panel-width),100% - var(--box-min)));display:flex;flex-direction:column;border-left:0.5px solid var(--color-border);container:column / inline-size}
-.side-layer,.side-view{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
-:is(.side-panel,.side-layer)[hidden]{display:none}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0;isolation:isolate;container:column / inline-size}
+.view-tabs{display:flex;flex:0 0 auto;align-items:center;gap:var(--space-8);padding:var(--space-6) var(--space-18);border-bottom:0.5px solid var(--color-border);overflow-x:auto;scrollbar-width:thin}
+.page-row{flex:1;position:relative;display:flex;min-height:0}
+.view{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;container:column / inline-size}
+/* What is pressed (`shell/Pages.tsx`), over all that is right of a campaign's first column, the masthead's end included,
+   and never so wide that no column stands. The chat is one column: it makes room. */
+.shell{--beside:calc(100vw - var(--sidebar-width));--panel:max(320px,min(var(--panel-width,max(480px,(1 - var(--left-share)) * var(--beside))),var(--beside) - var(--box-min)))}
+.side-panel{position:absolute;inset:0 0 0 auto;width:var(--panel);z-index:5;display:flex;flex-direction:column;background:var(--color-background-tertiary);border-left:0.5px solid var(--color-border);box-shadow:-12px 0 28px rgb(0 0 0 / .12);container:column / inline-size}
+.shell:not(.has-columns):has(> .side-panel) .page-row{margin-right:var(--panel)}
+.page-word{flex:0 0 auto;padding:var(--space-4) var(--space-6);font-size:var(--text-sm);white-space:nowrap}
+.page-word:hover{color:var(--color-text-primary)}
+.page-word[aria-pressed="true"]{color:var(--color-accent);font-weight:600}
 .skip-link{position:absolute;left:8px;top:-48px;z-index:1000;padding:var(--space-8) var(--space-14);background:var(--color-accent);color:var(--color-text-on-accent);border-radius:var(--border-radius-md);font-size:var(--text-base);text-decoration:none;transition:top .15s ease}
 .skip-link:focus{top:8px}
 .shell.sidebar-collapsed{--sidebar-width:36px}
@@ -140,9 +142,8 @@
 .rowhover-facts{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-12);row-gap:var(--space-4);align-items:baseline}
 .rowhover-facts dt{font-size:var(--text-xs);color:var(--color-text-secondary);white-space:nowrap}
 .rowhover-facts dd{font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-primary);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.rowhover-fold summary{display:flex;justify-content:space-between;gap:var(--space-8);font-size:var(--text-xs);color:var(--color-text-secondary)}
-.rowhover-fold summary > :first-child::before{content:"▸";display:inline-block;inline-size:1.2em;color:var(--color-text-secondary)}
-.rowhover-fold[open] summary > :first-child::before{content:"▾"}
+.rowhover-fold summary{display:flex;font-size:var(--text-xs);color:var(--color-text-secondary)}
+.rowhover-fold summary > :first-child{margin-right:auto;padding-right:var(--space-8)}
 .rowhover-fold[open] summary{margin-bottom:var(--space-6)}
 .rowhover-fold-total{font-family:var(--font-mono);color:var(--color-text-primary)}
 .rowhover-note{margin:var(--space-6) 0 0;font-size:var(--text-xs);color:var(--color-text-secondary)}
@@ -190,9 +191,11 @@
   /* The remote is a full-width bar here, so the panes END above it: a foot spacer clears only a pane's
      end, and a pane shorter than the bar (a 390px-tall landscape) drew its first row under it. */
   .shell{--pane-foot:0px}
-  .views-row{display:contents}
-  .views{margin-bottom:calc(var(--remote-dock-h) + var(--safe-bottom))}
-  .shell:has(> .main > .view-tabs) .views{margin-bottom:var(--remote-dock-h)}
+  .page-row{margin-bottom:calc(var(--remote-dock-h) + var(--safe-bottom))}
+  .shell:has(> .main > .view-tabs) .page-row{margin-bottom:var(--remote-dock-h)}
+  /* The panel covers the page: a phone has no beside. */
+  .shell{--panel:0px}
+  .shell > .side-panel{inset:0 0 calc(var(--nav-dock-h) + var(--remote-dock-h) + var(--safe-bottom));width:auto;border-left:0}
   .shell > .main{order:1;min-height:0}
   .shell > .sidebar{order:2;width:100%;max-width:100%;flex:1;min-height:0;border-right:0;border-top:0.5px solid var(--color-border);padding-top:max(var(--space-8),var(--safe-top))}
   .shell:not(.mobile-list) > .sidebar{display:none}
@@ -222,7 +225,6 @@
   }
   .view-tabs > [role="group"] > button svg{width:22px;height:22px}
   .view-tabs > [role="group"] > button[aria-pressed="true"]{color:var(--color-accent);font-weight:600}
-  .view{flex-basis:100%}
   .shell{--nav-row-h:56px}
   /* The list screen hides `.view-tabs` without unmounting it, so the dock is reserved off it by name. */
   .shell:not(.mobile-list):has(> .main > .view-tabs){--nav-dock-h:var(--nav-row-h)}
@@ -232,6 +234,6 @@
    padding names their band: a control scrolled into view (a tap, a focus) lands clear of the dock. */
 @media (max-width:880px) and (orientation:landscape){
   .shell > .main{overflow-y:auto;scroll-padding-bottom:calc(var(--nav-dock-h) + var(--remote-dock-h) + var(--safe-bottom))}
-  .views{min-height:calc(100% - var(--nav-dock-h) - var(--remote-dock-h))}
+  .page-row{min-height:calc(100% - var(--nav-dock-h) - var(--remote-dock-h))}
   .view-tabs{position:sticky;bottom:0}
 }

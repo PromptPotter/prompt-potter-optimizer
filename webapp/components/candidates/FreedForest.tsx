@@ -1,25 +1,17 @@
 import { useMemo } from "react";
 import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
-import {
-  Badge,
-  Chip,
-  CopyButton,
-  Empty,
-  IconBroom,
-  Toolbar,
-  ToolbarSpacer,
-} from "@/components/ui";
-import { navigate, pickCandidate, useKeys, usePick, useViewed } from "@/lib/state/workspace";
+import { Chip, CopyButton, Empty, IconBroom, Toolbar, ToolbarSpacer } from "@/components/ui";
+import { navigate, press, usePick, useViewed } from "@/lib/state/workspace";
+import { useChart } from "@/lib/state/chart";
 import { candidatesOf, cycleAt } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { ActButton } from "@/components/act/ActMenu";
-import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 
-// The bars' lineage lane freed into a box of its own under them, in the Candidates pane's body.
+// The bars' lineage lane freed into the whole campaign's tree under them, in the chart's body.
 export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const viewed = useViewed();
   const address = viewed?.address ?? null;
@@ -27,37 +19,31 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const cycle = useViewedCycle();
   const facts = cycle?.facts;
   const selection = facts?.standing?.selection ?? null;
-  const picked = !!useKeys().samples?.length;
+  const picked = useChart().samples !== null;
   const { tree, index, answered } = useViewedLineage();
   const { expanded, onLaneActivate } = useCampaignForest();
-  const candidates = tree?.facts.deep?.candidates ?? null;
   const viewedHasRounds = cycle !== null && candidatesOf(cycle).length > 0;
   // The viewed fork's parent as the tree serves it; null for a root.
   const forkParent = cycleAt(index, facts?.spawn?.parent ?? null);
 
   const pins = usePinMarks();
   const ctx = useMemo<CladogramCtx>(() => {
-    const compared = new Map(dash.line.map((c) => [c.address, c.overlap?.point]));
+    const overlaps = new Map(dash.line.map((c) => [c.address, c.overlap?.point]));
     return {
       viewedKey: address,
-      // The pins, in the ink Leader reads each in.
+      // The pins, in the ink the table reads each in.
       pins,
       answered,
       isPicked: (n) => n.node.address === pick,
-      onPickCandidate: (n) => pickCandidate(n.node.address === pick ? null : n.node.address),
-      // Under picked samples, the bars' own level (`ServedDashboard.compared`): none off the viewed line.
-      levelOf: ({ node }) => (picked ? compared.get(node.address) : node.facts.reading.own?.fitness?.point) ?? PLACEHOLDER,
+      onPickCandidate: (n) => press({ kind: "candidate", of: n.node.address }),
+      // Under picked samples, the bars' own level: none off the viewed line.
+      levelOf: ({ node }) => (picked ? overlaps.get(node.address) : node.facts.reading.own?.fitness?.point) ?? PLACEHOLDER,
     };
   }, [address, pick, pins, answered, dash.line, picked]);
 
   return (
-    <section className="box-full" aria-label="Campaign lineage">
+    <section aria-label="Campaign lineage">
       <Toolbar>
-        {candidates !== null && (
-          <Badge>
-            {candidates} {candidates === 1 ? "candidate" : "candidates"}
-          </Badge>
-        )}
         <ToolbarSpacer />
         <ActButton
           act={tree?.facts.deep?.acts[0]}
@@ -69,7 +55,6 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           )}
         />
         <CopyButton data={tree} title="Copy the lineage as JSON" />
-        <TreePairing />
       </Toolbar>
       <section className="family-cladogram" aria-label="Campaign lineage tree">
         {/* Keyed on the drawn campaign, so the dragged height and scroll reset on moving to another, an inner run's included. */}
@@ -110,7 +95,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
                       </button>
                     </>
                   )}
-                  onRemoved={() => navigate({ cycle: forkParent.address })}
+                  onRemoved={() => navigate({ cycle: forkParent.address }, { instead: true })}
                 />
               </>
             ) : (

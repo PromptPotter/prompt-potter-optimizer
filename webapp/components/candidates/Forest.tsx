@@ -87,7 +87,7 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${part} ${level}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${part} ${level}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin of the table" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be kept under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
@@ -97,7 +97,7 @@ const CandidateNode = memo(function CandidateNode({
         {retiredBy
           ? `\n${retiredBy} — the run branched there and continued; kept as the record of what ran`
           : ""}
-        {ink ? "\na pin Leader reads — its colour here is its ink there" : ""}
+        {ink ? "\na pin of the table — its colour here is its ink there" : ""}
       </title>
       <line
         x1={n.x - d.candStub}
@@ -310,7 +310,7 @@ export function Forest({
                     ink && "pinned",
                   )}
                   {...pressable(() => onLaneActivate(n.cycleKey))}
-                  aria-label={`Expand ${cycName}${ink ? ", holding a pin Leader reads" : ""}`}
+                  aria-label={`Expand ${cycName}${ink ? ", holding a pin of the table" : ""}`}
                   style={{ cursor: "pointer" }}
                 >
                   <circle
@@ -343,7 +343,7 @@ export function Forest({
                     {n.label ? `\n${n.label}` : ""}
                     {isDivergence ? "\ndivergence under the scoring lens" : ""}
                     {isDivergent ? "\ncounterfactual under the scoring lens" : ""}
-                    {ink ? "\na pin Leader reads — expand the lane to reach it" : ""}
+                    {ink ? "\na pin of the table — expand the lane to reach it" : ""}
                   </title>
                 </g>
               );

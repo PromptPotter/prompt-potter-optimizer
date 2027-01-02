@@ -1,6 +1,6 @@
+import { cycleIn } from "@/lib/address";
 import { type ReactNode, useMemo } from "react";
 import { cx } from "@/lib/cx";
-import { PHONE, useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import {
   candidatesOf,
   CROWN,
@@ -25,7 +25,7 @@ import type {
 import { CANDIDATES_EMPTY_WORDS } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
 import { flipRow, useDevice, useEveryFlipped } from "@/lib/state/view-state";
-import { navigate, openView, pressCandidate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, press, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
@@ -187,11 +187,11 @@ function CampaignBranch({ body, top }: { body: HierarchyCampaign; top: string })
   return <TreeBranch nodes={nodes} />;
 }
 
-// A candidate picked on the viewed cycle selects no cycle row.
-function useIsViewed(cycleAddress: string): boolean {
+// A chosen candidate lights its own row, or the row it is folded into.
+function useLit(row: TreeRowAt, of: "address" | "campaign", address: string): boolean {
   const viewed = useViewed();
   const pick = usePick();
-  return viewed?.address === cycleAddress && pick === null;
+  return viewed?.[of] === address && (pick === null || row.open !== true);
 }
 
 type RowProps<K extends SidebarNode["kind"]> = { node: Extract<SidebarNode, { kind: K }>; row: TreeRowAt };
@@ -267,7 +267,7 @@ function OriginRow({ node, row }: RowProps<"origin">) {
     <Family row={row} className="origin-row">
       <span className="sidebar-tree-item origin-label">
         <HoverCard
-          content={`${campaigns.length} campaigns start from this same specification (${rootCycleId}), so their origin scores pool.`}
+          content={`${campaigns.length} campaigns have this same start (${rootCycleId}), so its scores pool.`}
           focusable
         >
           <span className="sidebar-tree-name sidebar-tree-name-split">
@@ -302,7 +302,7 @@ function RunRow({ node, row }: RowProps<"run">) {
   const { campaign } = node;
   const archived = campaign.facts.lifecycle === "archived";
   // The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
-  const selected = useIsViewed(campaign.facts.live_cycle);
+  const selected = useLit(row, "address", campaign.facts.live_cycle);
   const press = archived ? undefined : () => navigate({ campaign: campaign.address }, { resume: true });
   return (
     <RowHoverCard card={campaign}>
@@ -319,10 +319,8 @@ function RunRow({ node, row }: RowProps<"run">) {
 
 function InnerCampaignRow({ node, row }: RowProps<"inner">) {
   const { campaign } = node;
-  const viewed = useViewed();
-  const pick = usePick();
-  // The row is its line, any of its cycles viewed; closed for good, it stands for a picked candidate too.
-  const selected = viewed?.campaign === campaign.address && (pick === null || node.branch === undefined);
+  // The row is its line, any of its cycles viewed.
+  const selected = useLit(row, "campaign", campaign.address);
   const press = () => navigate({ campaign: campaign.address }, { resume: true });
   return (
     <Family row={row} press={press} current={selected}>
@@ -346,7 +344,7 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
 
 function CycleRow({ node, row }: RowProps<"cycle">) {
   const { cycle, archived } = node;
-  const selected = useIsViewed(cycle.address);
+  const selected = useLit(row, "address", cycle.address);
   const result = figureOf(cycle, "result");
   const press = archived ? undefined : () => navigate({ cycle: cycle.address }, { resume: true });
   return (
@@ -388,23 +386,19 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
   const { cand, archived } = node;
-  const phone = useMediaQuery(PHONE);
   const selected = usePick() === cand.address;
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
-  const press = archived
-    ? undefined
-    : () => {
-        pressCandidate(cand.address);
-        // With no side panel it reads in the Candidates view.
-        if (phone && !selected) openView("candidates");
-      };
+  const thing = { kind: "candidate", of: cand.address } as const;
+  const cycle = cycleIn(cand.address);
+  const here = useViewed()?.address === cycle;
+  const onPress = archived ? undefined : () => (here ? press(thing) : navigate({ cycle }, { chosen: thing }));
   return (
     <RowHoverCard card={cand}>
       <Family
         row={row}
-        press={press}
+        press={onPress}
         current={selected}
         withheld={archived}
         className={cx(retired && "retired", archived && "archived")}

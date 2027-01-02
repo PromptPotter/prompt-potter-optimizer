@@ -113,7 +113,7 @@ def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> s
 
 
 def replay_text(share: float) -> str:
-    return f"{level_text(share, 'rate')} of the search replayed"
+    return f"{level_text(share, 'rate')} of the search replayed from the archive, free"
 
 
 def sends_text(spent: Bills) -> str:

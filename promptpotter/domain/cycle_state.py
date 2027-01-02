@@ -3,7 +3,6 @@
 
 import copy
 import sys
-from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -42,16 +41,7 @@ from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
-from promptpotter.domain.narration import (
-    Narrated,
-    NarratedRecord,
-    Narration,
-    StandingArm,
-    StandingArms,
-    on_enclosing_ray,
-    row_basis,
-)
-from promptpotter.domain.paired_reading import RoundArm
+from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, StandingArm, StandingArms, row_basis
 from promptpotter.domain.phase_acts import InitClosed, InitOpened, MeasureOpened, RowsRan
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
@@ -69,12 +59,11 @@ from promptpotter.domain.records.lineage import (
     SpawnedBy,
     SpawnedRecord,
 )
-from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
+from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.money import PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
-    CellBeatRecord,
     FoldBasisRecord,
     PassGradedRecord,
     RaceStandingRecord,
@@ -100,6 +89,7 @@ from promptpotter.domain.records.run_wiring import (
 )
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
+from promptpotter.domain.round_steps import RunLine, Spans, StepLine, spans_past
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
@@ -251,6 +241,8 @@ class StandingRound:
     decisions: list[DecisionRecord] = field(default_factory=list)
     # How its last measure's rows ran.
     rows_ran: RowsRan | None = None
+    # Every bracket it ran, those cut short included: entered again, the time it took stands.
+    spans: Spans = ()
     # Its launch's, kept as its first close filed it.
     treatment: Treatment | None = None
     # The closure id of the part each role read as it closed, an earlier close's kept past a fork's cut.
@@ -261,7 +253,7 @@ class StandingRound:
         drops what was asked of it too."""
         if not rewound:
             asked = StandingRound(self.number, proposed=self.proposed, submitted=self.submitted, labels=self.labels)
-            return replace(asked, skipped=self.skipped)
+            return replace(asked, skipped=self.skipped, spans=self.spans)
         spots = [arm.state.position for arm in self.arms.values() if arm.state.role.is_proposal]
         past = (spot.idx + 1 for spot in spots if spot is not None and spot.round == self.number)
         return StandingRound(self.number, labels=max(self.labels, *past, 0))
@@ -400,17 +392,6 @@ _ARMED = (ArmRecord, SampleScoredRecord, RoundClosedRecord, RaceStandingRecord, 
 _WENT_ON = {ArmAct.REWIND, ArmAct.FORK, ArmAct.FORK_ON_DIVERGENCE, ArmAct.NO_DIVERGENCE_CHECK, ArmAct.SET_LIMITS}
 
 
-class RayRow(NamedTuple):
-    offset: int
-    epoch: float
-    ts: str
-    row: Narrated
-    # This ledger's previous step or heartbeat: what ends a silence, on this cycle or any after it.
-    heard: float | None
-    # The outer arm whose pass asked the launch it was written in, on a page an enclosing cycle's ray asked.
-    host: RoundArm | None = None
-
-
 class _Shared[T]:
     """An append-only run of values that a copy shares and never copies: each holder reads its own count of them, and
     one fed on past an end another holder fed past already keeps its own slice from there."""
@@ -436,68 +417,6 @@ class _Shared[T]:
 
     def span(self, start: int, stop: int) -> list[T]:
         return self._run[start:stop]
-
-
-# What an enclosing cycle's ray shows of an inner one, worded by `CycleState.ray_page`: a provider hold is filed on
-# its sender alone.
-RAY_INNER_KINDS: frozenset[str] = frozenset(
-    {"cycle_minted", "round_closed", "round_warning", "error", "provider_hold", "provider_eased"}
-)
-
-
-def _stamp(row: RayRow) -> tuple[float, float]:
-    return row.epoch, row.offset
-
-
-class _Ray:
-    """The ray's rows of one ledger, whole and in `(epoch, offset)` order: every narrated line, and which of them an
-    enclosing cycle's ray shows (the inner kinds). Its clock reads every line's stamp."""
-
-    def __init__(self) -> None:
-        self._rows: _Shared[RayRow] = _Shared()
-        # Where each inner kind's row stands among them: a selection, never a second copy.
-        self._inner: _Shared[int] = _Shared()
-        # Each line's kind at its offset, none where no fold took the line (a blank one).
-        self._kinds: _Shared[str | None] = _Shared()
-        self._last_epoch: float | None = None
-        self._last_ts = ""
-        self._heard: float | None = None
-
-    def feed(self, offset: int, record: CycleRecord, said: Narrated | None) -> None:
-        for _ in range(len(self._kinds), offset):
-            self._kinds.append(None)
-        self._kinds.append(sys.intern(record.record_type))
-        own = epoch_seconds(record.timestamp)
-        if own is None or (self._last_epoch is not None and own < self._last_epoch):
-            if self._last_epoch is None:
-                # A fabricated epoch would sort below every outstanding cursor and mutate served windows.
-                return
-        else:
-            self._last_epoch, self._last_ts = own, record.timestamp
-        if said is None:
-            # A wait's beat that says nothing takes no slot of a window; it only ends a silence.
-            if isinstance(record, LLMCallProgressRecord | CellBeatRecord):
-                self._heard = self._last_epoch
-            return
-        assert self._last_epoch is not None
-        row = RayRow(offset, self._last_epoch, self._last_ts, said, self._heard)
-        self._heard = self._last_epoch
-        if record.record_type in RAY_INNER_KINDS:
-            self._inner.append(len(self._rows))
-        self._rows.append(row)
-
-    def page(self, inner: bool, below: tuple[float, float] | None, keep: int | None) -> tuple[list[RayRow], bool]:
-        """The newest *keep* rows (every row, with none) whose `(epoch, offset)` stands below *below* (the head, with
-        none), the inner kinds' alone for an enclosing cycle's ray; and whether rows stand below the page."""
-        run: _Shared[Any] = self._inner if inner else self._rows
-        stamp = (lambda at: _stamp(self._rows[at])) if inner else _stamp
-        stop = len(run) if below is None else bisect_left(run, below, 0, len(run), key=stamp)
-        start = 0 if keep is None else max(0, stop - keep)
-        held = run.span(start, stop)
-        return ([self._rows[at] for at in held] if inner else held), start > 0
-
-    def kinds_past(self, line: int) -> list[tuple[int, str]]:
-        return [(at, kind) for at, kind in enumerate(self._kinds.span(line, len(self._kinds)), line) if kind]
 
 
 class LineSaid(NamedTuple):
@@ -540,8 +459,8 @@ class Hand(NamedTuple):
 
 class CycleState:
     """THE fold of a cycle's ledger, started from its parent's at a fork's cut (`forked`): its own facts, the rounds its
-    chain stands, each round's audit, the chat, the ray and the dashboard. `index.json`, the round files,
-    `dashboard.json`, the audit read, the live frames' activity and the ray are views of it; a new ledger fact edits it.
+    chain stands, each round's audit, the chat and the dashboard. `index.json`, the round files,
+    `dashboard.json`, the audit read, and the live frames' activity are views of it; a new ledger fact edits it.
     It reads every line's stamp, so it takes every kind."""
 
     records: ClassVar[RecordClasses] = tuple(RECORDS.registered().values())
@@ -583,9 +502,8 @@ class CycleState:
         self._answers: set[int] = set()
         # What the line last fed says, which its index hands the readout beside the line.
         self.told = LineSaid()
-        self._ray = _Ray()
-        # Each of this ledger's launches by its wiring line's offset, and who asked its seat (`None` outside one).
-        self._seats: list[tuple[int, SpawnedBy | None]] = []
+        # Each line's kind at its offset, none where no fold took the line (a blank one).
+        self._kinds: _Shared[str | None] = _Shared()
         # The rounds this ledger ran or restated, and the first it entered.
         self._own: set[int] = set()
         self._own_entered: int | None = None
@@ -603,7 +521,7 @@ class CycleState:
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
-        and dashboard carry on; its own facts, standing budget, audits, chat and ray start empty."""
+        and dashboard carry on; its own facts, standing budget, audits and chat start empty."""
         made = copy.copy(self)
         made._limits = copy.copy(self._limits)
         made._start_own()
@@ -630,14 +548,20 @@ class CycleState:
             self._status = said
         elif said is not None:
             self._notices = [*(n for n in self._notices if self.narration.lives(n)), said]
-        self._ray.feed(self.at_offset, record, said)
+        for _ in range(len(self._kinds), self.at_offset):
+            self._kinds.append(None)
+        self._kinds.append(sys.intern(record.record_type))
         if isinstance(record, RunWiringRecord):
-            self._seats.append((self.at_offset, record.seated_by))
             self._ran_under = record.treatment
         if isinstance(record, PhaseRecord):
             self.formula = _init_formula(record) or self.formula
             if isinstance(record.act, MeasureOpened):
                 self._round(live or 0).rows_ran = record.act.rows
+        if isinstance(record, RunLine):
+            for rnd in [*self.standing.held]:
+                self._timed(rnd, record)
+        elif isinstance(record, StepLine) and record.round is not None:
+            self._timed(record.round, record)
         # A cycle's last moment is its newest record's, whichever fold takes it.
         facts = self._facts._replace(updated_at=max(self._facts.updated_at, record.timestamp))
         self._facts = _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
@@ -656,6 +580,12 @@ class CycleState:
             self._step(cast("_RoundStep", record))
         self._dashboard.feed(record, self.live or 0, self.filed_basis)
 
+    def _timed(self, rnd: int, record: RunLine | StepLine) -> None:
+        node = self._dashboard.phase_node(record) if isinstance(record, PhaseRecord) else None
+        held = self.standing.at(rnd).spans
+        if (spans := spans_past(held, record, node)) is not held:
+            self._round(rnd).spans = spans
+
     def _round(self, rnd: int) -> StandingRound:
         """Round *rnd* to write on."""
         held = self.standing.held[rnd] = self.standing.at(rnd)
@@ -670,7 +600,7 @@ class CycleState:
                 if (held := arms.get(key)) is None:
                     raise LookupError(
                         f"a round {record.round} cell names arm {key}, which its own cycle file never "
-                        "announced: the SSE tail and the ray fold one file, so each file announces its arms"
+                        "announced: the SSE tail folds one file, so each file announces its arms"
                     )
                 return {key: held.took(record, row_basis(self.filed_basis, record))}
             case RoundClosedRecord():
@@ -886,23 +816,8 @@ class CycleState:
 
     def lines_past(self, line: int) -> tuple[ActivityAt, list[tuple[int, str]]]:
         """The chat at this head and each line's kind from *line* on, by its offset: one head for both."""
-        return self.chat(), self._ray.kinds_past(line)
-
-    def ray_page(self, inner: bool, below: tuple[float, float] | None, keep: int | None) -> tuple[list[RayRow], bool]:
-        """*inner*: asked by an enclosing cycle's ray, which words each line by the asker its launch's wiring line names
-        (the lines before the ledger's first launch are that launch's); a launch that names no seat keeps its own
-        words, since nothing is known of a host."""
-        rows, dropped = self._ray.page(inner, below, keep)
-        if inner and self._seats:
-            at = [offset for offset, _ in self._seats]
-            asked = [self._seats[max(bisect_right(at, row.offset) - 1, 0)][1] for row in rows]
-            rows = [
-                row
-                if by is None
-                else row._replace(row=row.row._replace(said=on_enclosing_ray(row.row, by)), host=by.arm)
-                for row, by in zip(rows, asked, strict=True)
-            ]
-        return rows, dropped
+        kinds = enumerate(self._kinds.span(line, len(self._kinds)), line)
+        return self.chat(), [(at, kind) for at, kind in kinds if kind]
 
 
 # The lines that move which rounds stand: a view of them re-reads the fold at each.

@@ -7,6 +7,7 @@ from typing import Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.config.paths import DELETED_DIR
+from promptpotter.domain.arrangement import Arrangement
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.identity.visit_device import Device
@@ -49,6 +50,9 @@ class User(FrozenModel):
         default=True,
         description="Follow the host's exhibit, read-only, while nothing of the account's runs "
         "(`application/exhibit.py`). On by default; the account toggles it in its preferences.",
+    )
+    arrangement: Arrangement | None = Field(
+        default=None, description="Where the boxes of a campaign's page stand; null until the account moves one."
     )
     keys: dict[str, str] = Field(
         default_factory=dict, description="Per provider, the key a new campaign starts on (`CampaignConfig.keys`)."

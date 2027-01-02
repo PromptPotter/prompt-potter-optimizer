@@ -3,30 +3,17 @@ import type { CandidateBar } from "@/lib/types";
 import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 
+// What the formula asked moves: each candidate as run, then under it.
 export function FitnessRankSummary({
-  part,
   views,
   shift,
-  criterion,
 }: {
-  // The part each level here is read under, by its served name.
-  part: string | null;
   views: CandidateBar[];
-  // served: `CycleEntryFacts.lens_shift` — the top by that part, not the arm its round elected.
+  // served: `CycleEntryFacts.lens_shift` — the top under the formula, not the arm its round elected.
   shift: LensShift | null;
-  // served: `CycleDeep.lens_criterion`: null without a lens.
-  criterion: string | null;
 }) {
-  if (views.length === 0) {
-    return (
-      <span className="empty">{CANDIDATES_EMPTY_WORDS.no_registry}</span>
-    );
-  }
-  if (criterion === null) {
-    return (
-      <span className="empty">No criterion yet: type one above.</span>
-    );
-  }
+  const arms = views.filter((v) => v.reading !== null);
+  if (arms.length === 0) return <span className="empty">{CANDIDATES_EMPTY_WORDS.no_registry}</span>;
   return (
     <>
       {shift && (
@@ -37,7 +24,7 @@ export function FitnessRankSummary({
           <div>
             {shift.moves.map((m, i) => (
               <span key={m.key}>
-                {i > 0 && " · "}
+                {i > 0 && ", "}
                 <span className={cx("rank-mark", `tone-${m.tone}`)}>{m.label}</span> {m.value}
               </span>
             ))}
@@ -45,13 +32,12 @@ export function FitnessRankSummary({
         </>
       )}
       <div className="rank-candidates">
-        {part ?? PLACEHOLDER} by candidate: {views.map((b, i) => {
-          const move = b.reading ? b.node.facts.lens_rank_move : null;
-
+        {arms.map((b, i) => {
+          const move = b.node.facts.lens_rank_move;
           return (
             <span key={b.key}>
-              {i > 0 && " · "}
-              {b.label} {b.reading?.own?.fitness?.point ?? PLACEHOLDER}→{(b.reading ? b.node.facts.lens_value?.point : null) ?? PLACEHOLDER}{" "}
+              {i > 0 && ", "}
+              {b.label} {b.reading.own?.fitness?.point ?? PLACEHOLDER}→{b.node.facts.lens_value?.point ?? PLACEHOLDER}{" "}
               {move ? <span className={cx("rank-mark", `tone-${RANK_MOVE_INFO[move].tone}`)}>{RANK_MOVE_INFO[move].glyph}</span> : PLACEHOLDER}
             </span>
           );

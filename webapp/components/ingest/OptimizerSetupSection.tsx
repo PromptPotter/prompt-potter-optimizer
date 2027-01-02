@@ -4,7 +4,7 @@ import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { heldRead } from "@/lib/read-cache";
 import { useIngest } from "@/lib/state/ingest-flow";
-import { closeView } from "@/lib/state/workspace";
+import { choose } from "@/lib/state/workspace";
 import { ReadState, SegmentedControl } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
@@ -32,7 +32,6 @@ export function OptimizerSetupSection({ picks }: { picks: boolean }) {
             scope: "optimizer",
             nestsNode: setup.measurement_node,
           }}
-          tone="neutral"
         />
       )}
     </>
@@ -62,7 +61,7 @@ function OptimizerPick({ optimizer }: { optimizer: string | null }) {
                 value={optimizer ?? ""}
                 onChange={(name) => {
                   if (name === optimizer) return;
-                  closeView("node");
+                  choose(null);
                   applyPatch({ config: { optimization: { optimizer: name } } });
                 }}
                 ariaLabel="Optimizer"

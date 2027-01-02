@@ -48,6 +48,8 @@ export function HoverCard({
   const cardRef = useRef<HTMLDivElement>(null);
   const timer = useRef(0);
   const pressed = useRef(false);
+  // A control it holds was pressed: what it said is read, until the pointer comes again.
+  const spent = useRef(false);
   const open = at !== null;
 
   const within = useCallback(
@@ -63,7 +65,7 @@ export function HoverCard({
   // Hover is a mouse that MOVED over a half: content shifting under a resting pointer fires
   // `pointerenter` and no `pointermove`, and a card opened then covers what the pointer rests on.
   const moved = (e: { pointerType: string }) => {
-    if (e.pointerType !== "mouse") return;
+    if (e.pointerType !== "mouse" || spent.current) return;
     if (open) window.clearTimeout(timer.current);
     else show();
   };
@@ -110,6 +112,7 @@ export function HoverCard({
       // Hover is a mouse's: a touch browser's compat mouse events after a tap open nothing.
       onPointerMove={moved}
       onPointerLeave={(e) => {
+        spent.current = false;
         if (e.pointerType === "mouse") leave(e);
       }}
       // Focus a press gave is the press's: the release below decides, as iOS focuses a tapped span
@@ -124,8 +127,11 @@ export function HoverCard({
       onPointerCancel={() => {
         pressed.current = false;
       }}
-      onClickCapture={() => {
+      onClickCapture={(e) => {
         pressed.current = false;
+        if (focusable || !trigger.current?.contains(e.target as Node)) return;
+        spent.current = true;
+        close();
       }}
       onFocus={(e) => {
         if (!pressed.current && within(e.target)) show();

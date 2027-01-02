@@ -1,4 +1,5 @@
-from collections.abc import Mapping, Sequence
+import itertools
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, NamedTuple, NoReturn
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
@@ -17,6 +18,7 @@ from promptpotter.domain.pipeline_schema import (
     MEMBER_KINDS,
     OUTPUT_CONTRACT_KEYS,
     OUTPUT_SCHEMA_KEY,
+    PHASE_PIPELINES,
     SCHEMA_TOGGLE_PARAM,
     THINKING_KINDS,
     NodeKind,
@@ -132,85 +134,74 @@ def _node_kind(name: str, raw: object, *, author: InputAuthor) -> NodeKind | Non
     )
 
 
+_VIEW_KINDS: Mapping[NodeKind | None, ViewKind] = {
+    None: "tool",
+    NodeKind.LLM: "llm",
+    NodeKind.AGENT: "llm",
+    NodeKind.RETRIEVER: "retriever",
+    NodeKind.TOOL: "tool",
+    NodeKind.CACHE: "tool",
+    NodeKind.GATEWAY: "measurement",
+    NodeKind.SAMPLER: "sampler",
+    NodeKind.ELIMINATOR: "eliminator",
+    NodeKind.SELECTOR: "selector",
+    NodeKind.ALGORITHM: "algorithm",
+    NodeKind.CONTROLLER: "controller",
+}
+assert set(_VIEW_KINDS) == {None, *NodeKind}
+
+
 def _derive_node_kind(node: PipelineNode) -> ViewKind:
-    if node.role is NodeRole.CACHE:
-        return "cache"
-    kind = node.kind
-    if kind is None:
-        return "tool"
-    if kind in THINKING_KINDS:
-        return "llm"
-    if kind in MEMBER_KINDS:
-        return "member"
-    match kind:
-        case NodeKind.GATEWAY:
-            return "measurement"
-        case NodeKind.RETRIEVER:
-            return "retriever"
-        case NodeKind.TOOL | NodeKind.CACHE:
-            return "tool"
-        case _:  # pragma: no cover — THINKING_KINDS covers the rest, and the assert pins that
-            raise AssertionError(f"NodeKind {kind!r} has no view kind")
+    return "cache" if node.role is NodeRole.CACHE else _VIEW_KINDS[node.kind]
+
+
+def _steps(spine: Sequence[str], nodes: Mapping[str, PipelineNode]) -> dict[str, str]:
+    """The step each node of a round runs in: a call and a measurement is one. A draw and a race's rule belong to the
+    step they feed, any other code to the one it follows, the first where none came before."""
+    own = [n for n in spine if nodes[n].kind in THINKING_KINDS | {NodeKind.GATEWAY}]
+    steps: dict[str, str] = {}
+    last = next(iter(own), "")
+    for at, name in enumerate(spine):
+        last = name if name in own else last
+        feeds = nodes[name].kind in (NodeKind.SAMPLER, NodeKind.ELIMINATOR)
+        steps[name] = next((n for n in spine[at:] if n in own), last) if feeds else last
+    return steps
 
 
 def derive_pipeline_view(
-    nodes: Mapping[str, PipelineNode], pipelines: Mapping[str, Sequence[str]], descriptions: Mapping[str, str]
+    nodes: Mapping[str, PipelineNode],
+    pipelines: Mapping[str, Sequence[str]],
+    descriptions: Mapping[str, str],
+    fired: Collection[str],
 ) -> PipelineView:
-    declared = list(nodes)
-    chain = [n for n in (pipelines.get(DEFAULT_PIPELINE) or declared) if n in nodes]
-    in_chain = set(chain)
-    others = sorted(
-        (name, [s for s in seq if s in nodes]) for name, seq in pipelines.items() if name != DEFAULT_PIPELINE
-    )
-    # Sharing no step with the chain makes a pipeline a PHASE, drawn ahead of it; sharing steps, an ALTERNATIVE.
-    spine = [*(s for _n, seq in others if not (set(seq) & in_chain) for s in seq), *chain]
-    rank_of = {name: i for i, name in enumerate(spine)}
-    placed: dict[str, tuple[int, int]] = {n: (0, i) for i, n in enumerate(spine)}
+    """Each phase ahead of the chain, and the chain itself: a loop where its nodes run rounds, back to whose start each
+    *fired* node stands on a tier of its own."""
+    chain = [n for n in (pipelines.get(DEFAULT_PIPELINE) or nodes) if n in nodes]
+    phased = (n for walk in PHASE_PIPELINES for n in pipelines.get(walk, ()) if n in nodes)
+    spine = list(dict.fromkeys((*phased, *chain)))
+    cycle = chain if any(n.kind in MEMBER_KINDS for n in nodes.values()) else []
+    beside = [n for n in nodes if cycle and n in fired and n not in spine]
+    steps = _steps(spine, nodes) if cycle else {}
 
-    # Shortest first: an alternative re-running another's steps is the deeper, so length is containment.
-    ordered = sorted(((name, seq) for name, seq in others if set(seq) & in_chain), key=lambda kv: (len(kv[1]), kv[0]))
-    depth = 0
-    introduced: list[tuple[list[str], list[str]]] = []
-    for _name, seq in ordered:
-        fresh = [s for s in seq if s not in placed]
-        if not fresh:
-            continue
-        depth += 1
-        for step in fresh:
-            following = seq[seq.index(step) + 1 :]
-            placed[step] = (depth, next((rank_of[t] for t in following if t in rank_of), max(len(spine) - 1, 0)))
-        introduced.append((fresh, seq))
+    def drawn(name: str, rank: int, tier: int = 0) -> PipelineViewNode:
+        kind, step = _derive_node_kind(nodes[name]), steps.get(name, name)
+        return PipelineViewNode(id=name, description=descriptions[name], kind=kind, step=step, tier=tier, rank=rank)
 
-    view_nodes = [PipelineViewNode(id="input", kind="io", rank=-1)]
-    for name, (tier, rank) in sorted(placed.items(), key=lambda kv: kv[1]):
-        view_nodes.append(
-            PipelineViewNode(
-                id=name, description=descriptions[name], kind=_derive_node_kind(nodes[name]), tier=tier, rank=rank
-            )
-        )
-    view_nodes.append(PipelineViewNode(id="output", kind="io", rank=len(spine)))
-
-    edges: list[PipelineViewEdge] = []
-
-    def _edge(source: str, target: str, kind: str) -> None:
-        edges.append(PipelineViewEdge.model_validate({"from": source, "to": target, "kind": kind}))
-
-    sequence = ["input", *spine, "output"]
-    for i in range(len(sequence) - 1):
-        _edge(sequence[i], sequence[i + 1], "forward")
-    repeats = bool(introduced) or any(n.kind in MEMBER_KINDS for n in nodes.values())
-    cycle = chain if repeats else []
+    hops = [(a, b, "forward") for a, b in itertools.pairwise(["input", *spine, "output"])]
     if cycle:
-        _edge(cycle[-1], cycle[0], "loop")
-    for fresh, seq in introduced:
-        for step in fresh:
-            if chain:
-                _edge(chain[-1], step, "alternative")
-            after = seq[seq.index(step) + 1 :]
-            if after:
-                _edge(step, after[0], "directive")
-
-    return PipelineView(nodes=view_nodes, edges=edges, cycle=cycle)
+        hops.append((cycle[-1], cycle[0], "loop"))
+    for name in beside:
+        hops += [(cycle[-1], name, "alternative"), (name, cycle[0], "directive")]
+    return PipelineView(
+        nodes=[
+            PipelineViewNode(id="input", kind="io", rank=-1),
+            *(drawn(name, rank) for rank, name in enumerate(spine)),
+            PipelineViewNode(id="output", kind="io", rank=len(spine)),
+            *(drawn(name, spine.index(cycle[0]), tier) for tier, name in enumerate(beside, 1)),
+        ],
+        edges=[PipelineViewEdge.model_validate({"from": a, "to": b, "kind": kind}) for a, b, kind in hops],
+        cycle=cycle,
+    )
 
 
 def parse_resolved_schema(resolved: Mapping[str, Any], *, author: InputAuthor) -> NodeOutputSchema:
@@ -547,7 +538,8 @@ def _parsed(
 
     # Derived, never read off the manifest: a declared ``view`` is a second roster beside `nodes`.
     descriptions = {name: node.description for name, node in nodes.items() if node is not None}
-    view = derive_pipeline_view(parsed, pipelines, descriptions) if parsed else None
+    fired = [name for name, node in parsed.items() if DEFAULT_PIPELINE in node.fired_on]
+    view = derive_pipeline_view(parsed, pipelines, descriptions, fired) if parsed else None
 
     return schema.model_copy(update={"view": view})
 

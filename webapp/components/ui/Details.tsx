@@ -9,10 +9,11 @@ export interface DetailsFact {
   value: ReactNode;
 }
 
-/** The one fold of a set of facts: open on a desktop, folded on a phone at mount; a person's toggle stands. */
-export function Details({ summary, facts }: { summary: ReactNode; facts: readonly DetailsFact[] }) {
+/** The one fold of a set of facts: open on a desktop, folded on a phone or asked `folded`, at mount; a person's toggle
+ * stands. */
+export function Details({ summary, facts, folded = false }: { summary: ReactNode; facts: readonly DetailsFact[]; folded?: boolean }) {
   const phone = useMediaQuery(PHONE);
-  const [open, setOpen] = useState(!phone);
+  const [open, setOpen] = useState(!phone && !folded);
   return (
     <details className={s.details} open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className={s.summary}>{summary}</summary>

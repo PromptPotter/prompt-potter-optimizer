@@ -10,6 +10,7 @@ from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, flipped_keys, grade_measurands
 from promptpotter.domain.change import Change, changes
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import CellSetName, Measurand, MeasurandKind, PairedReading, ReadingState
@@ -113,7 +114,7 @@ def metric_reading(
     ]
 
     def paired(a: SubjectReading, b: SubjectReading, asked: Measurand) -> PairedReading:
-        masked = any(r.mask is not None and r.mask.samples is not None for r in (a, b))
+        masked = any(Subject.parse(r.key).samples for r in (a, b))
         return pair_subjects(members[a.key], members[b.key], asked, masked=masked)
 
     readings = as_family([paired(a, b, measurand) for a, b in pairs], f"pairwise:{measurand.key}")

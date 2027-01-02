@@ -12,6 +12,7 @@ from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadingStateKind
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.identity import Principal
 from promptpotter.shared.worded import Worded, Wording
 
@@ -80,6 +81,11 @@ class Taken(FrozenModel):
         return f"{self.arm / self.in_hand:.2g} times the {counts}" if self.in_hand else f"a {counts} where it had none"
 
 
+#: What counts beside right answers, and what a goal says of it where it only breaks ties.
+GoalThen = Literal["price", "time"]
+GOAL_THEN_WORDS: Worded[GoalThen, str] = Worded({"price": "then the cheaper", "time": "then the faster"})
+
+
 class RunGoal(FrozenModel):
     """What a run is for: the pick, the stop and the export read it here."""
 
@@ -96,7 +102,7 @@ class RunGoal(FrozenModel):
     within_usd: Annotated[float, Field(gt=0, le=10)] | None = Field(
         None, description="The dollars an answer keeps its full score, 3/4 of it at twice; null: any."
     )
-    then: Literal["price", "time"] = Field(description="What counts beside right answers.")
+    then: GoalThen = Field(description="What counts beside right answers.")
     more_right: Annotated[float, Field(gt=0, le=100)] | None = Field(
         None,
         description="Twice of it needs this many more right in 100, half may cost this many; null: it breaks ties.",
@@ -135,17 +141,19 @@ class RunGoal(FrozenModel):
         steps cost what one large one does. Taking nothing has no ratio: it pays for no wrong answer."""
         return self.more_right / 100 * taken.doublings if self.more_right is not None and taken.arm else 0.0
 
+    def _part(self, axis: GoalAxis) -> str | None:
+        info, value = GOAL_AXIS_INFO[axis], getattr(self, axis)
+        return None if value is None else info.said.format(n=f"{value / info.scale:g}", then=self.then)
+
     @property
     def next_said(self) -> str:
-        if self.more_right is None:
-            return "then the cheaper" if self.then == "price" else "then the faster"
-        return f"twice the {self.then} for {self.more_right:g} more right in 100, half for {self.more_right:g} fewer"
+        return self._part("more_right") or GOAL_THEN_WORDS[self.then]
 
     @property
     def said(self) -> str:
-        speed = None if self.within_s is None else f"within {self.within_s:g} s"
-        price = None if self.within_usd is None else f"at most ${self.within_usd * 1000:g} per 1,000 answers"
-        return ", ".join(filter(None, (f"{self.right * 100:g} % right", speed, price, self.next_said)))
+        """Each number it sets in its axis's words; one still being typed is said so too (`GoalStep.tsx::goalSaid`)."""
+        limits = (self._part(axis) for axis in GOAL_AXIS_INFO if axis != "more_right")
+        return ", ".join([*filter(None, limits), self.next_said])
 
     def met(self, rows: CellSheet, position_of: Mapping[str, int]) -> str:
         """Which of *rows* kept each limit, each as it was measured; one that carries no figure is not counted."""
@@ -171,6 +179,8 @@ class GoalAxisInfo(NamedTuple):
     scale: float
     # What an emptied box means.
     blank: str
+    # Its part of the goal's one sentence: `{n}` as typed, `{then}` what counts beside right answers.
+    said: str
     meant: str
     exclusive_minimum: float
     maximum: float
@@ -179,14 +189,14 @@ class GoalAxisInfo(NamedTuple):
 type GoalAxis = Literal["right", "within_s", "within_usd", "more_right"]
 
 
-def _goal_axis(axis: GoalAxis, title: str, unit: str, scale: float, blank: str, meant: str) -> GoalAxisInfo:
+def _goal_axis(axis: GoalAxis, title: str, unit: str, scale: float, blank: str, said: str, meant: str) -> GoalAxisInfo:
     """Its bounds are the axis's `RunGoal` field's, read off its schema."""
     held = RunGoal.model_json_schema()["properties"][axis]
     number = held["anyOf"][0] if "anyOf" in held else held
-    return GoalAxisInfo(title, unit, scale, blank, meant, number["exclusiveMinimum"], number["maximum"])
+    return GoalAxisInfo(title, unit, scale, blank, said, meant, number["exclusiveMinimum"], number["maximum"])
 
 
-#: Each number of a run's goal, on every surface that sets one.
+#: Each number of a run's goal, on every surface that sets one or says it, in the order it says them.
 GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
     {
         "right": _goal_axis(
@@ -195,6 +205,7 @@ GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
             "%",
             0.01,
             "100",
+            "{n} % right",
             "The run stops once the winning prompt, asked again on fresh rows, surely gets this share right. At 100 it "
             "uses its whole budget.",
         ),
@@ -204,6 +215,7 @@ GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
             "seconds an answer",
             1,
             "none",
+            "within {n} s",
             "Within it an answer keeps its full score, at twice it three quarters. A reused answer keeps the time it was "
             "measured with.",
         ),
@@ -213,6 +225,7 @@ GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
             "USD per 1,000 answers",
             0.001,
             "none",
+            "at most ${n} per 1,000 answers",
             "Within it an answer keeps its full score, at twice it three quarters. An answer whose price nobody reported "
             "is not scored.",
         ),
@@ -222,12 +235,18 @@ GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
             "in 100",
             1,
             "any",
+            "twice the {then} for {n} more right in 100, half for {n} fewer",
             "A prompt that takes twice as much wins only with more than this many more right in 100, and one that takes "
             "half may get up to this many fewer. Blank, more right always wins, whatever it takes.",
         ),
     }
 )
 assert GOAL_AXIS_INFO.keys() == RunGoal.model_fields.keys() - {"then"}
+
+
+def level_label(unit: MeasurandUnit) -> str:
+    """What the level an answer is graded by is called on every surface: a rate is the goal's own share right."""
+    return GOAL_AXIS_INFO["right"].title if unit == "rate" else "Fitness"
 
 
 class Chosen(NamedTuple):
@@ -344,7 +363,7 @@ class RoundAdvance(StrEnum):
 
 ROUND_ADVANCE_INFO: Worded[RoundAdvance, Wording] = Worded(
     {
-        RoundAdvance.ORIGIN: Wording("origin", "Round 0 measured the origin every later pick is read against."),
+        RoundAdvance.ORIGIN: Wording("origin", "Round 0 measured the start every later pick is read against."),
         RoundAdvance.ADVANCED: Wording(
             "advanced",
             "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.",

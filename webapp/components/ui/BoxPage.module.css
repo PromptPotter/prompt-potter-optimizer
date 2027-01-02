@@ -1,0 +1,137 @@
+@layer ui {
+/* The boxes fill the page's height, each body scrolling past the remote that stands over its foot (`--pane-foot`);
+   more of them than fit scroll the page. */
+.scroll {
+  --line-hit: 9px;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-14) var(--space-18);
+}
+
+/* One frame alone is the page itself. */
+.lone {
+  padding: 0;
+}
+
+.lone > .page > .frame {
+  border: 0;
+}
+
+.page {
+  position: relative;
+  flex: 1 0 auto;
+  width: 100%;
+}
+
+:global(.stacked) > .page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--box-gap);
+}
+
+.box,
+.frame,
+.gap,
+.preview {
+  position: absolute;
+}
+
+.box [data-head] {
+  user-select: none;
+  cursor: grab;
+}
+
+.frame {
+  border: 0.5px solid var(--color-border);
+  border-radius: var(--border-radius-md);
+  pointer-events: none;
+}
+
+.gap {
+  z-index: 1;
+  touch-action: none;
+}
+
+.gap[aria-orientation="vertical"] {
+  cursor: col-resize;
+}
+
+.gap[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+
+.gap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  background: transparent;
+  transition: background 120ms ease;
+}
+
+.gap[aria-orientation="vertical"]::after {
+  width: 1px;
+}
+
+.gap[aria-orientation="horizontal"]::after {
+  height: 1px;
+}
+
+/* A frame's own line takes no room, so its hit lies over both boxes. */
+.tied[aria-orientation="vertical"] {
+  min-width: var(--line-hit);
+  transform: translateX(-50%);
+}
+
+.tied[aria-orientation="horizontal"] {
+  min-height: var(--line-hit);
+  transform: translateY(-50%);
+}
+
+.tied::after {
+  background: var(--color-border);
+}
+
+.gap:hover::after,
+.gap:focus-visible::after {
+  background: var(--color-accent);
+}
+
+.still [data-head]:not(:hover) > .grip:not(:focus-visible) {
+  opacity: 0;
+}
+
+/* In the head's own margin, so a name stands where the text under it does. */
+.grip {
+  position: absolute;
+  left: 2px;
+  display: inline-flex;
+  padding: var(--space-6) 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: grab;
+  touch-action: none;
+}
+
+.preview {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-accent);
+  border-radius: var(--border-radius-md);
+  background: var(--color-background-tint-active);
+  color: var(--color-accent);
+  font-size: var(--text-base);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.nowhere {
+  display: none;
+}
+}

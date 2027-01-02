@@ -18,7 +18,6 @@ from promptpotter.domain.phases import (
     StopReading,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, Running, RunPhaseRecord
-from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.holders import holder_of, read_box, unsaid_ending
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
@@ -27,7 +26,6 @@ from promptpotter.infrastructure.store.read_model import read_line, read_state
 
 # Bounds ANY ledger append: a call, a cell or a hold open beats, so a producer past it is getting nowhere.
 RUN_FRESH_S = 30.0
-RECENT_STEP_S = 9 * HEARTBEAT_INTERVAL_S
 
 
 def _beat_edge(cycle_dir: Path) -> float | None:

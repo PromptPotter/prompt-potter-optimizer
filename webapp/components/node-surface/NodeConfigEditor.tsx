@@ -1,27 +1,23 @@
-import { Fragment, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
+  type DraftPatch,
   type PipelineGraph,
   type ModelCapability,
-  type NodeConfigParam,
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
 import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
-import { HoverCard, ReadState, Term, ValueList } from "@/components/ui";
+import { HoverCard, IconLock, IconLockOpen, ReadState, Term, ValueList } from "@/components/ui";
 import { askedBy } from "@/lib/asker";
 import { cx } from "@/lib/cx";
-import { PLACEHOLDER } from "@/lib/format";
 import {
   configRows,
-  flatConfigKey,
   nodeOverlayPatch,
   pickedRoute,
   type ConfigRow,
 } from "@/lib/derivations";
 import { useStableContent } from "@/lib/stable";
 import type { ReadResult } from "@/lib/read-cache";
-import type { NodeSurfaceProps } from "./NodeSurface";
 
-const NO_SEED: Record<string, unknown> = {};
 const CONFIG_LOOK: SettingLook = {
   as: "div",
   row: "config-row",
@@ -31,23 +27,28 @@ const CONFIG_LOOK: SettingLook = {
 };
 
 export function NodeConfigEditor({
-  surface,
+  node,
   read,
   pipeline,
+  onApply,
+  narrows,
+  behind = [],
   keysAskedElsewhere,
 }: {
-  // Its host's own props, whole.
-  surface: NodeSurfaceProps;
+  node: string;
   read: ReadResult<unknown>;
   pipeline: PipelineGraph | null;
+  // Absent, the same rows are read-only.
+  onApply: ((patch: DraftPatch) => void) | undefined;
+  // A campaign says what of this node a search may move: each row's lock and ticks.
+  narrows: boolean;
+  // The rows folded behind the others, by key.
+  behind?: readonly string[] | undefined;
   keysAskedElsewhere: readonly string[] | undefined;
 }) {
-  const { overlay, compact = false, onApply } = surface;
-  const node = surface.node?.id;
-  const declared = pipeline?.node_config_schema ?? null;
-  const seed = onApply ? NO_SEED : overlay;
+  const declared = pipeline?.node_config_schema[node];
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
-  const base = useStableContent(useMemo(() => configRows(declared, seed, node), [declared, seed, node]));
+  const base = useStableContent(useMemo(() => configRows(declared ?? []), [declared]));
   const [rows, setRows] = useState<ConfigRow[]>(base);
   const [prevBase, setPrevBase] = useState(base);
   if (base !== prevBase) {
@@ -72,16 +73,14 @@ export function NodeConfigEditor({
       {body}
     </ReadState>
   );
-  const shown = rows.filter(drawn);
-  if (shown.length === 0) {
-    return stands(() => <EmptyConfig schema={declared} node={node} />);
+  if (!rows.some(drawn)) {
+    const said = !declared
+      ? `The served pipeline declares no node called ${node}.`
+      : declared.length > 0
+        ? "Every param on this node is a prompt field — the prompt editor below is where they are."
+        : "This node declares no params.";
+    return stands(() => <div className="config-editor"><small className="config-hint">{said}</small></div>);
   }
-  // Unscoped, the rows are every node's, laid node by node (`configRows`). Where they span several nodes,
-  // each node's first drawn row is headed by its id, as the prompt editor names its node, and a control
-  // is named by `flatConfigKey`, so no two nodes' knobs read as one.
-  const spans = node === undefined && new Set(shown.map((r) => r.node)).size > 1;
-  const leads = new Set(spans ? shown.filter((r, j) => shown[j - 1]?.node !== r.node) : []);
-  const named = (r: ConfigRow) => (spans ? flatConfigKey(r.node, r.key) : r.key);
 
   const persist = (next: ConfigRow[]) => {
     setRows(next);
@@ -90,15 +89,16 @@ export function NodeConfigEditor({
       setPrevBase([]);
       return false;
     };
-    askedBy(relaid, () => onApply?.(nodeOverlayPatch(node ?? "", next)));
+    askedBy(relaid, () => onApply?.(nodeOverlayPatch(node, next)));
   };
   const update = (i: number, patch: Partial<ConfigRow>) =>
     persist(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const readOnly = onApply === undefined;
+  const ticked = !readOnly && narrows;
 
   // Served (`NodeReach`): the node's one params lock, never a fold of the rows' ticks.
-  const tuning = node !== undefined ? pipeline?.reach[node] : undefined;
+  const tuning = pipeline?.reach[node];
   const paramsLocked = tuning?.params_locked ?? false;
   const toggleParamsLock = () =>
     persist(rows.map((r) =>
@@ -122,10 +122,9 @@ export function NodeConfigEditor({
     update(i, { allowed: [...r.allowed, value] });
   };
 
-  // A route is one node's: an editor over the whole pipeline names none.
-  const { model: pickedModel, caps } = pickedRoute(rows, node === undefined ? null : (pipeline?.model_capabilities ?? null));
+  const { model: pickedModel, caps } = pickedRoute(rows, pipeline?.model_capabilities ?? null);
   const toggleLock = (i: number, r: ConfigRow) =>
-    !readOnly && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
+    ticked && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
   const axis = (r: ConfigRow, i: number) => {
     // Served, the node's text first; a value this editor added is the campaign's own.
     const added = r.allowed.filter((v) => v !== r.text && !r.axis.includes(v));
@@ -135,81 +134,74 @@ export function NodeConfigEditor({
     return (
       <>
         <ValueList
-          name={named(r)}
+          name={r.key}
           values={values}
           start={r.text}
-          checked={readOnly ? undefined : r.allowed}
+          checked={ticked ? r.allowed : undefined}
           inert={[...r.inert,...values.filter((v) => !pickable.includes(v))]}
           userAdded={[...r.user_added, ...added]}
           note={axisNote(r, caps, pickedModel)}
           readOnly={readOnly}
           addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
           onPick={readOnly ? undefined : (v) => update(i, { text: v })}
-          onToggle={readOnly ? undefined : (v) => toggle(i, v)}
-          onAdd={readOnly ? undefined : (v) => add(i, v)}
+          onToggle={ticked ? (v) => toggle(i, v) : undefined}
+          onAdd={ticked ? (v) => add(i, v) : undefined}
         />
         {r.kind === "model" && caps ? <ModelCard caps={caps} /> : null}
       </>
     );
   };
+  const row = (r: ConfigRow, i: number) => {
+    const listed = r.kind === "model" || r.kind === "enum";
+    const fixed = readOnly || (!listed && r.pickable === "none");
+    return (
+      <SettingRow
+        key={r.key}
+        look={CONFIG_LOOK}
+        type={r}
+        name={r.key}
+        label={
+          <>
+            {listed && r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
+            {!listed && caps?.unsupported_params?.includes(r.key) ? (
+              <Term
+                className="config-optlocked"
+                content={`${pickedModel} does not accept ${r.key} — it is dropped by the provider, so this value has no effect.`}
+              >
+                ⊘
+              </Term>
+            ) : null}
+            {(narrows || r.movable_by.length > 0) && <RowLock row={r} readOnly={fixed} onToggle={toggleLock(i, r)} />}
+          </>
+        }
+        text={r.text}
+        blank={Array.isArray(r.value) ? "none" : "inherit"}
+        disabled={fixed}
+        instead={listed ? axis(r, i) : null}
+        onCommit={(v) => update(i, { text: v })}
+      />
+    );
+  };
+  const more = rows.filter((r) => drawn(r) && behind.includes(r.key)).length;
 
   return stands(() => (
-    <div className={cx("config-editor", compact && "is-compact")}>
-      {rows.map((r, i) => {
-        if (!drawn(r)) return null;
-        const listed = r.kind === "model" || r.kind === "enum";
-        const fixed = readOnly || (!listed && r.pickable === "none");
-        return (
-          <Fragment key={`${r.node}.${r.key}`}>
-            {leads.has(r) ? (
-              <div className="config-row config-node-row">
-                <code className="opt-detail-id">{r.node}</code>
-              </div>
-            ) : null}
-            <SettingRow
-              look={CONFIG_LOOK}
-              type={r}
-              name={named(r)}
-              label={
-                <>
-                  {listed && r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
-                  {!listed && caps?.unsupported_params?.includes(r.key) ? (
-                    <Term
-                      className="config-optlocked"
-                      content={`${pickedModel} does not accept ${r.key} — it is dropped by the provider, so this value has no effect.`}
-                    >
-                      ⊘
-                    </Term>
-                  ) : null}
-                  <RowLock row={r} readOnly={fixed} onToggle={toggleLock(i, r)} />
-                </>
-              }
-              text={r.text}
-              blank="inherit"
-              disabled={fixed}
-              instead={
-                listed ? (
-                  axis(r, i)
-                ) : readOnly ? (
-                  <span className={cx("config-static", r.kind === "nested" && "is-structured")}>
-                    {r.text || PLACEHOLDER}
-                  </span>
-                ) : null
-              }
-              onCommit={(v) => update(i, { text: v })}
-            />
-          </Fragment>
-        );
-      })}
+    <div className="config-editor">
+      {rows.map((r, i) => drawn(r) && !behind.includes(r.key) && row(r, i))}
+      {more > 0 && (
+        <details className="fold config-more">
+          <summary>{more} more settings</summary>
+          <div className="config-editor">{rows.map((r, i) => drawn(r) && behind.includes(r.key) && row(r, i))}</div>
+        </details>
+      )}
 
-      {!pipeline?.is_single_node && !readOnly && tuning && tuning.lockable > 0 ? (
+      {!pipeline?.is_single_node && ticked && tuning && tuning.lockable > 0 ? (
         <div className="config-row config-node-row">
           <span className="config-label">Tuning</span>
           <HoverCard
             content={
               paramsLocked
-                ? "Every free-valued param on this node is held at its origin value. Click to let the optimizer tune them."
-                : "The optimizer may tune the unlocked params above. Click to hold them at origin."
+                ? "Every free-valued setting of this node is held at the start’s. Press to let the optimizer tune them."
+                : "The optimizer may tune the open settings above. Press to hold them at the start’s."
             }
           >
             <button
@@ -218,43 +210,21 @@ export function NodeConfigEditor({
               onClick={toggleParamsLock}
               aria-pressed={paramsLocked}
             >
-              {paramsLocked ? "🔒 Params locked" : "🔓 Params open"}
+              {paramsLocked ? <><IconLock /> Settings locked</> : <><IconLockOpen /> Settings open</>}
             </button>
           </HoverCard>
         </div>
       ) : null}
-      {!readOnly ? (
+      {ticked ? (
         <details className="config-hint">
           <summary>How axes work</summary>
-          Click an axis to drop its list. The first value is where this point starts — click
-          another to move it there. 🔒 / 🔓 = held / tunable; ☑ = what the optimizer may pick once it
-          is open, and one value left locks it.
+          Press a setting to drop its list. The first value is where this candidate starts: press another to move it
+          there. <IconLock /> is held, <IconLockOpen /> tunable; ☑ is what the optimizer may pick once it is open, and
+          one value left locks it.
         </details>
       ) : null}
     </div>
   ));
-}
-
-function EmptyConfig({
-  schema,
-  node,
-}: {
-  schema: Record<string, NodeConfigParam[]> | null;
-  node: string | undefined;
-}) {
-  const declared = node !== undefined ? schema?.[node] : Object.values(schema ?? {}).flat();
-  const subject = node !== undefined ? "node" : "pipeline";
-  const said =
-    declared === undefined
-      ? `The served pipeline declares no node called ${node}.`
-      : declared.length > 0
-        ? `Every param on this ${subject} is a prompt field — the prompt editor below is where they are.`
-        : `This ${subject} declares no params.`;
-  return (
-    <div className="config-editor">
-      <small className="config-hint">{said}</small>
-    </div>
-  );
 }
 
 function axisNote(
@@ -312,17 +282,11 @@ function RowLock({
   onToggle: (() => void) | undefined;
 }) {
   if (onToggle) return <LockButton locked={row.locked} readOnly={readOnly} onClick={onToggle} />;
-  return row.movable_by.length > 0 ? (
-    <Term
-      className="config-optmovable"
-      content={`Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}.`}
-    >
-      🔓
-    </Term>
-  ) : (
-    <span className="config-optlocked" title={lockReason(row, readOnly)}>
-      🔒
-    </span>
+  const by = row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ");
+  return (
+    <HoverCard content={by ? `Searched by ${by}.` : lockReason(row, readOnly)} focusable>
+      {by ? <IconLockOpen /> : <IconLock />}
+    </HoverCard>
   );
 }
 
@@ -362,9 +326,9 @@ export function LockButton({
       onClick={onClick}
       disabled={readOnly}
       aria-pressed={locked}
-      title={locked ? "Origin-locked" : "Open to tuning"}
+      title={locked ? "Held at the start’s" : "Open to tuning"}
     >
-      {locked ? "🔒" : "🔓"}
+      {locked ? <IconLock /> : <IconLockOpen />}
     </button>
   );
 }

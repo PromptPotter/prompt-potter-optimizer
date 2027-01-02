@@ -21,6 +21,7 @@ from pydantic import (
     model_validator,
 )
 
+from promptpotter.domain.arrangement import Arrangement
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.command_kinds import CommandKind
@@ -657,11 +658,26 @@ class OpenDatasetDraftPayload(CommandPayload, kind=CommandKind.OPEN_DATASET_DRAF
 
 
 class SetUserSettingsPayload(CommandPayload, kind=CommandKind.SET_USER_SETTINGS):
-    """Persist the caller's per-user preferences."""
+    """Persist the caller's own settings; one unsent stands as it was."""
 
-    # A switch: its absence is off.
-    cli_spellings: ClassVar[Mapping[str, str]] = {"demo_mode_enabled": "--demo-mode-enabled"}
-    demo_mode_enabled: bool
+    demo_mode_enabled: bool | None = Field(
+        default=None, description="Follow the host's exhibit, read-only, while nothing of the account's runs."
+    )
+    arrangement: Arrangement | None = Field(
+        default=None, description="Where the boxes of a campaign's page stand; null puts them back as they first stood."
+    )
+
+    @model_validator(mode="after")
+    def _sets_something(self) -> SetUserSettingsPayload:
+        sent = self.model_fields_set
+        if not sent or ("demo_mode_enabled" in sent and self.demo_mode_enabled is None):
+            raise ValueError("a settings write names a `demo_mode_enabled`, true or false, or an `arrangement`")
+        return self
+
+    # A null `arrangement` resets it and an unsent one leaves it, so the record keeps what was sent alone.
+    @model_serializer(mode="wrap")
+    def _as_sent(self, dump: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
+        return {name: value for name, value in dump(self).items() if name in self.model_fields_set}
 
 
 class AcceptTermsPayload(CommandPayload, kind=CommandKind.ACCEPT_TERMS):

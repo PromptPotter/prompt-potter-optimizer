@@ -1,10 +1,10 @@
 import { useCallback, useMemo } from "react";
 import type {
-  CellStatus,
   FileEntry,
   HardSampleOrder,
   HardSamplesScope,
   HierarchyCampaign,
+  HitSpread,
   LookaheadAbreastStep,
   LookaheadDepth,
 } from "@/lib/api/types";
@@ -27,15 +27,11 @@ export interface SubjectView {
   expandedLanes: readonly string[];
   // The viewed lane last opened for its visit: a manual collapse is not undone.
   expandedForLane: string | null;
-  // The candidates card's criterion panel, on its campaign.
-  maskOpen: boolean;
-  // How far back the cycle's steps were paged, on the cursor the head had when first paged.
-  paging: { anchor: string | null; pages: number };
   // The cycle's cell roster controls; `rankedBy` null reads the served order.
   cells: { scope: HardSamplesScope; rankedBy: HardSampleOrder | null };
-  // How the Samples pane arranges the cycle's cells, and which it draws: flat, grouped, or the
-  // sample × candidate matrix; a null status draws every one.
-  samples: { by: "none" | "sample" | "candidate" | "matrix"; status: CellStatus | null; hideUnmeasured: boolean };
+  // Which samples the cycle's table draws; a null spread draws every one.
+  // `last` is the question opened last, by its place: the list comes back to it.
+  samples: { spread: HitSpread | null; hideUnmeasured: boolean; last: number | null };
   // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
   // The file the Files pane shows, under the viewed cycle it lists.
@@ -46,14 +42,18 @@ export interface SubjectView {
 export interface DeviceView {
   sidebarCollapsed: boolean;
   sidebarWidth: number;
-  panelWidth: number;
+  // Null until a person dragged it: each page's own.
+  panelWidth: number | null;
+  // How tall a chart is, once a person dragged its lower edge; null is the tokens' own.
+  chartHeight: number | null;
+  // The optimizer drawn over the run's pipeline, on both pages.
+  optimizerOpen: boolean;
+  // Every candidate unfolded under the run's figures.
+  candidatesOpen: boolean;
   // Off, so the `/hierarchy/{address}` read behind the sidebar's candidate rows never fires.
   innermostExpands: boolean;
-  // On, every arm a round raced keeps its bar; off, a held round reads as its leading arm
-  // (`candidateBars`), for a run of hundreds of rounds.
-  everyCandidate: boolean;
-  // The candidates card's replayed-answer bars.
-  showCache: boolean;
+  // The samples table's columns folded away, by id.
+  foldedColumns: readonly string[];
   // The sidebar's filter: a reload lists every active campaign again.
   listedFilter: { lifecycle: HierarchyCampaign["facts"]["lifecycle"]; dataset: string | null };
 }
@@ -77,25 +77,26 @@ const FIELDS: Fields<SubjectView> = {
   viewedRoot: { initial: null, stored: key },
   expandedLanes: { initial: [], stored: strings },
   expandedForLane: { initial: null, stored: key },
-  maskOpen: { initial: false, stored: flag },
-  paging: { initial: { anchor: null, pages: 0 }, stored: null },
   cells: { initial: { scope: "cycle", rankedBy: null }, stored: null },
-  samples: { initial: { by: "sample", status: null, hideUnmeasured: false }, stored: null },
+  samples: { initial: { spread: null, hideUnmeasured: true, last: null }, stored: null },
   beforeMaxSpeed: { initial: null, stored: null },
   filePick: { initial: null, stored: null },
 };
 
 export const SIDEBAR_WIDTH = { initial: 200, min: 160, max: 480 } as const;
-export const PANEL_WIDTH = { initial: 560, min: 360, max: 1200 } as const;
+export const CHART_HEIGHT = { min: 80, max: 900 } as const;
+export const PANEL_WIDTH = { min: 360, max: 1200 } as const;
 export const UNFILTERED: DeviceView["listedFilter"] = { lifecycle: "active", dataset: null };
 
 const DEVICE_FIELDS: Fields<DeviceView> = {
   sidebarCollapsed: { initial: false, stored: flag },
   sidebarWidth: { initial: SIDEBAR_WIDTH.initial, stored: count },
-  panelWidth: { initial: PANEL_WIDTH.initial, stored: count },
+  panelWidth: { initial: null, stored: (x) => x === null || count(x) },
+  chartHeight: { initial: null, stored: (x) => x === null || count(x) },
+  optimizerOpen: { initial: false, stored: flag },
+  candidatesOpen: { initial: false, stored: flag },
   innermostExpands: { initial: false, stored: flag },
-  everyCandidate: { initial: true, stored: flag },
-  showCache: { initial: false, stored: null },
+  foldedColumns: { initial: [], stored: strings },
   listedFilter: { initial: UNFILTERED, stored: null },
 };
 
@@ -218,16 +219,6 @@ export function flipRow(subject: string | null, key: string): void {
   setViewState(subject, { flipped: now.includes(key) ? now.filter((k) => k !== key) : [...now, key] });
 }
 
-// A list's flipped rows and its flip; a null subject keeps nothing, so its `flip` is null.
-export function useFlipped(subject: string | null): {
-  flipped: readonly string[];
-  flip: ((key: string) => void) | null;
-} {
-  const flipped = useViewState(subject, "flipped");
-  const flip = useCallback((key: string) => flipRow(subject, key), [subject]);
-  return { flipped, flip: subject === null ? null : flip };
-}
-
 const everyFlipped = ({ subjects }: { subjects: Store }) => Object.values(subjects).flatMap((entry) => entry.flipped ?? []).join("\n");
 
 // Every subject's flipped rows, for a list whose rows sit under several: a sidebar row under its
@@ -249,6 +240,7 @@ export function setDevice(patch: Partial<DeviceView>): void {
     writeStored(STORAGE_KEYS.device, storedOf(DEVICE_FIELDS, device.get()));
   }
 }
+
 
 export function useDevice<K extends DeviceField>(field: K): DeviceView[K] {
   return device.useStore(useCallback((s: DeviceView) => s[field], [field]));

@@ -1,15 +1,7 @@
 .ds-preview-caption{margin:0 0 var(--space-4);color:var(--color-text-secondary);font-size:var(--text-sm)}
-.prompt-editor{display:flex;flex-direction:column;gap:var(--space-8)}
-.prompt-editor-title{font-size:var(--text-xs);font-weight:600;color:var(--color-text-secondary)}
-.prompt-editor-grid{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);align-items:start;gap:var(--space-6) var(--space-12)}
-.prompt-field{display:contents}
-.prompt-field-label{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8);white-space:nowrap;font-size:var(--text-sm);font-weight:600;color:var(--color-text-primary);padding-top:var(--space-4)}
 .prompt-field-input{width:100%;resize:vertical;field-sizing:content;max-height:16em;font-size:var(--text-sm);line-height:1.45}
 @supports (field-sizing:content){.prompt-field-input{resize:none}}
-.prompt-field-edited{margin-left:var(--space-4);font-size:var(--text-xs);font-weight:400;color:var(--color-accent)}
-.prompt-editor-fewshot{font-size:var(--text-xs);color:var(--color-text-secondary)}
-.prompt-editor.is-compact .prompt-editor-grid{gap:var(--space-4) var(--space-8)}
-.prompt-editor.is-compact .prompt-field-input{font-size:var(--text-xs)}
+.prompt-field-edited{font-size:var(--text-xs);color:var(--color-accent)}
 .schema-head{display:flex;align-items:center;gap:var(--space-6)}
 .schema-fields{display:grid;grid-template-columns:[name] minmax(4rem,11rem) [type] 6.5rem [desc] minmax(0,1fr) [lock] auto [answer] auto [add] auto [remove] auto;align-items:center;gap:var(--space-4) var(--space-6)}
 .schema-field,.schema-field .schema-fields{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center}
@@ -23,24 +15,22 @@
 .schema-field-add{grid-column:add}
 .schema-field-remove{grid-column:remove}
 .schema-add{align-self:flex-start}
-.setup-preview-divider{width:100%;height:0;border:0;border-top:0.5px solid var(--color-border);margin:2px 0}
 /* The value column keeps a floor: a `max-content` key column otherwise claims every free track first. */
 .config-editor{display:grid;grid-template-columns:minmax(0,max-content) minmax(min(10rem,60%),1fr);align-items:baseline;gap:var(--space-4) var(--space-10);font-size:var(--text-sm)}
-/* Without the span the nested grid inherits a key-column width and every row inside wraps. */
-.node-output-fold{margin-top:2px;grid-column:1/-1}
-.node-output-fold>summary{cursor:pointer;font-size:var(--text-xs);color:var(--color-text-secondary);padding:2px 0}
 .config-row{display:contents}
 .config-label{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-6);color:var(--color-text-secondary);font-family:var(--font-mono);font-size:var(--text-xs);overflow-wrap:anywhere}
-.config-optlocked,.config-optmovable{font-size:var(--text-xs);cursor:help;white-space:nowrap}
-.config-optlocked{opacity:.5}
+.config-optlocked{font-size:var(--text-xs);cursor:help;opacity:.5}
 .config-value{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;min-width:0}
-.config-lock{font-size:var(--text-sm);font-weight:600;line-height:1;padding:var(--space-4);border:0;border-radius:var(--border-radius-sm);background:transparent;color:var(--color-text-secondary);cursor:pointer}
+.config-lock{display:inline-flex;align-items:center;gap:var(--space-4);font-size:var(--text-sm);font-weight:600;line-height:1;padding:var(--space-4);border:0;border-radius:var(--border-radius-sm);background:transparent;color:var(--color-text-secondary);cursor:pointer}
 .config-lock:hover:not(:disabled){background:var(--color-background-hover)}
 .config-lock.is-locked{color:var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,transparent)}
 .config-input{flex:1;min-width:min(120px,100%);font-family:var(--font-mono)}
+.config-input:disabled{background:none;color:var(--color-text-secondary);opacity:1}
 textarea.config-input{resize:vertical;line-height:1.45;white-space:pre}
-.config-static{flex:1;min-width:0;font-size:var(--text-sm);font-family:var(--font-mono);color:var(--color-text-secondary);overflow-wrap:anywhere}
-.config-static.is-structured{white-space:pre-wrap;max-height:14em;overflow:auto}
+/* A list wraps, as tall as it reads. */
+textarea.is-list{field-sizing:content;min-height:0;white-space:pre-wrap;resize:none}
+.config-more{grid-column:1/-1}
+.config-more > summary{padding:var(--space-4) 0;color:var(--color-text-secondary)}
 .config-hint{grid-column:2;font-size:var(--text-xs);line-height:1.4;color:var(--color-text-secondary)}
 /* The model row takes the full width, so its card can lay its facts in two columns. */
 .config-row:has(.model-card) > *{grid-column:1/-1}
@@ -52,7 +42,6 @@ textarea.config-input{resize:vertical;line-height:1.45;white-space:pre}
 .config-node-row{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;justify-items:start;padding-bottom:var(--space-8);margin-bottom:2px;border-bottom:0.5px solid var(--color-border)}
 .config-row + .config-node-row{margin-top:var(--space-12)}
 @container column (max-width:640px){
-  .prompt-editor-grid{grid-template-columns:minmax(0,1fr)}
   .schema-fields{grid-template-columns:[name] minmax(0,1fr) [type] 5.5rem [lock] auto [answer] auto [add] auto [remove] auto;column-gap:var(--space-4)}
   .schema-field-desc{grid-column:name / -1;grid-row:2}
 }

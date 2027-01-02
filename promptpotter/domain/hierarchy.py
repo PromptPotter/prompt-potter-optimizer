@@ -4,20 +4,20 @@ from typing import Annotated, Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import ArmReading, Crown
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import Act, OpenForkDraftPayload
 from promptpotter.domain.cycle_index import RunStatus
-from promptpotter.domain.cycle_paths import ArmKey, CyclePath, Lens
+from promptpotter.domain.cycle_paths import CyclePath, Lens
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
-from promptpotter.domain.narration import ScoredRow
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import GradedParts
@@ -79,7 +79,7 @@ class CandidateStanding(StrEnum):
 
 
 CANDIDATE_STANDING_INFO: dict[CandidateStanding, str] = {
-    CandidateStanding.ORIGIN: "This cycle's ORIGIN: the specification it started from, measured.",
+    CandidateStanding.ORIGIN: "The start: what this cycle began from, measured.",
     CandidateStanding.PROPOSED: "A candidate this cycle proposed.",
     CandidateStanding.REWOUND: "Rewound: its cycle re-ran this round in place after a fork was "
     "cut from it. It stays as the record of what ran.",
@@ -89,10 +89,6 @@ CANDIDATE_STANDING_INFO: dict[CandidateStanding, str] = {
     "its place. It stays as the record of what ran, its line as it ran.",
 }
 assert CANDIDATE_STANDING_INFO.keys() == set(CandidateStanding)
-
-# A step window: what one request is served, and the most a store's fold keeps.
-DEFAULT_STEP_LIMIT = 200
-MAX_STEP_LIMIT = 1000
 
 
 class HierarchyTag(FrozenModel):
@@ -264,6 +260,7 @@ class CycleEntryFacts(FrozenModel):
     graded_parts: GradedParts | None = Field(
         description="Each role's part, as the campaign's knob names it. Null where the campaign's config is unread."
     )
+    goal: RunGoal | None = Field(description="What it runs for. Null where the campaign's config is unread.")
     fitness_formula: str | None = Field(
         description="The text of the part `graded_parts.fitness` names, as the cycle scores it; null before it scores."
     )
@@ -281,6 +278,9 @@ class CycleDeep(FrozenModel):
         "after an ancestor's parting, which parts on no round of its own (its fork is that ancestor's)."
     )
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
+    best: str | None = Field(
+        description="The candidate its run stands on (`RunStanding.selection`); null before round 0 closes."
+    )
     from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
     unreadable_inner: list[UnreadableEntry] = Field(
         description="Inner campaigns under it whose manifest or ledger is unreadable."
@@ -367,12 +367,10 @@ LENS_FORK_BAR_WORDS: Worded[LensForkBar, str] = Worded(
 type CandidatesEmpty = Literal["no_candidates", "no_reading", "no_rounds", "no_registry"]
 CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
     {
-        "no_candidates": "No candidate stands on this cycle yet: its rounds are read from the "
-        "lineage, and it serves none here.",
-        "no_reading": "No candidate on this cycle has a served reading yet, so there is nothing to draw.",
-        "no_rounds": "No rounds on disk yet — the tree appears once round 1 lands.",
-        "no_registry": "Evaluator registry loads with round 1, then candidates surface here as "
-        "scoring completes — toggle these on/off to preview alternative scoring without re-running.",
+        "no_candidates": "Nothing scored yet. The start comes first.",
+        "no_reading": "No candidate here is scored yet.",
+        "no_rounds": "No round yet. The tree appears with the first.",
+        "no_registry": "Nothing scored yet. Each candidate's place under this formula stands here as it is scored.",
     }
 )
 
@@ -424,12 +422,9 @@ class GeneSource(FrozenModel):
 class CandidateFacts(FrozenModel):
     """One arm a round proposed; everything measured or decided about it is its `reading`."""
 
-    individual: str = Field(description="`OptSearchPoint.id`; not a key: it can be proposed again.")
     standing: CandidateStanding
     reading: ArmReading = Field(description="Its reading; a retired one's election as recorded.")
     selected: bool = Field(description="Its round elected it and it still stands on its line.")
-    crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
-    stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
     donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")
@@ -486,11 +481,14 @@ class _RunEntry(_HierarchyEntry):
     span: HierarchySpan
 
 
-class FinalTestOffer(FrozenModel):
-    """The held-out test an ended run was not sent, as its reader answers it."""
+class FinalTestStanding(FrozenModel):
+    """Where a run's held-out test stands, and what its reader may do about it."""
 
     said: Said
-    acts: list[Act] = Field(description="Run it, raise the limit and search on, or skip it: those its reader may file.")
+    acts: list[Act] = Field(
+        description="Its stop while it runs. Else the test itself and, on an ended run nobody answered, a raised "
+        "limit to search on under, or a skip: those its reader may file."
+    )
 
 
 class HierarchyCycle(_RunEntry):
@@ -499,7 +497,7 @@ class HierarchyCycle(_RunEntry):
     facts: CycleEntryFacts
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
     acts: list[Act] = Field(description="What its reader may do to it.")
-    offer: FinalTestOffer | None = Field(description="Null while it runs, and once its test is run or skipped.")
+    final_test: FinalTestStanding | None = Field(description="Null while the run selects, and once its test is read.")
     children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
         description="Its rounds, then any unplaced inner campaign; empty in the listing."
     )
@@ -555,41 +553,6 @@ class HierarchyRound(_HierarchyNode):
     entry_kind: Literal["round"] = "round"
     facts: RoundFacts
     children: list[HierarchyCandidate] = Field(description="In slot order.")
-
-
-class StepFacts(FrozenModel):
-    offset: int = Field(ge=0, description="The line index in its cycle's OWN ledger; sparse.")
-    ts: str = Field(description="The record's time, raised to its file predecessor's.")
-    gap_before_s: float = Field(ge=0, description="Seconds since the family's last step or beat.")
-    activity: Said = Field(description="The record's line, as the readout log writes it.")
-    round: int | None = Field(description="The round the record names.")
-    arm: ArmKey | None = Field(description="The arm the record is about, by its key.")
-    candidate: str | None = Field(
-        description="The candidate its round and arm name on its own cycle, by address; null where either is."
-    )
-    host: str | None = Field(
-        description="The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere."
-    )
-    scored: ScoredRow | None = Field(
-        description="The row a scored line is about: its slot in the bank, its mark as it landed and its answer's "
-        "archive address, null where nothing was filed; null on any other line."
-    )
-
-
-class HierarchyStep(_HierarchyNode):
-    """One ledger record that reads as a line, under its own cycle; served in a window only."""
-
-    entry_kind: Literal["step"] = "step"
-    parent: str = Field(description="The cycle whose own ledger holds the record.")
-    facts: StepFacts
-
-
-class HierarchySteps(FrozenModel):
-    """One window of a family's chronology, oldest-first: a cycle, its forks and inner runs."""
-
-    steps: list[HierarchyStep]
-    cursor_prev: str | None = Field(description="The cursor of the next older window; null at the family's beginning.")
-    unreadable_inner: list[UnreadableEntry] = Field(description="Inner campaigns whose steps are missing: unreadable.")
 
 
 HierarchyEntry = Annotated[

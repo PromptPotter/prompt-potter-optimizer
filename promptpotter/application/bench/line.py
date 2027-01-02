@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.application.jobs.launcher.admission import admitted_budgets, campaign_refusal, resume_ask
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
-from promptpotter.application.scoring.closed_rounds import closed_rounds, walked_rows
+from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.application.scoring.replies import ask_amount, recorded_ask
 from promptpotter.application.scoring.sample_measurement import measured_cell_price, node_figures, recorded_amount
@@ -34,8 +34,9 @@ from promptpotter.domain.bench import (
     PassStop,
     RaisedLimit,
     bench_split,
+    result_said,
 )
-from promptpotter.domain.campaign import Campaign, CampaignCycle, Compare, worked_seconds
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, Compare, worked_seconds
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
@@ -75,6 +76,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
+from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import NOTHING_METERED, Budget, MeterAmount, usd_sum
@@ -91,7 +93,7 @@ from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.archive_queries import bench_reads
 from promptpotter.infrastructure.store.cycle_log import append
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.read_model import LedgerIndex, line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, DiagnosticError
@@ -847,6 +849,25 @@ def cycle_bench(
     if filed is not None and (grader is None or grader.id == filed.evaluator_id):
         return filed.model_copy(update={"refusal": line.refusal(filed.bench_size, filed.state)})
     return _read_bench(stores, at, passes, grader, line)
+
+
+def run_result(stores: Stores, at: CampaignCycle, bench: BenchScore | None) -> Said:
+    """`result_said` of *at*'s run, at every door: where its test says no score, off every training question its start
+    and its pick answered, under its line's grader, as the table of subjects reads each (`evidence/facts.py`)."""
+    campaigns, hop = stores.campaigns, at.hop
+    standing = campaigns.state(hop, CycleState.run_standing)
+
+    def trained() -> list[OwnLevel]:
+        try:
+            evaluator = resolved(stores, campaigns.campaign_cycle(campaigns.live_cycle(at.campaign.root_hop))).evaluator
+        except CAMPAIGN_UNREAD:
+            return []  # Its caveat is among its row's lines.
+        cells = LineCells(stores, line_walks(campaigns.cycle_dir(hop)), evaluator)
+        start = next(iter(campaigns.standing_rounds(hop, moment=None).at(0).arms))
+        pick = None if standing is None else standing.selection
+        return [own_level(cells.sheet(key)) for key in dict.fromkeys((start, pick.key if pick else start))]
+
+    return result_said(bench, standing, campaigns.state(hop, CycleState.asking), trained)
 
 
 def refuse_verify(stores: Stores, at: CampaignCycle) -> None:

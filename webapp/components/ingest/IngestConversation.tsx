@@ -15,8 +15,8 @@ import { useRegistry } from "@/lib/hooks/useRegistry";
 import type { BlockItem } from "@/lib/state/chat-thread";
 import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
-import { arrange, useViews } from "@/lib/state/workspace";
-import { familiesNamed } from "@/components/shell/families";
+import { useViewedCycle } from "@/lib/state/lineage";
+import { openNamed } from "@/components/shell/box-kinds";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
 import {
@@ -175,20 +175,16 @@ export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail:
   return { head, tail };
 }
 
-// Off a check-in a file opens a fresh one, and text is command words: the view labels it names open.
+// Off a check-in a file opens a fresh one, and text is command words: the pages and parts it names open.
 export function IngestComposer() {
   const flow = useIngest();
   const subject = useCheckinSubject();
-  const views = useViews();
   const [words, setWords] = useState("");
   const onRun = subject === null;
+  const cycle = useViewedCycle();
   const asking = !onRun && flow.asksTask;
-  // One act: the views named open beside what is open, newest last, each once.
   const say = () => {
-    const named = familiesNamed(words);
-    if (named === null) return;
-    arrange([...views.map((v) => v.family).filter((f) => !named.includes(f)), ...named]);
-    setWords("");
+    if (openNamed(words)) setWords("");
   };
   return (
     <Composer
@@ -196,14 +192,17 @@ export function IngestComposer() {
       onChange={onRun ? setWords : flow.setInputText}
       onSubmit={onRun ? say : flow.submitContext}
       canSend={onRun || asking}
-      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop your files…"}
+      placeholder={onRun ? "Part name or file…" : asking ? "Describe the task…" : "Drop your files…"}
       onFiles={flow.attachFiles}
       accept=".md,text/*,.csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,text/csv,application/json"
       attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
-      // An open setup holds the step among its own.
-      under={onRun || flow.served ? null : <div className="chat-goal"><GoalStep /></div>}
+      under={
+        <div className="chat-goal">
+          <GoalStep goal={onRun ? (cycle?.facts.goal ?? null) : flow.goal} setGoal={onRun || flow.served?.draft.fork ? null : flow.setGoal} />
+        </div>
+      }
     />
   );
 }
@@ -291,8 +290,6 @@ function ReadyBlock() {
           <DatasetPreview held={draft.held} />
         </SetupStep>
       )}
-
-      <GoalStep gapped={gapped} />
 
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
         <ScoringSection draft={draft} onCommit={commit} />

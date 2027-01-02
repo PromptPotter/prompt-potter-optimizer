@@ -9,6 +9,7 @@ import {
   type ActivityGroupBy,
   type ActivityResponse,
   type ActivityWindow,
+  type MeasurandUnit,
   ACTIVITY_WINDOW_INFO,
 } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
@@ -69,7 +70,7 @@ function ActivityCharts({ data: { buckets, ...total } }: { data: ActivityRespons
     [buckets],
   );
   const labels = [...new Set(buckets.flatMap((b) => Object.keys(b.series)))];
-  const lane = (label: string, sub: string, of: "spend" | "requests" | "tokens", fmt: (v: number) => string): PlotLane => {
+  const lane = (label: string, sub: string, of: "spend" | "requests" | "tokens", unit: MeasurandUnit, fmt: (v: number) => string): PlotLane => {
     const said = (i: number) => {
       const parts = Object.entries(buckets[i]!.series).map(([name, sent]) => `${name} ${fmt(sent[of])}`);
       return `${label} from ${axis.slots[i]!.label} · ${parts.join(" · ") || "none"}`;
@@ -84,7 +85,7 @@ function ActivityCharts({ data: { buckets, ...total } }: { data: ActivityRespons
         key: name,
         label: name,
         ink: seriesVar(k),
-        unit: label,
+        unit,
         grain: "slot",
         mark: "stack",
         values: buckets.map((b) => b.series[name]?.[of] ?? null),
@@ -100,9 +101,9 @@ function ActivityCharts({ data: { buckets, ...total } }: { data: ActivityRespons
       axis={axis}
       hint="Hover, press or ← → a lane to read a bucket."
       lanes={[
-        lane("Spend", total.bill, "spend", (v) => fmtPlotted("usd", v)),
-        lane("Requests", total.total_requests.toLocaleString(), "requests", (v) => v.toLocaleString()),
-        lane("Tokens", fmtCompact(total.total_tokens), "tokens", (v) => fmtPlotted("tokens", v)),
+        lane("Spend", total.bill, "spend", "usd", (v) => fmtPlotted("usd", v)),
+        lane("Requests", total.total_requests.toLocaleString(), "requests", "none", (v) => v.toLocaleString()),
+        lane("Tokens", fmtCompact(total.total_tokens), "tokens", "tokens", (v) => fmtPlotted("tokens", v)),
       ]}
     />
   );

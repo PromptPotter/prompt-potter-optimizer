@@ -10,8 +10,10 @@
 .chat-msg.user{align-self:flex-end;background:var(--color-background-hover);color:var(--color-text-primary)}
 .chat-msg.ai{align-self:stretch;max-width:100%;padding:0;color:var(--color-text-primary)}
 /* The remote sits on the tab bar on every view; the composer rides above it, over the pane's spacer. */
-.chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary);padding:var(--space-14) var(--space-18);display:flex;flex-wrap:wrap;gap:var(--space-8);align-items:flex-end}
+.chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary);padding:var(--space-14) var(--space-18);display:flex;flex-wrap:wrap;gap:0 var(--space-8);align-items:flex-end}
 .chat-goal{flex-basis:100%;color:var(--color-text-secondary);font-size:var(--text-xs)}
+.goal-fields{margin:0;padding:0;border:0;min-width:0}
+.goal-fields:disabled input{font-family:var(--font-mono)}
 .chat-attach{background:transparent;border:1px solid var(--color-border);color:var(--color-text-secondary);width:40px;height:40px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;transition:background .15s,color .15s,border-color .15s;flex-shrink:0}
 .chat-attach:hover:not(:disabled){background:var(--color-background-hover);color:var(--color-accent);border-color:var(--color-accent)}
 .chat-field{flex:1;min-width:0;display:flex;align-items:flex-end;transition:border-color .15s}
@@ -66,6 +68,7 @@
 .ingest-pick-why{max-width:60ch;display:grid;gap:var(--space-6);font-size:var(--text-sm)}
 .ingest-pick-why>p+p{color:var(--color-text-secondary)}
 .setup-step > summary{padding:var(--space-10) 0}
+.chat-goal > .setup-step > summary{padding:var(--space-4) 0}
 .toggle-row{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);padding:var(--space-8) 0}
 .toggle-row .row-text{display:flex;align-items:center;gap:var(--space-10);min-width:0;flex:1}
 .toggle-row .row-icon{flex-shrink:0;color:var(--color-text-secondary);display:flex;align-items:center;justify-content:center;width:20px;height:20px}
@@ -75,6 +78,12 @@
 .toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--color-text-secondary);transition:left .15s,background .15s}
 .toggle.on{background:var(--color-accent)}
 .toggle.on::after{left:16px;background:var(--color-text-on-accent)}
+/* The same switch within a touch target. */
+@media (pointer:coarse){
+  .toggle,.toggle.on{padding:var(--space-12) 5px;background-clip:content-box;border-radius:15px/22px}
+  .toggle::after{top:14px;left:7px}
+  .toggle.on::after{left:21px}
+}
 .toggle.locked{cursor:not-allowed;opacity:.5;pointer-events:none}
 .soon-tag{display:inline-block;font-size:var(--text-xs);font-weight:700;letter-spacing:.08em;padding:1px var(--space-6);border-radius:var(--border-radius-sm);background:var(--color-border);color:var(--color-text-secondary);margin-left:var(--space-8);text-transform:uppercase;vertical-align:middle}
 
@@ -101,20 +110,31 @@
 .run-card{display:flex;flex-direction:column;gap:var(--space-6);width:100%;align-self:stretch;padding:var(--space-8) var(--space-10);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
 .run-card.is-live{border-color:color-mix(in srgb,var(--color-accent) 45%,transparent)}
 
-.hsp-walk{display:flex;align-items:stretch;gap:var(--space-10);flex-wrap:wrap}
-.hsp-rows{flex:1 1 260px;min-width:0}
-.hsp-mark{color:var(--color-text-secondary)}
-.hsp-mark.is-now{color:var(--color-accent)}
-.hsp-mark.is-done{color:var(--color-success)}
-.hsp-tag .said{display:inline;margin:0;color:inherit}
-
-.hsp-spread{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:1px var(--space-8);border:0;border-left:1px solid var(--color-border);background:none;font:inherit;text-align:left;cursor:pointer}
-.hsp-spread:hover{background:var(--color-background-hover)}
-.hsp-b{display:flex;align-items:baseline;gap:var(--space-4);font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary)}
-.hsp-b strong{font-family:var(--font-mono);color:var(--color-text-primary)}
-.hsp-dot{width:6px;height:6px;border-radius:50%;align-self:center;flex:0 0 auto}
-.hsp-b.is-never .hsp-dot{background:var(--color-danger)}
-.hsp-b.is-partly .hsp-dot{background:var(--color-warn)}
-.hsp-b.is-always .hsp-dot{background:var(--color-success)}
+/* Three samples between their steps and their counts (`WalkedSamples.tsx`). */
+.walk{display:flex;flex-wrap:wrap;gap:var(--space-10);font-size:var(--text-xs);line-height:1.7;color:var(--color-text-secondary)}
+.walk-steps{display:flex;flex-direction:column;justify-content:space-between}
+.walk-steps button{padding:0;font-size:var(--text-xs);line-height:1}
+.walk-steps button:disabled{opacity:.5;cursor:default}
+.walk-lines{flex:1 1 260px;min-width:0;min-height:calc(3 * (1.7em + 2px) + 2px);list-style:none}
+.walk-lines li+li{border-top:1px solid var(--color-border)}
+.walk-lines li:nth-child(even){background:var(--color-background-tint)}
+.walk-line,.walk-counts{border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.walk-line{display:flex;gap:var(--space-8);width:100%;padding:1px var(--space-6);white-space:nowrap}
+.walk-line.is-now{background:rgba(var(--color-accent-rgb),0.10)}
+.walk-line:hover,.walk-counts:hover{background:var(--color-background-hover)}
+.walk-mark{width:1em;text-align:center}
+.is-now > :is(.walk-mark,.walk-place){color:var(--color-accent)}
+.is-done > .walk-mark{color:var(--color-success)}
+.walk-id{min-width:3.6em;color:var(--color-text-primary)}
+.walk-line > :not(.walk-place){font-family:var(--font-mono)}
+.walk-place{margin-left:auto;letter-spacing:.04em;text-transform:uppercase}
+.walk-place .said{display:inline;margin:0;color:inherit}
+.walk-counts{display:flex;flex-direction:column;padding:1px var(--space-8);border-left:1px solid var(--color-border)}
+.walk-counts strong{font-family:var(--font-mono);color:var(--color-text-primary)}
+.walk-counts > span::before{content:"";display:inline-block;width:6px;height:6px;margin-right:var(--space-4);border-radius:50%;background:var(--ink);vertical-align:middle}
+.walk .is-never{--ink:var(--color-danger)}
+.walk .is-partly{--ink:var(--color-warn)}
+.walk .is-always{--ink:var(--color-success)}
+.walk-line > :is(.is-never,.is-partly,.is-always){color:var(--ink)}
 
 .run-summary-line{font-size:var(--text-sm);line-height:1.5;color:var(--color-text-secondary)}

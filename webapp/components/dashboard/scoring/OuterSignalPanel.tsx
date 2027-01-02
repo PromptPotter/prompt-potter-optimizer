@@ -1,5 +1,6 @@
 import { memo, useId, useMemo } from "react";
 import { useViewedDashboard } from "@/lib/state/dashboard";
+import { useViewedCycle } from "@/lib/state/lineage";
 import {
   type MeasuredLift,
   type RoundAdvance,
@@ -8,7 +9,7 @@ import {
   ROUND_ADVANCE_INFO,
   THETA_CAVEAT_INFO,
 } from "@/lib/api/types";
-import { Badge, EstimateText, PlotRows, Term, type PlotRow } from "@/components/ui";
+import { Badge, EstimateText, PlotRows, Said, Term, type PlotRow } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { readPaired } from "@/lib/derivations";
 import { fmtLogits, sideTone } from "@/lib/format";
@@ -39,7 +40,6 @@ function crownsOf(rounds: ServedRound[]): Crown[] {
   }
   return out;
 }
-
 
 function AdvanceBadge({ advance }: { advance: RoundAdvance }) {
   const { label, sentence } = ROUND_ADVANCE_INFO[advance];
@@ -91,9 +91,10 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
   );
   const precision = precise?.panel_precision ?? null;
   const advice = precise?.panel_precision_verdict;
+  const unread = useViewedCycle()?.facts.deep?.unreadable_inner ?? [];
   const held = rounds.filter((r) => r.hold_up !== null || r.hold_withheld !== null).at(-1) ?? null;
 
-  // Before a round completes there is no signal to show, and the time-ray already says a round runs.
+  // Before a round completes there is no signal to show, and the line of rounds already says a round runs.
   if (!rounds.some((r) => r.round > 0)) return null;
 
   return (
@@ -101,6 +102,9 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
       <h3 id={headId} className="ov-head">
         Outer signal
       </h3>
+      {unread.length > 0 && (
+        <Said tone="warn" label={`${unread.length} of its inner runs cannot be read`} detail={[...new Set(unread.map((u) => u.fault))].join(" ")} />
+      )}
       {latest && domain && (
         <>
           <p className="note-lede">
@@ -118,7 +122,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
           <PlotRows domain={domain} reference={0} rows={crowns.map((d) => crownRow(d, d === latest))} />
           {precision ? (
             <p className="note-lede">
-              Each cell was measured to ±{fmtLogits(precision.estimation_sd)}; the cells landed ±
+              Each inner run was measured to ±{fmtLogits(precision.estimation_sd)}; the runs landed ±
               {fmtLogits(precision.observed_sd)} apart across {precision.n_cells}.
               {advice ? ` ${PRECISION_VERDICT_ADVICE[advice]}` : ""}
             </p>

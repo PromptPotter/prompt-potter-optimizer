@@ -62,7 +62,7 @@ from promptpotter.domain.pipeline_manifest import (
     prompt_key,
 )
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
-from promptpotter.domain.pipeline_parsing import parse_manifest
+from promptpotter.domain.pipeline_parsing import derive_pipeline_view, parse_manifest
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
     INITIAL_POPULATION,
@@ -74,6 +74,7 @@ from promptpotter.domain.pipeline_schema import (
     NodeKind,
     PipelineNode,
     PipelineSchema,
+    PipelineView,
     json_type_admits,
     knob_row,
     param_arm,
@@ -527,6 +528,18 @@ class ManifestSelection:
     def proposing(self) -> tuple[Proposer, ...]:
         """The proposers making each round's arms, in walk order: one that opens or adds arms and adds none here is off."""
         return tuple(p for p in self.plan.proposers if p.proposes == "edits" or p.arms(self) > 0)
+
+    @property
+    def view(self) -> PipelineView:
+        """Its flow as its knobs leave it: a proposer that is off is out of it, and so is a member never fired; one that
+        is fired says when, ahead of what it does."""
+        off = {p.name for p in self.plan.proposers} - {p.name for p in self.proposing}
+        nodes = {n.name: n for n in self.schema.declared_nodes if n.name not in off}
+        comes_in = {} if (control := self.plan.controller) is None else control.comes_in(self)
+        fired = {self.roster_one(member): f"Comes in {when}." for member, when in comes_in.items()}
+        said = {name: self.manifest.nodes[name].description for name in nodes}
+        descriptions = {name: " ".join(filter(None, (fired.get(name), said[name]))) for name in nodes}
+        return derive_pipeline_view(nodes, self.schema.pipelines, descriptions, fired)
 
     def walk_arms(self, walk: Sequence[Proposer]) -> int:
         return sum(proposer.arms(self) for proposer in walk)

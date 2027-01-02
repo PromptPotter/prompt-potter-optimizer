@@ -5,6 +5,9 @@
   line-height:1.5;
   color:var(--color-text-primary);
   background:var(--color-background-secondary);
+}
+
+.framed {
   border:0.5px solid var(--color-border);
   border-radius:var(--border-radius-md);
   overflow:hidden;

@@ -6,6 +6,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import ClassVar
 
+from promptpotter.application.bench.line import run_result
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import Resolution, cycle_config, resolved
@@ -55,6 +56,7 @@ from promptpotter.application.views.render.repairs import render_cycle_repairs, 
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
@@ -84,7 +86,7 @@ from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.said import GLYPH, said_text
+from promptpotter.domain.said import GLYPH, Said, said_text
 from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.infrastructure.store.io import append_lines
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -314,13 +316,13 @@ class ReadoutProjection(CheckinReadout):
         # Every entry point's readout ends on why, so no completion box repeats it; this block is
         # the stop's narration row.
         paused = state if isinstance(state, Paused) else None
-        facts, standing = self._cycle.facts(), self._cycle.run_standing()
+        facts = self._cycle.facts()
         head, *rest = stop_lines(
             state.stop_reason,
             detail=state.detail,
             found=state.next_step if isinstance(state, Ended) else "",
             cause=None if paused is None else paused.cause,
-            bench=None if facts.bench is None else result_line(facts.bench, standing, self._hop.campaign_id),
+            bench=None if facts.bench is None else self._result(facts.bench),
             error=facts.error,
         )
         ink = DIM if stop_reason_outcome(state.stop_reason) is StopOutcome.SUCCESS else YELLOW
@@ -380,7 +382,11 @@ class ReadoutProjection(CheckinReadout):
             self._write(line)
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
-        self._write(said_line(result_line(record.bench, self._cycle.run_standing(), self._hop.campaign_id)))
+        self._write(said_line(self._result(record.bench)))
+
+    def _result(self, bench: BenchScore) -> Said:
+        said = run_result(self._stores, self._campaigns.campaign_cycle(self._hop), bench)
+        return result_line(said, bench, self._hop.campaign_id)
 
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:

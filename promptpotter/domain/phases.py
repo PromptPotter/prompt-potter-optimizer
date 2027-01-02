@@ -530,8 +530,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.SUCCESS,
             StopCategory.SEARCH,
             False,
-            "No round the run closed past the origin elected an arm, so the origin stands. Read the review for "
-            "why its arms fell short, then start a campaign that searches otherwise.",
+            "No round the run closed past the start kept a candidate, so the start stands. Read the review for "
+            "why they fell short, then start a campaign that searches otherwise.",
             True,
             _REVIEW,
         ),

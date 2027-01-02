@@ -41,5 +41,4 @@ function lazyPane<P extends object>(load: () => Promise<ComponentType<P>>) {
 export const ChatPane = lazyPane(() => import("@/components/chat/ChatPane").then((m) => m.ChatPane));
 export const FilesPane = lazyPane(() => import("@/components/files/FilesPane").then((m) => m.FilesPane));
 export const AccountView = lazyPane(() => import("@/components/account/AccountView").then((m) => m.AccountView));
-export const CandidatesPane = lazyPane(() => import("@/components/candidates/CandidatesPane").then((m) => m.CandidatesPane));
-export const SpendPane = lazyPane(() => import("@/components/dashboard/scoring/SpendPane").then((m) => m.SpendPane));
+export const ChartPane = lazyPane(() => import("@/components/candidates/ChartPane").then((m) => m.ChartPane));

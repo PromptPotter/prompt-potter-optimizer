@@ -17,6 +17,16 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (runs
 are set aside only where they no longer load) · **T** a treatment digest, cell address or bank cut.
 
+## What a fork inherits is answered once
+
+What a fork takes over from its parent is answered in two places, and the two now show different numbers.
+
+- **A fork's round bills count its parent's rounds of the same number too**: a round's spend is summed over the whole chain
+  of ledgers. The Spend lane, the step cards and the round totals show that sum, while the head shows what the fork itself
+  paid; whoever reads what a fork's round cost reads too much. What closes it: a fork's figures count what the fork paid, and
+  the judge's rule `tests/journeys/served_leg.py::round_bills_as_filed` changes with it. **Re-test:** a run forked at a round
+  its parent had closed: that round's bill is the sum of the fork's own sends.
+
 ## Struck, and what brings one back
 
 A re-test of every row (12-28) struck these: nobody meets them, or nobody has seen them. None is filed again without its event.
@@ -26,7 +36,6 @@ A re-test of every row (12-28) struck these: nobody meets them, or nobody has se
   two of DSPy stand in [`dspy-optimizer.md`](../developer/dspy-optimizer.md).
 - **One real run that shows it:** near a cap, which of two graders' asks is refused follows the order of their replies · while
   a provider's model list is over a week old and its server silent, each press asks for it again and waits 2.5 s.
-- **A wrong number in a fork:** what a fork inherits is answered in two places.
 - **A person who sets them by hand:** a CAPO block under the election's floor elects nothing, unsaid · a CAPO race whose rows are
   fixed at its start never cuts.
 - **An L4 run that needs it:** a knob for NPO's structure · a transcript window that names whose runs it reads · new behaviour of a

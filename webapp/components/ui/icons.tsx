@@ -51,9 +51,29 @@ export const IconMore = glyph(1.7, <>
   <circle cx="19" cy="12" r="1" />
 </>, 15);
 
-export const IconDownload = glyph(1.7, <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />, 15);
 
 export const IconClose = glyph(1.7, <path d="M6 6l12 12M18 6 6 18" />, 16);
+
+export const IconGrip = () => (
+  <Icon size={14} viewBox="0 0 14 14">
+    {[3, 7, 11].flatMap((y) => [4.5, 9.5].map((x) => <circle key={`${x} ${y}`} cx={x} cy={y} r="1.1" />))}
+  </Icon>
+);
+
+export const IconTakeOut = glyph(1.7, <path d="M14 4h6v6M20 4l-9 9M9 5H4v15h15v-5" />, 15);
+
+export const IconPutBack = glyph(1.7, <path d="M17 13h-6V7M11 13l9-9M9 5H4v15h15v-5" />, 15);
+
+
+export const IconPin = glyph(1.7, <path d="M9 4h6M10 4v6l-3 4h10l-3-4V4M12 14v6" />, 12);
+
+export const IconHistory = glyph(1.7, <path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4M12 8v4l3 2" />, 15);
+
+export const IconPlus = glyph(1.7, <path d="M12 5v14M5 12h14" />, 15);
+
+export const IconLock = glyph(1.7, <path d="M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3" />, 12);
+
+export const IconLockOpen = glyph(1.7, <path d="M5 11h14v9H5zM8 11V7a4 4 0 0 1 7.8-1.2" />, 12);
 
 export const IconBroom = glyph(1.7, <path d="M15 4l5 5M13 6l5 5-6.5 6.5a3 3 0 0 1-2 .9L4 19l.6-5.5a3 3 0 0 1 .9-2z" />, 15);
 

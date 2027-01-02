@@ -74,7 +74,7 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
       ]
     : [];
   if (reading) facts.push(["Round", String(reading.arm.round)]);
-  if (reading?.sp_hash) facts.push(["Searchpoint", reading.sp_hash]);
+  if (reading?.sp_hash) facts.push(["Content id", reading.sp_hash]);
   facts.push(["Address", entry.address]);
 
   return (

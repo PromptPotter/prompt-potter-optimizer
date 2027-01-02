@@ -11,7 +11,8 @@ import {
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { useKeys, useViewed } from "@/lib/state/workspace";
+import { useChart } from "@/lib/state/chart";
+import { useViewed } from "@/lib/state/workspace";
 
 type CampaignTree = ReadResult<HierarchyCampaign>;
 
@@ -20,11 +21,11 @@ interface TreeKey {
   lens: string | null;
 }
 
-// The viewed tree's key off the address alone, which no dashboard landing moves. Keyed on the
+// The viewed tree's key, under the chart it is read in. Keyed on the
 // leaf's own campaign, not the cycle: a same-campaign cycle switch keeps one read.
 function useViewedTreeKey(): TreeKey {
   const viewed = useViewed();
-  const { lens } = useKeys();
+  const { lens } = useChart();
   return {
     address: viewed?.campaign ?? null,
     lens,
@@ -98,15 +99,7 @@ export function usePlaceAt(address: string | null): Place {
   return { campaign: entry?.parent ?? null, root, dataset: tagValue(entry, "dataset") };
 }
 
-// The cycle at *address* off its own campaign's tree: an act filed on it reads the read its address came
-// from, never the viewed cycle's (a pin's may be another campaign's, the exhibit's).
-export function useCycleAt(address: string | null): HierarchyCycle | null {
-  const { campaign } = usePlaceAt(address);
-  const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
-  return useMemo(() => cycleAt(indexLineage(tree), address), [tree, address]);
-}
-
-// A campaign's tree by its address at any depth: the viewed leaf's campaign's under the viewed lens.
+// A campaign's tree by its address at any depth: the viewed leaf's campaign's under its chart's lens.
 export function useLineageTree(address: string, enabled: boolean): CampaignTree {
   const viewedKey = useViewedTreeKey();
   const key = !enabled ? null : viewedKey.address === address ? viewedKey : { address, lens: null };

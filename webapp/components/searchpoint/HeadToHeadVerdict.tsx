@@ -64,7 +64,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
       {s.fitness?.point ?? PLACEHOLDER}{" "}
       <span className="text-dim">
         {s.arm.label}
-        {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `re-elected by ${s.reelection.by.display}` }} /></>} ·{s.fitness?.band ?? PLACEHOLDER} · {s.n}/
+        {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `chosen by ${s.reelection.by.display}` }} /></>} ·{s.fitness?.band ?? PLACEHOLDER} · {s.n}/
         {bench.bench_size} asked
       </span>
     </span>

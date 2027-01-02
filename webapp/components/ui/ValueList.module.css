@@ -27,6 +27,12 @@
   border-color: var(--color-accent);
 }
 
+/* Nothing is set here: the same box with no ground, as a disabled `.config-input` (`onboarding.css`). */
+.read {
+  background: none;
+  color: var(--color-text-secondary);
+}
+
 .triggerValue {
   flex: 1 1 auto;
   min-width: 0;

@@ -8,14 +8,14 @@ import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { connectionSaid, useViewedDashboard } from "@/lib/state/dashboard";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { useRunControl } from "@/lib/hooks/useRunControl";
-import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
+import { useGoneAddress, useHoldsRun, useViewed } from "@/lib/state/workspace";
 
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
 // backend probe's, the page's own build and a security release. A connection row is the one said row the client makes.
 export function CriticalAlertBanner() {
   const { read: dashRead, dash } = useViewedDashboard();
   const address = useViewed()?.address ?? null;
-  const chosen = useChosen();
+  const held = useHoldsRun();
   const goneAddress = useGoneAddress();
   const registryFailure = failureOf(useRegistry().read);
   const pointerFailure = failureOf(useRead(read("active-session")));
@@ -30,7 +30,7 @@ export function CriticalAlertBanner() {
   // unit in view, the reads that list and point at runs are the connection.
   const connection = connectionSaid(
     address ? failureOf(dashRead) : (pointerFailure ?? registryFailure),
-    goneAddress ? goneAddress.cause : !address ? "listing" : chosen ? "chosen" : "followed",
+    goneAddress ? goneAddress.cause : !address ? "listing" : held ? "chosen" : "followed",
     useStream((s) => s.lost),
   );
   const backend: SaidRow | null =

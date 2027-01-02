@@ -19,7 +19,7 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.config.paths import short_form
-from promptpotter.domain.bench import RAISED_LIMIT_INFO, BenchScore, level_on, result_said
+from promptpotter.domain.bench import RAISED_LIMIT_INFO, BenchScore, level_on
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_result import CycleFinal
@@ -35,7 +35,7 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
-from promptpotter.domain.run_standing import RoundClocks, RunStanding, closed_after_origin
+from promptpotter.domain.run_standing import RoundClocks, closed_after_origin
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend_rows import MeteredSpend
@@ -80,9 +80,9 @@ def stop_next_lines(stop_reason: StopReason, found: str = "") -> list[str]:
     return [*([f"next: {step}"] if (step := found or info.next_step) else []), *acts_line(info.next_acts)]
 
 
-def result_line(bench: BenchScore, standing: RunStanding | None, campaign_id: str) -> Said:
-    """`result_said` at a terminal: beside its words, the commands that answer it where its test can be asked for."""
-    said, test = result_said(bench, standing, None), f"python -m promptpotter final-test {campaign_id}"
+def result_line(said: Said, bench: BenchScore, campaign_id: str) -> Said:
+    """`run_result` at a terminal: beside its words, the commands that answer it where its test can be asked for."""
+    test = f"python -m promptpotter final-test {campaign_id}"
     if bench.refusal is not None:
         return said
     acts = f"Run the test: `{test}`."
@@ -222,7 +222,7 @@ def render_holds(rounds: Sequence[ServedRound]) -> list[str]:
 def render_completion(
     result: CycleResult,
     spend: MeteredSpend,
-    standing: RunStanding | None,
+    said: Said,
     *,
     pipeline_schema: PipelineSchema | None = None,
     dataset_name: str | None = None,
@@ -249,7 +249,7 @@ def render_completion(
         trained = level_on(level, level.n, "training question")
         headline += f"Selected     round {result.final.result_round}, {trained}"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
-    end, bench = result.end, result_line(result.bench, standing, campaign_dir.name)
+    end, bench = result.end, result_line(said, result.bench, campaign_dir.name)
     fields = [
         *stop_lines(end.reason, detail=end.detail, found=end.next_step, bench=bench, error=end.error),
         headline,

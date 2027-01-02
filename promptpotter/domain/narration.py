@@ -24,7 +24,6 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.records.decision import DecisionRecord, PanelGatePass
-from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.money import SendAdmitted, SendWaiting
 from promptpotter.domain.records.passes import (
@@ -44,10 +43,10 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import ArmsGate, ErrorRecord, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.said import Said, Tone
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, SampleStatus, sample_status
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.spend import prefix_reading
 from promptpotter.domain.spend_rows import MONEY_STOPS
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.units import numbered
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
@@ -132,24 +131,11 @@ Lifetime = Literal["status", "hold", "round", "run"]
 type _Wait = str | tuple[int | None, ArmKey | None, int]
 
 
-class ScoredRow(FrozenModel):
-    """The row a scored line is about, as its mark stood under the basis it landed on."""
-
-    # Its slot in the bank its cycle drew.
-    position: int
-    status: SampleStatus
-    # The archive's address of its answer; ``None`` where nothing was filed.
-    answer: str | None
-
-
 class Narrated(NamedTuple):
     """One record's line, composed once: the readout writes it, the chat keeps it while it lives."""
 
     said: Said
     lifetime: Lifetime
-    round: int | None
-    arm: ArmKey | None
-    scored: ScoredRow | None
     # The narration's clocks when it was said, which `Narration.lives` reads.
     declared: int
     launched: int
@@ -161,8 +147,6 @@ class _Line(NamedTuple):
     label: str
     detail: str | None = None
     lifetime: Lifetime = "status"
-    round: int | None = None
-    arm: ArmKey | None = None
 
 
 class StandingArm(NamedTuple):
@@ -263,7 +247,6 @@ type StandingArms = Mapping[ArmKey, StandingArm]
 
 
 class _BenchPass(NamedTuple):
-    arm: ArmKey
     label: str | None
     who: str
     rows: int | None
@@ -284,23 +267,6 @@ def _joined(bits: Iterable[str | None]) -> str | None:
     return " · ".join(b for b in bits if b) or None
 
 
-def _round_lead(n: int) -> str:
-    """A round's row's lead: its composers write it, an enclosing ray reads it back off an inner line."""
-    return f"Round {n}"
-
-
-def on_enclosing_ray(line: Narrated, by: SpawnedBy) -> Said:
-    """An inner run's line as its enclosing cycle's ray says it: led by the cell it measures (its task whole: two
-    cells of one arm share a tail) and the outer pass and round that bought it, its own round named the inner's. The
-    outer arm is served beside it (`StepFacts.host`), which a surface labels."""
-    host = "outside a measured pass" if by.role is None else f"{by.role} of outer round {by.round}"
-    said, own = line.said, line.said.label
-    if line.round is not None and own.startswith(lead := _round_lead(line.round)):
-        own = f"inner round {line.round}{own.removeprefix(lead)}"
-    # Every field `Narration` composes a line's `Said` from, the label alone re-said.
-    return Said(key=said.key, tone=said.tone, label=f"{by.task} · {host} · {own}", detail=said.detail)
-
-
 def _restated(record: RoundClosedRecord) -> _Line | None:
     """A close of a round already closed, worded as the round it restates: only a re-election
     says anything (a member banking its state restates the round in silence)."""
@@ -309,14 +275,14 @@ def _restated(record: RoundClosedRecord) -> _Line | None:
         return None
     picked = arm_name(election.selected, record.arms[election.selected], record.round).label
     said = f"re-elected {picked} by {stated.by.display}: {stated.reason}"
-    return _Line("quiet", f"{_round_lead(record.round)} restated", said, round=record.round)
+    return _Line("quiet", f"Round {record.round} restated", said)
 
 
 def _answered(record: RoundProposedRecord) -> _Line | None:
     if not record.submitted:
         return None
     said = f"{len(record.proposals)} arm(s) answered the hold"
-    return _Line("success", f"{_round_lead(record.round)} · your arms", said, round=record.round)
+    return _Line("success", f"Round {record.round} · your arms", said)
 
 
 def _lead(closes: Closes) -> str | None:
@@ -329,12 +295,6 @@ def row_basis(basis: FoldBasis | None, record: SampleScoredRecord) -> FoldBasis:
     """The basis *record*'s row folds under: its walk filed one before its first row."""
     assert basis is not None, f"a round {record.round} row lands before its fold basis"
     return basis
-
-
-def _scored_row(record: SampleScoredRecord, basis: FoldBasis | None) -> ScoredRow:
-    cell = record.result
-    status = sample_status(cell, row_basis(basis, record).evaluator.graded_parts)
-    return ScoredRow(position=record.position, status=status, answer=cell.facts.answer)
 
 
 def blocks_said(arms: Iterable[StandingArm]) -> list[Said]:
@@ -405,10 +365,9 @@ class Narration:
         key = f"{record.record_type}-{sequence}"
         if (line := self._line(key, record, arms, moved, closes, live, basis, through)) is None:
             return None
-        tone, label, detail, lifetime, at, arm = line
-        scored = _scored_row(record, basis) if isinstance(record, SampleScoredRecord) else None
+        tone, label, detail, lifetime = line
         said = Said(key=key, tone=tone, label=label, detail=detail)
-        return Narrated(said, lifetime, at, arm, scored, self._declared, self._launched, self._entered)
+        return Narrated(said, lifetime, self._declared, self._launched, self._entered)
 
     def _line(
         self,
@@ -453,18 +412,18 @@ class Narration:
                 if self.restates(record, closes, live):
                     return _restated(record)
                 lead = _lead({**closes, record.round: record})
-                return _Line("success", _round_lead(record.round), lead, round=record.round)
+                return _Line("success", f"Round {record.round}", lead)
             case RoundProposedRecord():
                 return _answered(record)
             case RoundWarningRecord():
                 tone: Tone = "danger" if record.severity == "error" else "warn"
                 label = record.message or "round degraded"
-                return _Line(tone, label, lifetime="round", round=record.round)
+                return _Line(tone, label, lifetime="round")
             case DecisionRecord():
                 return self._decided(record, arms)
             case ErrorRecord():
                 stop = STOP_REASON_INFO[record.stop_reason].label
-                return _Line("danger", record.message, stop, "run", record.round)
+                return _Line("danger", record.message, stop, "run")
             case ProviderHoldRecord():
                 return self._hold(key, record)
             case ProviderEasedRecord():
@@ -533,12 +492,12 @@ class Narration:
         held = "The round" if live is None else f"Round {live}"
         drafts = f"{len(gate.drafts)} draft(s) to keep or change, arms of your own to add, or both"
         detail = drafts if gate.drafts else "no proposer ran: every arm this round measures is yours"
-        return _Line("warn", f"{held} holds for your arms", detail, round=live)
+        return _Line("warn", f"{held} holds for your arms", detail)
 
     def _call_start(self, record: LLMCallStartRecord) -> _Line:
         chars = record.prompt_chars
         detail = _joined([record.model or "default", f"{chars:,}c prompt" if chars > 0 else None])
-        return _Line("live", _node_label(record.node, record.round), detail, round=record.round)
+        return _Line("live", _node_label(record.node, record.round), detail)
 
     def _call(self, record: LLMCallRecord) -> _Line:
         self._waits.pop(record.call_id, None)
@@ -573,7 +532,7 @@ class Narration:
         if payload.get("finish_reason") == "length":
             flags.append("TRUNCATED at max_tokens")
         label = _node_label(record.node, record.round)
-        return _Line("warn" if flags else "success", label, _joined([*bits, *flags]), round=record.round)
+        return _Line("warn" if flags else "success", label, _joined([*bits, *flags]))
 
     def _progress(self, wait: _Wait, record: LLMCallProgressRecord | CellBeatRecord, who: str) -> _Line | None:
         """A wait is a state with a start: said at its first beat, and again only where what it
@@ -587,8 +546,7 @@ class Narration:
         inner_at = None if inner is None else f"inner {inner.campaign_id}/{inner.cycle_id}"
         start = datetime.fromisoformat(record.timestamp) - timedelta(seconds=record.elapsed_s)
         since = f"since {start.astimezone(UTC):%H:%M:%S}Z"
-        arm = None if cell is None else cell.arm
-        return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round, arm=arm)
+        return _Line("quiet", f"{who} waiting", _joined([since, record.detail, inner_at]))
 
     def _hold(self, key: str, record: ProviderHoldRecord) -> _Line | None:
         sender, held = record.sender, record.reading
@@ -630,8 +588,8 @@ class Narration:
             for arm, cells in passed.ungraded.items()
             if cells
         ]
-        label = f"{_round_lead(record.round)} elects past cells nobody can grade"
-        return _Line("warn", label, f"{'; '.join(holed)}: {passed.said}", lifetime="run", round=record.round)
+        label = f"Round {record.round} elects past cells nobody can grade"
+        return _Line("warn", label, f"{'; '.join(holed)}: {passed.said}", lifetime="run")
 
     def _race_standing(self, record: RaceStandingRecord, held: StandingArm | None) -> _Line | None:
         """An arm's P(best), said at its first reading; a block race says its blocks."""
@@ -645,7 +603,7 @@ class Narration:
             hardest, p = min(against.items(), key=lambda kv: kv[1])
             rival = self._labels.get(hardest, hardest[:6])
             detail += f" vs hardest {rival} (P(c>p)={p:.1%}) of {n} prior{'' if n == 1 else 's'}"
-        return _Line("quiet", f"{who} · {record.member}", detail, round=record.round, arm=record.current)
+        return _Line("quiet", f"{who} · {record.member}", detail)
 
     def _arm(
         self,
@@ -663,14 +621,14 @@ class Narration:
                 # Said as its round is proposed, and through it: no cell of its own ever says it.
                 said = "; ".join(failure_text(vf) for vf in refused)
                 label = f"{arm.label} is invalid and will not be measured"
-                return _Line("warn", label, said, "round", record.round, record.arm)
+                return _Line("warn", label, said, "round")
             case Proposed():
                 detail = change_text(changed_from(arm, through(record.round)))
             case Cut() | Measured():
                 fitness = None if held.fold is None else held.fold.role("fitness")
                 detail = None if fitness is None else fitness.point
         tone: Tone = "success" if isinstance(arm, Cut | Measured) else "quiet"
-        return _Line(tone, arm.label, detail or None, round=record.round, arm=record.arm)
+        return _Line(tone, arm.label, detail or None)
 
     def _sample_scored(self, record: SampleScoredRecord, walking: StandingArm | None, basis: FoldBasis) -> _Line:
         at = record.round
@@ -682,16 +640,16 @@ class Narration:
             label = f"{self._labels[arm]} · scoring"
             level = role_level("fitness", walking.rows, banded=False)
             said = None if level is None else level.point
-            return _Line("quiet", f"{label} {count}" if count else label, said, round=at, arm=arm)
+            return _Line("quiet", f"{label} {count}" if count else label, said)
         if self._bench is None:
-            return _Line("quiet", f"scoring {count}" if count else "scoring", round=at)
-        # The candidate and the count lead: a ray chip truncates.
-        arm, candidate, who, rows, taken = self._bench
+            return _Line("quiet", f"scoring {count}" if count else "scoring")
+        # The candidate and the count lead: a narrow line truncates.
+        candidate, who, rows, taken = self._bench
         tally = f"final test {scored}/{total or ('?' if rows is None else rows)}"
         taken.append(record.result)
         fitness = role_level("fitness", basis.sheet(taken), banded=False)
         label = f"{candidate} · {tally}" if candidate else tally
-        return _Line("quiet", label, who if fitness is None else f"{who} · {fitness.point} so far", arm=arm)
+        return _Line("quiet", label, who if fitness is None else f"{who} · {fitness.point} so far")
 
     def _lookahead(self, record: SampleStartedRecord) -> _Line | None:
         """The look-ahead a walk runs under, said where it moves."""
@@ -717,7 +675,7 @@ class Narration:
             else "back to sequential"
         )
         axes = lookahead_axes(*window)
-        return _Line("quiet", f"sample look-ahead {axes}", detail, "round", record.round)
+        return _Line("quiet", f"sample look-ahead {axes}", detail, "round")
 
     def _phase(self, record: PhaseRecord) -> _Line | None:
         if isinstance(record.act, InitOpened) and (notes := record.act.warnings):
@@ -735,6 +693,6 @@ class Narration:
             return None
         candidate = view.arm.label or None
         who = "start" if view.subject == "origin" else f"R{view.arm.round} selection"
-        self._bench = _BenchPass(view.arm.key, candidate, who, view.rows, [])
+        self._bench = _BenchPass(candidate, who, view.rows, [])
         label = f"{candidate} · final test" if candidate else "final test"
-        return _Line("quiet", label, f"{who} · {numbered(view.rows, 'test question')}", arm=view.arm.key)
+        return _Line("quiet", label, f"{who} · {numbered(view.rows, 'test question')}")

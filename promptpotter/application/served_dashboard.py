@@ -10,6 +10,7 @@ from promptpotter.application.bench.line import refuse_verify
 from promptpotter.application.jobs.launcher.admission import admissions, launch_ask
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved, rounds_closed
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
+from promptpotter.domain.arms import label_said
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -26,6 +27,7 @@ from promptpotter.domain.hierarchy import Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
 from promptpotter.domain.paired_reading import ArmName, Estimate
+from promptpotter.domain.pass_kinds import individual_cells
 from promptpotter.domain.phases import (
     PRODUCER_STATE_INFO,
     RUN_PHASE_INFO,
@@ -36,7 +38,10 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.provider import Flight
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
+from promptpotter.domain.round_ending import level_label
+from promptpotter.domain.round_steps import RoundStep, steps_of
 from promptpotter.domain.said import Said
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
@@ -49,7 +54,7 @@ from promptpotter.domain.spend import (
     Spend,
     SpendCount,
 )
-from promptpotter.domain.spend_rows import BilledSpend, MeteredSpend
+from promptpotter.domain.spend_rows import BilledSpend, MeteredSpend, SpendRow
 from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
 from promptpotter.infrastructure.llm.spend_book import spend_counts
@@ -59,7 +64,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.errors import OperatorInputError, PotterError
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.worded import Worded
 
 
@@ -218,15 +223,6 @@ def sample_walk(taken: list[int], out: list[int]) -> SampleWalk:
     return SampleWalk(ids=ids, cursor=cursor, places=[walk_place(at, cursor) for at in range(len(ids))])
 
 
-class Compared(StrictModel):
-    """The samples every overlap level is read on: of the picked ones, those the origin and the winner of each round
-    whose draw they touch all answered."""
-
-    positions: list[int]
-    left_out: list[int] = Field(description="The picked samples one of them did not answer.")
-    said: Said | None = Field(description="That a pick leaves nothing to compare on; null otherwise.")
-
-
 class ServedDashboard(DashboardFacts):
     """A cycle's dashboard as SERVED: the fold's facts and what only the serving seam can say, all required."""
 
@@ -252,7 +248,14 @@ class ServedDashboard(DashboardFacts):
     stop: StopReading | None = Field(
         description="Why the cycle reads `pausing`, `paused` or `terminal`; null otherwise."
     )
-    compared: Compared | None = Field(description="Null with no sample picked.")
+    picked_apart: Said | None = Field(
+        description="That the winners' `overlap` levels are read on different ones of the picked samples; null where "
+        "on the same, or with none picked."
+    )
+    shared: list[int] = Field(description="The samples the origin and every round's winner were all asked.")
+    level_label: str | None = Field(
+        description="What an arm's level is called, as the table says it; null before one is graded."
+    )
     bench_line_n: int | None = Field(description="What each final test asks; null where none ran or they differ.")
     lookahead: SampleLookahead
     spend_metered: MeteredSpend = Field(
@@ -277,7 +280,7 @@ class ServedDashboard(DashboardFacts):
     observed: ArmAt | None = Field(description="The arm a surface following the run shows (`_observed`).")
     selected: ArmAt | None = Field(description="The run's pick (`RunStanding.selection`); null before round 0 closes.")
     walk: SampleWalk | None = Field(description="The scoring walk in flight; null with no producer appending.")
-    live_round: int | None = Field(description="The round in flight; null with no producer appending, or once closed.")
+    unfiled_round: int | None = Field(description="The round no file holds: in flight while `live`, else cut short.")
     held_call: Said | None = Field(description="The call holding the walk and for how long (`held_call`).")
     said: Said | None = Field(description="The run's pinned line (`run_said`); null where nothing needs the operator.")
 
@@ -318,32 +321,38 @@ def arms_at(stores: Stores, hop: CycleHop) -> Callable[[ArmName], ArmAt]:
     return at
 
 
+def _winners(state: LiveDashboard) -> set[str]:
+    return {c.reading.arm.key for c in state.line if c.reading.election.selected}
+
+
+def _shared(stores: Stores, seat: CampaignCycle, state: LiveDashboard) -> list[int]:
+    """Off the addresses alone, so a read pays no grading for it."""
+    walks = line_walks(stores.campaigns.cycle_dir(seat.hop))
+    asked = [{cell.key for cell in individual_cells(walks.get(key, ()), RoleScope.REPORT)} for key in _winners(state)]
+    slots = cycle_bank(stores, seat.hop).position_of
+    return sorted(slots[key] for key in set[str]().union(*asked).intersection(*asked) if key in slots)
+
+
 def _on_pick(
     stores: Stores, seat: CampaignCycle, state: LiveDashboard, picked: frozenset[int]
-) -> tuple[Compared, Callable[[ArmName], Estimate | None]]:
-    """What *picked* compares on, and an arm's rate there, over every pass its line files on it."""
-    walks = line_walks(stores.campaigns.cycle_dir(seat.hop))
-    cells = LineCells(stores, walks, resolved(stores, seat).evaluator)
-    touched = {0, *(r.round for r in state.rounds if picked.intersection(r.measured))}
-    winners = {c.reading.arm.key for c in state.line if c.reading.election.selected and c.reading.arm.round in touched}
-    answered = [cells.sheet(key).column("fitness").keys() for key in winners]
-    slots = cycle_bank(stores, seat.hop).position_of
-    shared = {
-        key: at for key, at in slots.items() if at in picked and answered and all(key in held for held in answered)
-    }
-    positions = sorted(shared.values())
+) -> tuple[Said | None, Callable[[ArmName], Estimate | None]]:
+    """`ServedDashboard.picked_apart`, and an arm's level on those of *picked* it answered, over every pass its line
+    files on them."""
+    cells = LineCells(stores, line_walks(stores.campaigns.cycle_dir(seat.hop)), resolved(stores, seat).evaluator)
+    asked = {key for key, at in cycle_bank(stores, seat.hop).position_of.items() if at in picked}
+
+    def answered(arm_key: str) -> CellSheet:
+        return cells.sheet(arm_key).where(lambda cell: cell.key in asked)
+
+    read_on = {frozenset(answered(key).column("fitness")) for key in _winners(state)} - {frozenset()}
     said = Said(
-        key="none_shared",
+        key="picked_apart",
         tone="attention",
-        label="The origin and these rounds' winners share none of the picked samples.",
+        label="These bars stand on different questions: each on the picked ones its prompt answered.",
+        detail="So two bars differ by their questions too, not by their prompts alone. Picking one round's questions "
+        "sets the prompts that met in it side by side.",
     )
-
-    def rate(arm: ArmName) -> Estimate | None:
-        sheet = cells.sheet(arm.key).where(lambda cell: cell.key in shared)
-        return role_level("fitness", sheet, banded=False) if len(sheet.scoreable) == len(shared) else None
-
-    left_out = sorted(picked.difference(positions))
-    return Compared(positions=positions, left_out=left_out, said=None if shared else said), rate
+    return said if len(read_on) > 1 else None, lambda arm: role_level("fitness", answered(arm.key))
 
 
 def _purse(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
@@ -527,18 +536,20 @@ def _verifies(
             label="Verify",
             doing="Verifying…",
             running=by is not None,
-            refusal=refused or unread or (None if most else "Every search cell is already measured."),
-            costs=f"At most {most} cells, {costs}.",
-            stops=None if by is None else Act.cancels(by, "Stop at the next cell; what it measured is read and kept."),
-            says="Which cells a verify picks, and how many",
+            refusal=refused or unread or (None if most else "Every training question is already measured."),
+            costs=f"At most {most} questions, {costs}.",
+            stops=None if by is None else Act.cancels(by, "Stop at the next question; what it measured is kept."),
+            title=f"Verify {arm.label}",
+            says="Asks it training questions no round measured it on, which tells whether its level holds.",
+            button="Verify",
             asks=[
-                Asked(field="strategy", label="Fresh cells picked", value="random", options=picks),
+                Asked(field="strategy", label="Fresh questions picked", value="random", options=picks),
                 Asked(
                     field="samples",
-                    label="cells",
+                    label="questions",
                     value="",
                     placeholder=str(most),
-                    note="is no count of cells: give a whole number in the options, or leave it blank.",
+                    note="is no count of questions: give a whole number, or leave it blank for all of them.",
                     counts=True,
                 ),
             ],
@@ -551,7 +562,7 @@ def served_dashboard(
     stores: Stores, hop: CycleHop, *, series: str | None = None, samples: frozenset[int] | None = None
 ) -> ServedDashboard | WarmingDashboard:
     """``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`), which is not re-sent;
-    ``samples`` are the picked ones the line is compared on (`Compared`)."""
+    ``samples`` are the picked ones each arm is read on besides its own (`Candidate.overlap`)."""
     seat = stores.campaigns.campaign_cycle(hop)
     campaign = seat.campaign
     # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
@@ -568,7 +579,7 @@ def served_dashboard(
         )
     folded = stores.campaigns.run_limits(seat)
     assert folded is not None, "a folded state stands on its wiring"
-    compared, rate_of = _on_pick(stores, seat, state, samples) if samples else (None, lambda _: None)
+    picked_apart, level_of = _on_pick(stores, seat, state, samples) if samples else (None, lambda _: None)
     # The cycle's money lines, its L4 inner runs' included.
     spend = stores.campaigns.spend(hop, LEDGER_SPEND)
     limits = next_launch_limits(stores, seat, cycle_config(stores, seat).config, run, folded)
@@ -599,15 +610,15 @@ def served_dashboard(
     unfiled = state.unfiled()
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the log's
     # where each closed, each closed arm's sends, the checks a closed arm carries (an orphaned one among them), each
-    # closed round's bill, which a late bill on the account's book and an inner run's ledger move, the samples the line
-    # compares on, why no arm of it is verified now, else what the ceiling leaves one, and which command verifies which.
+    # closed round's bill, which a late bill on the account's book and an inner run's ledger move, the picked
+    # samples, why no arm of it is verified now, else what the ceiling leaves one, and which command verifies which.
     stamp = stable_hash(
         [
             state.closed_at,
             [row.unreplayed for row in state.line if row.reading.arm.round != unfiled],
             [filed_dump(check) for check in checks],
             [None if (bill := spend.by_round.get(r.round)) is None else str(bill.by_kind) for r in state.rounds],
-            None if compared is None else compared.positions,
+            sorted(samples or ()),
             shut,
             left,
             sorted(acting.items()),
@@ -631,7 +642,12 @@ def served_dashboard(
         if skipped is not None and arm.key == skipped.key:
             says = "Accept the partial score, keep running; marks it hands-on"
             acts.append(
-                Act(kind=CommandKind.SKIP_SEARCHPOINT, sends=acts[0].sends, label=f"Skip {arm.label}", says=says)
+                Act(
+                    kind=CommandKind.SKIP_SEARCHPOINT,
+                    sends=acts[0].sends,
+                    label=f"Skip {label_said(arm.label)}",
+                    says=says,
+                )
             )
         return Candidate(
             **dict(row),
@@ -640,7 +656,7 @@ def served_dashboard(
             acts=[act for act in acts if act.kind in files],
             bench=checked.get((MeasurementRole.BENCH, arm.key)),
             spend=row.bill(spent, checks),
-            overlap=rate_of(arm) if filed else None,
+            overlap=level_of(arm) if filed else None,
         )
 
     # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
@@ -653,9 +669,26 @@ def served_dashboard(
         spent = spend.by_round.get(n)
         return None if spent is None else BilledSpend.of(spent.where(lambda key: key.arm not in own))
 
+    current = state.current_round
+
+    def steps(n: int) -> list[RoundStep]:
+        spent: Spend[LineKey] = spend.by_round.get(n, Spend())
+
+        def bill(node: str) -> str | None:
+            """``None`` on a step that filed no call: a prompt written by hand cost nobody knows what."""
+            if node == current.measurement_node:
+                own = spent.where(lambda key: key.kind in ("backend", "judge"))
+            else:
+                own = spent.where(lambda key: key.kind == "optimizer" and key.node == node)
+            return SpendRow.of(own).billed_usd_text if own else None
+
+        ran = steps_of(standing.at(n).spans, live=live)
+        return [step.model_copy(update={"billed_usd_text": bill(step.node)}) for step in ran]
+
+    banked["current_round"] = current.model_copy(update={"steps": steps(current.round)})
     led = {arm.arm.round: at(arm.arm) for arm in on_line if arm.election.leading}
     rounds = [
-        r.model_copy(update={"remainder": remainder(r.round), "leading": led.get(r.round)})
+        r.model_copy(update={"remainder": remainder(r.round), "leading": led.get(r.round), "steps": steps(r.round)})
         for r in (() if elided else state.rounds)
     ]
     closes = state.run_standing
@@ -672,7 +705,9 @@ def served_dashboard(
         producer=run.producer,
         admission=admission,
         stop=run.stop,
-        compared=compared,
+        picked_apart=picked_apart,
+        shared=_shared(stores, seat, state),
+        level_label=next((level_label(own.fitness.unit) for c in on_line if (own := c.own) and own.fitness), None),
         bench_line_n=benched.pop() if len(benched) == 1 else None,
         lookahead=_lookahead(state, flight, book.lookahead(subject), run=run),
         spend_metered=MeteredSpend.of(spend.spend, meter),
@@ -703,7 +738,7 @@ def served_dashboard(
         observed=None if observed is None else at(observed),
         selected=None if selected is None else at(selected),
         walk=_walk(state, live=live),
-        live_round=unfiled if live else None,
+        unfiled_round=unfiled,
         held_call=held_call(run.producer, state.waiting_on if live else None),
         said=run_said(state.error, run, state.rounds[-1].health if state.rounds else None, producer_row(run.producer)),
     )

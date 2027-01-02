@@ -7,17 +7,14 @@
   min-width: 0;
 }
 
-.sep {
-  width: 1px;
-  align-self: stretch;
-  margin: 2px 3px;
-  background: var(--color-border);
-  flex: 0 0 auto;
+/* Takes the room left, and none of its own; what it pushes keeps the far edge on a line of its own. */
+.spacer {
+  flex: 1 1 0;
+  margin-inline-start: calc(-1 * var(--space-6));
 }
 
-.spacer {
-  flex: 1 1 auto;
-  min-width: 8px;
+.spacer + * {
+  margin-inline-start: auto;
 }
 
 /* The fold's one switch: its column (`.main`, `.view`) at the phone breakpoint (640px), so a
@@ -46,9 +43,5 @@
   align-items: center;
   gap: var(--space-6);
   padding: var(--space-4) var(--space-8);
-}
-
-.folded + * {
-  border-top: 0.5px solid var(--color-border);
 }
 }

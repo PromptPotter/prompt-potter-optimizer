@@ -1,16 +1,18 @@
-/* The views stacked in a page that grows with them (`components/boxes/Boxes.tsx`). Every rule hangs on `.boxes`,
-   so none reaches the shell's row of columns. The host sizes the frame to this page, so no height in the flow
-   reads the frame's: it would feed on itself. */
-.boxes{--rows-h:480px;--box-scroll-max:none;--chart-h:220px;display:flex;flex-direction:column;gap:var(--space-8);min-width:0;padding:var(--space-8)}
+/* One column of boxes, each as tall as what it reads (`ui/BoxPage.tsx`): a phone's page, and a host's, which grows
+   with it. */
+.stacked{--rows-h:480px;--box-scroll-max:none}
+.stacked .view{flex:none;border:0.5px solid var(--color-border);border-radius:var(--border-radius-md)}
+/* A box off the reader's screen draws nothing and keeps the room it took. */
+.stacked .view[data-off]{min-height:var(--held-h,320px)}
+.stacked .view .content{scrollbar-gutter:auto}
+/* A list of rows alone keeps a scroller, since a long one draws its window. */
+.stacked .view[data-reading="rows"]{--box-scroll-max:var(--rows-h)}
+.stacked .view [style*="vh"]{max-height:var(--rows-h)!important}
+.stacked .tree-pane{max-height:var(--rows-h)}
+.stacked :is(.family-cladogram-viewport,.cell-pre){max-height:none}
+/* A host's page (`components/boxes/Boxes.tsx`). The host sizes the frame to it, so no height in the flow reads the
+   frame's: it would feed on itself. */
+.boxes{--chart-h:220px;display:flex;flex-direction:column;gap:var(--space-8);min-width:0;padding:var(--space-8)}
+.boxes > .stacked{flex:none;padding:0;overflow:visible}
 /* The host fixed the frame's height, so a list of rows may fill it. */
-.boxes.framed{--rows-h:max(480px,80dvh)}
-.boxes .views{flex:none;flex-direction:column;gap:var(--space-8);min-height:0;margin:0;overflow:visible;scroll-snap-type:none}
-.boxes .view{--pane-row:auto;flex:none;border:0.5px solid var(--color-border);border-radius:var(--border-radius-md)}
-/* A view off the reader's screen draws nothing and keeps the room it took (`Views.tsx::useOnScreen`). */
-.boxes .view[data-off]{min-height:var(--held-h,320px)}
-.boxes .view .content{scrollbar-gutter:auto}
-/* A view is as tall as what it reads. A list of rows alone keeps a scroller, since a long one draws its window. */
-.boxes .view[data-reading="rows"]{--box-scroll-max:var(--rows-h)}
-.boxes .view [style*="vh"]{max-height:var(--rows-h)!important}
-.boxes .tree-pane{max-height:var(--rows-h)}
-.boxes :is(.family-cladogram-viewport,.rsv-groups,.opt-detail-col-body,.opt-detail-reasoning,.opt-detail-pre,.cell-pre){max-height:none}
+.boxes.framed > .stacked{--rows-h:max(480px,80dvh)}

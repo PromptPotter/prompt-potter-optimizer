@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { setViewState, useViewState } from "@/lib/state/view-state";
-import { setViewKeys } from "@/lib/state/workspace";
+import { useChart } from "@/lib/state/chart";
+import { setChart } from "@/lib/state/arrangement";
 
 interface CampaignForest {
   expanded: ReadonlySet<string>;
@@ -15,6 +16,7 @@ export function useCampaignForest(): CampaignForest {
   const drawnOn = useViewedLineage().tree?.address ?? null;
   const expandedLanes = useViewState(drawnOn, "expandedLanes");
   const expandedForLane = useViewState(drawnOn, "expandedForLane");
+  const { id } = useChart();
   const viewedLaneKey = useViewedCycle()?.address ?? null;
   // The viewed lane opens once per visit; the latch keeps a manual collapse from being undone.
   const opening = viewedLaneKey !== null && viewedLaneKey !== expandedForLane ? viewedLaneKey : null;
@@ -39,10 +41,10 @@ export function useCampaignForest(): CampaignForest {
   // Takes a LANE KEY (a cycle address); a raw cycle id silently never matches the layout.
   const revealLane = useCallback(
     (cycleKey: string) => {
-      setViewKeys({ treeFreed: true });
+      setChart(id, { freed: true });
       setViewState(drawnOn, { expandedLanes: [...new Set(expanded).add(cycleKey)] });
     },
-    [expanded, drawnOn],
+    [expanded, drawnOn, id],
   );
 
   return { expanded, onLaneActivate, revealLane };

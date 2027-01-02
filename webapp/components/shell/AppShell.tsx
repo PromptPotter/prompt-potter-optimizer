@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
-import { useViews } from "@/lib/state/workspace";
+import { useChosen, usePage } from "@/lib/state/workspace";
+import { leftShare } from "@/lib/boxes";
+import { useBoxes } from "@/lib/state/arrangement";
 import { SIDEBAR_WIDTH, setDevice, useDevice } from "@/lib/state/view-state";
 import { cx } from "@/lib/cx";
 import { VendorSprite } from "@/components/ui";
@@ -10,13 +12,17 @@ import { IngestFlowProvider } from "@/lib/state/ingest-flow";
 import { CriticalAlertBanner } from "@/components/shell/CriticalAlertBanner";
 import { RemoteControl } from "@/components/shell/remote/RemoteControl";
 import { RunMasthead } from "@/components/shell/masthead/RunMasthead";
-import { DockedViews } from "@/components/shell/DockedViews";
+import { Pages, Panel } from "@/components/shell/Pages";
 
 export function AppShell() {
-  const views = useViews();
+  const page = usePage();
   const sidebarCollapsed = useDevice("sidebarCollapsed");
   // Applied inline only while expanded, so the collapsed rail's class rule still wins.
   const sidebarWidth = useDevice("sidebarWidth");
+  const left = leftShare(useBoxes());
+  const panelWidth = useDevice("panelWidth");
+  const chosen = useChosen();
+  const reads = chosen !== null && (page.id === "chat" || page.id === "campaign");
 
   return (
     <IngestFlowProvider>
@@ -24,12 +30,15 @@ export function AppShell() {
       className={cx(
         "shell",
         sidebarCollapsed && "sidebar-collapsed",
-        views.at(-1)?.family === "campaigns" && "mobile-list",
+        page.id === "campaigns" && "mobile-list",
+        page.id === "campaign" && "has-columns",
       )}
       style={
-        sidebarCollapsed
-          ? undefined
-          : ({ "--sidebar-width": `${sidebarWidth}px` } as CSSProperties)
+        {
+          ...(!sidebarCollapsed && { "--sidebar-width": `${sidebarWidth}px` }),
+          ...(panelWidth !== null && { "--panel-width": `${panelWidth}px` }),
+          "--left-share": left,
+        } as CSSProperties
       }
     >
       <a className="skip-link" href="#main-content">
@@ -51,8 +60,9 @@ export function AppShell() {
       <main className="main" id="main-content" tabIndex={-1}>
         <RunMasthead />
         <CriticalAlertBanner />
-        <DockedViews />
+        <Pages />
       </main>
+      {reads && <Panel thing={chosen} />}
       <RemoteControl />
       <VendorSprite />
     </div>

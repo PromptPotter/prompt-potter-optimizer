@@ -1,20 +1,19 @@
 import { useCallback, useMemo } from "react";
-import { samePin, type Pin } from "@/lib/address";
+import { cycleIn, pinText, samePin, type Pin } from "@/lib/address";
 import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/campaign-reads";
-import type { Evidence, PairwiseComparison, SubjectReading } from "@/lib/api/types";
-import { candidateAt, originAt, originOf } from "@/lib/derivations";
+import type { Evidence, HierarchyEntry } from "@/lib/api/types";
+import { candidateAt, candidatesAt, cycleAt, originAt, originOf } from "@/lib/derivations";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/dashboard";
-import { usePins, useViewed } from "@/lib/state/workspace";
+import { useChosen, usePick, usePins, useViewed } from "@/lib/state/workspace";
 import { useRegistry } from "./useRegistry";
-import { seriesVar } from "@/lib/theme";
+import { QUIET_INK, candidateInk } from "@/lib/theme";
 import { useEvidence, type EvidenceAsk } from "./useEvidence";
-import { useObserveSubject } from "./useObserveSubject";
-import { failureOf, readyData, shownData, useRead } from "./useRead";
+import { usePoint } from "./usePoint";
+import { failureOf, shownData, useRead } from "./useRead";
 import type { ReadFailure, ReadResult } from "@/lib/read-cache";
 
-// One subject Leader reads: the origin, the point, or a pin the operator holds beside them. Its ink
-// is its place in the roster, the one the bars, the Forest and the evidence charts paint it in.
+// One subject read beside the others: the origin, the best, the chosen candidate, a pin the operator holds beside them,
+// or, asked for every one, a candidate of the run.
 export interface RosterEntry {
   pin: Pin;
   // As the listing, the viewed tree or its own entry names it, so it reads before its values do; null where none does.
@@ -23,89 +22,100 @@ export interface RosterEntry {
   subject: string | null;
   refused: string | null;
   ink: string;
+  // It stands there whatever is chosen or pinned.
+  leads: boolean;
   pinned: boolean;
 }
 
+// The colour of the candidate at an address, wherever one is drawn.
+export type InkOf = (address: string) => string;
+
 export interface LeaderEvidence {
-  origin: SubjectReading | null;
-  // Null while the point IS the origin, or the tree has not placed it yet.
-  shown: SubjectReading | null;
-  vsOrigin: PairwiseComparison | null;
   read: ReadResult<Evidence>;
   // The read's refusal of the ask's expression or mask, said where it was typed.
   invalid: ReadFailure | null;
-  // ORIGIN first, then the point, then every pin not already one of them, in pin order.
+  // ORIGIN first, then the best, the chosen candidate or every one, and every pin not already one of them, in pin order.
   roster: readonly RosterEntry[];
 }
 
-const bare = (address: string): Pin => ({ address, lens: null, samples: null });
+const bare = (address: string): Pin => ({ address, samples: null });
 
-// The roster Leader reads, [origin, point, …pins], for the candidate at `point` (null: the origin alone).
-export function useLeaderRoster(point: string | null) {
-  const viewed = useViewed();
-  const viewedCycle = viewed?.address ?? null;
+// THE one owner of the colours: the start, the best, each other candidate the run kept, each pin, then the chosen one,
+// whose colour so moves no other's.
+function inksOf(start: string | null, best: string | null, kept: readonly string[], pins: readonly Pin[], chosen: string | null): ReadonlyMap<string, string> {
+  const own = [start, best, ...kept, ...pins.map(pinText), chosen].filter((at) => at !== null);
+  return new Map([...new Set(own)].map((at, i) => [at, candidateInk(i)]));
+}
+
+// The start, the best, the chosen candidate or `every` one, and the pins, in any state one is in; before its start is a
+// candidate the run stands there for it. Another run's candidates wear their column's colour, any other the quiet one.
+export function useLeaderRoster(every = false) {
+  const pick = usePick();
+  const { arm } = usePoint();
+  // A chosen round stands for the candidate the page reads it by.
+  const ofRound = useChosen()?.kind === "round" ? (arm?.address ?? null) : null;
+  const point = pick ?? ofRound;
+  const viewed = useViewed()?.address ?? null;
   const { index, treeRead } = useViewedLineage();
-  const { dash } = useViewedDashboard();
   const { byAddress: lines } = useRegistry();
   const pins = usePins();
-  const landed = dash !== null;
   const subjectAt = useCallback((at: string) => servedSubject(lines.get(at)) ?? servedSubject(index.byAddress.get(at)), [lines, index]);
   // The viewed tree lands first: most pins are its own.
   const unheld = treeRead.status === "loading" ? [] : [...new Set(pins.map((p) => p.address))].filter((at) => subjectAt(at) === null);
   const pinned = shownData(useRead(unheld.length > 0 ? pinnedRead(unheld) : null));
   return useMemo(() => {
-    const placed = candidateAt(index, point);
-    // A refused proposal measured no individual: there is no point to read beside the origin.
-    const shown = placed?.facts.reading.end === "invalid" ? null : placed;
-    const origin = !landed ? null : point === null ? originAt(index, viewedCycle) : originOf(index, shown);
-    const lead = origin ? (shown && shown.address !== origin.address ? [bare(origin.address), bare(shown.address)] : [bare(origin.address)]) : [];
-    const held = [...lead, ...pins.filter((p) => !lead.some((l) => samePin(l, p)))];
-    const roster = held.map((pin, i): RosterEntry => {
+    const run = cycleAt(index, viewed);
+    const own = candidatesAt(index, viewed);
+    const shown = candidateAt(index, point);
+    const origin = shown === null ? originAt(index, viewed) : originOf(index, shown);
+    const best = candidateAt(index, run?.facts.deep?.best ?? null);
+    const named: readonly (HierarchyEntry | null)[] = [origin ?? run, best, ...(every ? own : [shown])];
+    const held = [...named.flatMap((e) => (e ? [bare(e.address)] : [])), ...pins];
+    const inks = inksOf(origin?.address ?? null, best?.address ?? null, own.filter((c) => c.facts.selected).map((c) => c.address), pins, shown?.address ?? null);
+    const leads = new Set([origin ?? run, best].map((e) => e?.address));
+    const roster = held.flatMap((pin, i): RosterEntry[] => {
+      if (held.findIndex((p) => samePin(p, pin)) < i) return [];
       const read = pinned?.get(pin.address);
       const entry = lines.get(pin.address) ?? index.byAddress.get(pin.address);
       const subject = subjectAt(pin.address) ?? read?.subject ?? null;
-      return {
-        pin,
-        label: entry && "label" in entry ? entry.label : (read?.label ?? null),
-        subject: subject && pinSubject(subject, pin),
-        refused: subject === null ? (read?.refused ?? null) : null,
-        ink: seriesVar(i),
-        pinned: pins.some((p) => samePin(p, pin)),
-      };
+      return [
+        {
+          pin,
+          label: pin.address === viewed && origin === null ? "Start" : entry && "label" in entry ? entry.label : (read?.label ?? null),
+          subject: subject && pinSubject(subject, pin),
+          refused: subject === null ? (read?.refused ?? null) : null,
+          ink: inks.get(pinText(pin)) ?? QUIET_INK,
+          leads: leads.has(pin.address),
+          pinned: pins.some((p) => samePin(p, pin)),
+        },
+      ];
     });
-    return { roster, lead: lead.length, attached: dash?.producer.attached === true };
-  }, [index, lines, viewedCycle, landed, point, pins, subjectAt, pinned, dash?.producer.attached]);
+    const column = (address: string) =>
+      index.byAddress.has(address) ? undefined : roster.find((r) => r.subject !== null && cycleIn(r.subject) === cycleIn(address));
+    const inkOf: InkOf = (address) => inks.get(address) ?? column(address)?.ink ?? QUIET_INK;
+    return {
+      roster,
+      inkOf,
+      origin: roster.find((r) => r.pin.address === origin?.address)?.subject ?? undefined,
+      attached: run?.state.attached === true,
+    };
+  }, [index, lines, viewed, point, every, pins, subjectAt, pinned]);
 }
 
-// The pins Leader reads, each in its roster ink: the marks the bars and the Forest paint.
+// The pins, each in its roster ink: the marks the bars and the Forest paint.
 export function usePinMarks(): readonly { address: string; ink: string }[] {
-  const { roster } = useLeaderRoster(useObserveSubject().point?.address ?? null);
+  const { roster } = useLeaderRoster();
   return useMemo(() => roster.filter((r) => r.pinned).map((r) => ({ address: r.pin.address, ink: r.ink })), [roster]);
 }
 
-export function useLeaderEvidence(point: string | null, ask: EvidenceAsk): LeaderEvidence {
-  const { roster, lead, attached } = useLeaderRoster(point);
-  const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
-  // The origin's evaluator grades the read: a pin under another formula reads unread beside it.
-  const originKey = lead > 0 ? (roster[0]?.subject ?? undefined) : undefined;
-  const read = useEvidence(subjects, attached, originKey === undefined ? ask : { ...ask, graded_by: originKey });
-  const evidence = readyData(read);
+const NO_ASK: EvidenceAsk = {};
 
-  const shownKey = lead > 1 ? (roster[1]?.subject ?? undefined) : undefined;
-  const subject = (key: string | undefined) =>
-    key === undefined ? null : (evidence?.subjects.find((s) => s.key === key) ?? null);
-  const vsOrigin =
-    shownKey === undefined
-      ? undefined
-      : evidence?.metric.pairwise.find((p) => p.subject_a === originKey && p.subject_b === shownKey);
-  const origin = subject(originKey);
-  const shown = subject(shownKey);
-  return {
-    origin,
-    shown,
-    vsOrigin: vsOrigin ?? null,
-    read,
-    invalid: failureOf(read)?.kind === "invalid" ? failureOf(read) : null,
-    roster,
-  };
+// Asked only by what draws a pairing: what is known of each subject alone is `subject-facts`, a far cheaper read.
+export function useLeaderEvidence(ask: EvidenceAsk = NO_ASK): LeaderEvidence {
+  const { roster, origin, attached } = useLeaderRoster();
+  // None before its start is a candidate: nothing is there to hold another against.
+  const subjects = useMemo(() => (origin === undefined ? [] : roster.flatMap((r) => r.subject ?? [])), [origin, roster]);
+  // The origin's evaluator grades the read: a run under another formula reads unread beside it.
+  const read = useEvidence(subjects, attached, origin === undefined ? ask : { ...ask, graded_by: origin });
+  return { read, invalid: failureOf(read)?.kind === "invalid" ? failureOf(read) : null, roster };
 }

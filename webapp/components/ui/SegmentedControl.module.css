@@ -1,7 +1,7 @@
 @layer ui {
 .group {
   display: inline-flex;
-  align-items: center;
+  align-items: stretch;
   flex: 0 0 auto;
   border: 0.5px solid var(--color-border);
   border-radius: var(--border-radius-md);
@@ -35,7 +35,7 @@
   padding: var(--space-8) var(--space-14);
 }
 
-.segment:hover:not(:disabled) {
+.segment:hover:not(:disabled, .on) {
   background: var(--color-background-hover);
   color: var(--color-text-primary);
 }

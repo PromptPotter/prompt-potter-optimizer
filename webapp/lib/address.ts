@@ -1,7 +1,10 @@
-// The hash: the viewed subject's hierarchy address as served (`domain/cycle_paths.py::Subject.address`),
-// the open views, then the view keys as `;name=value`. The server validates an address, never this file.
+// The hash: the viewed subject's hierarchy address as served (`domain/cycle_paths.py::Subject.address`), the page, and the
+// one thing chosen on it, a candidate or a round of the subject as the end of its own address; then what the page shows
+// as `;name=value`: never where its boxes stand, which is the reader's own (`lib/state/arrangement.ts`). The server
+// validates an address, never this file.
 
 import { ID_COMPONENT_RE, type CycleHop } from "@/lib/api/types";
+import { FIRST_CHART, WORD_KINDS, type Thing } from "./boxes";
 
 // An id of the browser's own parts of the hash: a draft's, a view's key, an arm's.
 const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
@@ -15,26 +18,14 @@ export function hopAddress({ campaign_id, cycle_id }: Pick<CycleHop, "campaign_i
   return `${above === undefined ? "" : `${above}~`}${campaign_id}::${cycle_id}`;
 }
 
-// A client-side closed set on purpose: no route names a view, and a host is offered some of them (`HOST_VIEWS`). `components/shell/families.tsx` labels each.
-export const FAMILY_IDS = [
-  "chat",
-  "leader",
-  "candidates",
-  "spend",
-  "heatmap",
-  "samples",
-  "optimizer",
-  "node",
-  "files",
-  "account",
-  "campaigns",
-] as const;
-export type FamilyId = (typeof FAMILY_IDS)[number];
+// A client-side closed set on purpose: no route names a page. `campaigns` is a phone's list, the sidebar elsewhere.
+const PAGE_IDS = ["chat", "campaign", "account", "campaigns"] as const;
+export type PageId = (typeof PAGE_IDS)[number];
 
-// One open view family; `key` picks what it shows (a cell's archive answer, a node, an account tab).
-export interface View {
-  family: FamilyId;
-  key: string | null;
+// The one page open; `tab` picks the account's.
+export interface Page {
+  id: PageId;
+  tab: string | null;
 }
 
 // A node id alone is ambiguous: `promptpotter-self`'s TARGET pipeline reuses the OPTIMIZER's node ids.
@@ -45,10 +36,8 @@ export interface SelectedNode {
   scope: NodeScope;
 }
 
-// The `node` view's key: `<scope>.<node id>`.
-export function nodeKey({ scope, id }: SelectedNode): string {
-  return `${scope}.${id}`;
-}
+// A node as the thing chosen, `<scope>.<node id>`, and back.
+export const nodeThing = ({ scope, id }: SelectedNode): Thing => ({ kind: "node", of: `${scope}.${id}` });
 
 export function nodeOfKey(key: string): SelectedNode | null {
   const dot = key.indexOf(".");
@@ -58,76 +47,69 @@ export function nodeOfKey(key: string): SelectedNode | null {
   return (scope === "optimizer" || scope === "target") && id ? { scope, id } : null;
 }
 
+// A point of a run, by its served address: a candidate (`<cycle>/r3/<arm>`, none for the best so far) or a round
+// (`<cycle>/r3`), this one with the step read in it, by the optimizer's node that ran it (`<cycle>/r3/step=<node>`).
+const STEP = "/step=";
+export const BEST: Thing = { kind: "candidate", of: "" };
+export const roundAddress = (cycle: string, round: number): string => `${cycle}/r${round}`;
+export const roundThing = (cycle: string, round: number, step: string | null = null): Thing => ({
+  kind: "round",
+  of: `${roundAddress(cycle, round)}${step === null ? "" : `${STEP}${step}`}`,
+});
+export const stepOf = (of: string): string | null => of.split(STEP)[1] ?? null;
+export const withoutStep = (of: string): string => of.split(STEP)[0]!;
+export const roundOf = (address: string): number => Number(address.split("/")[1]?.slice(1));
+export const cycleIn = (address: string): string => address.split("/")[0]!;
+export const isPoint = (thing: Thing | null): thing is Thing => thing !== null && (thing.kind === "round" || (thing.kind === "candidate" && thing.of !== ""));
+
 // null follows the active run; a check-in's null draft is a fresh one no file or pick has minted. A
 // campaign's served `address` is its LINE, at any depth (`[<chain>~]<campaign>`): its leaf is the
-// served `facts.live_cycle` on every render, so a fork moves it; a `cycle` is the address a person chose,
-// a `pick` the served address of a candidate on it.
+// served `facts.live_cycle` on every render, so a fork moves it; a `cycle` is the address a person chose.
 export type ViewedSubject =
-  | { cycle: string; pick?: string | null; at?: number | null }
+  | { cycle: string }
   | { campaign: string }
   | { draftId: string | null }
   | null;
 
-// What rides beside the subject on the viewed leaf; a subject switch clears them.
-// The `;observe=` key, in the order its picker offers it. The Leader shows the leader: the pick
-// renders in the inspector alone (`ScoringInspector`).
-export const OBSERVE_STATES = ["best", "latest", "round"] as const;
-export type ObserveState = (typeof OBSERVE_STATES)[number];
-
-export interface ViewKeys {
-  // null follows live; a pick reads its own round.
-  round: number | null;
-  // `null` is no pick (the served set); `[]` is the picker open with nothing selected.
-  samples: number[] | null;
-  // `null` follows `resolveObserveSubject`'s own rule.
-  observe: ObserveState | null;
-  // Minted by `scoring-mask.ts::lensOf` alone; `null` reads under the run's own criterion.
-  lens: string | null;
-  // The lineage tree freed from the bars into its own card (`;tree=freed`).
-  treeFreed: boolean;
-  // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
-  costPerCandidate: boolean;
-  // The cost lane docked under the candidates' bars, on their axis (`;spend=docked`).
-  costDocked: boolean;
-}
-
-export const NO_KEYS: ViewKeys = {
-  round: null,
-  samples: null,
-  observe: null,
-  lens: null,
-  treeFreed: false,
-  costPerCandidate: false,
-  costDocked: false,
-};
-
-// The keys a move within the root campaign keeps: the lens and the arrangement.
-export function campaignKeys({ lens, treeFreed, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
-  return { ...NO_KEYS, lens, treeFreed, costPerCandidate, costDocked };
-}
-
-// The keys a move from the viewed cycle *here* to *to* keeps: another cycle keeps the campaign's keys,
-// cleared where it turns out another campaign's (`workspace.tsx::commit`), and clears the rest; a pick
-// changed on the same cycle reads its own round.
-export function keysAfter(from: Address, here: string | null, to: ViewedSubject): ViewKeys {
-  if (here === null || to === null || "draftId" in to) return NO_KEYS;
-  if (!("cycle" in to) || to.cycle !== here) return campaignKeys(from.keys);
-  const was = from.subject !== null && "cycle" in from.subject ? from.subject.pick : null;
-  return (to.pick ?? null) === (was ?? null) ? from.keys : { ...from.keys, observe: null, round: null };
-}
-
-// One subject read beside the viewed one: a hierarchy address under its own mask, never the viewed lens.
+// One subject read beside the viewed one: a hierarchy address, on a set of questions; null is all it was asked.
 export interface Pin {
   address: string;
+  samples: number[] | null;
+}
+
+export const CHART_ROWS = ["score", "spend", "time", "descent"] as const;
+export type ChartRow = (typeof CHART_ROWS)[number];
+
+// One chart of the page, whole: which rows it draws, and what it is read under. Two charts share nothing.
+export interface Chart {
+  // Its box's `of`.
+  id: number;
+  // At least one, in `CHART_ROWS`' order.
+  rows: readonly ChartRow[];
+  // The spend row's grain: each candidate's own bill, not its round's.
+  perCandidate: boolean;
+  // The descent drawn as the whole campaign's tree, under the chart and not in its row.
+  freed: boolean;
+  // Each round held reads as the one arm its election was read off, for a run of hundreds of rounds.
+  leaders: boolean;
+  // The share of each candidate's answers replayed from the archive, drawn over its score.
+  cached: boolean;
+  // Its formula (minted by `scoring-mask.ts::lensOf` alone) and its questions; null is the run's own.
   lens: string | null;
   samples: number[] | null;
 }
+
+export const chartOf = (id: number): Chart => ({ id, rows: ["score", "descent"], perCandidate: false, freed: false, leaders: false, cached: false, lens: null, samples: null });
+export const FIRST_CHARTS: readonly Chart[] = [chartOf(FIRST_CHART)];
 
 export interface Address {
   subject: ViewedSubject;
-  // Never empty: the order is the order opened, the newest the ones a screen shows.
-  views: readonly View[];
-  keys: ViewKeys;
+  page: Page;
+  // THE one thing a person pressed, which the panel shows: a candidate, a round, a question by the archived answer read
+  // of it, a node, or a reading of the whole run. Null is none.
+  chosen: Thing | null;
+  // Null says none: a fresh page opens its reader's own.
+  charts: readonly Chart[] | null;
   // In roster order; a move of the subject keeps them.
   pins: readonly Pin[];
 }
@@ -135,36 +117,54 @@ export interface Address {
 // A sample set, each id once and ascending: the one form a key, a pin and its evidence subject hold, as the server's.
 export const sampleSet = (ids: readonly number[]): number[] => [...new Set(ids)].sort((a, b) => a - b);
 
-// A pin's text, `<address>[;lens=…][;samples=…]`, in the grammar the address's own mask keys are
-// written in, so one mask is one pin.
-export function pinText({ address, lens, samples }: Pin): string {
-  const segs = [address];
-  if (lens !== null) segs.push(`lens=${encodeURIComponent(lens)}`);
-  if (samples !== null) segs.push(`samples=${sampleSet(samples).join(",")}`);
-  return segs.join(";");
+// A pin's text, `<address>[;samples=…]`, and a chart's, `<id>.<row>…[;<word>]…[;lens=…][;samples=…]` (`CHART_WORDS`):
+// one spelling each, so one text is one pin and one chart.
+const samplesText = (samples: readonly number[] | null): string[] => (samples === null ? [] : [`samples=${sampleSet(samples).join(",")}`]);
+export const pinText = (pin: Pin): string => [pin.address, ...samplesText(pin.samples)].join(";");
+const CHART_WORDS = [
+  ["perCandidate", "each=candidate"],
+  ["freed", "tree=freed"],
+  ["leaders", "bars=leaders"],
+  ["cached", "cached=shown"],
+] as const;
+export const chartText = (chart: Chart): string =>
+  [
+    [chart.id, ...chart.rows].join("."),
+    ...CHART_WORDS.flatMap(([of, word]) => (chart[of] ? [word] : [])),
+    ...(chart.lens === null ? [] : [`lens=${encodeURIComponent(chart.lens)}`]),
+    ...samplesText(chart.samples),
+  ].join(";");
+
+const namedIn = (named: readonly string[], name: string) => named.find((seg) => seg.startsWith(`${name}${KEY_SEP}`))?.slice(name.length + 1);
+function samplesIn(named: readonly string[]): number[] | null {
+  const samples = namedIn(named, "samples");
+  return samples !== undefined && SAMPLES_RE.test(samples) ? samplesOf(samples) : null;
 }
 
-// A pin's text back to its pin; null where it is no hierarchy address under a mask.
+// A text back to what it spells; null where it is not that one spelling.
 function parsePin(text: string): Pin | null {
   const [address = "", ...named] = text.split(";");
   const segs = address.split("/");
-  const subject = takeSubject(segs);
-  if (!subject || "draftId" in subject || segs.length > 0) return null;
-  const pin: Pin = { address, lens: null, samples: null };
-  for (const seg of named) {
-    const eq = seg.indexOf(KEY_SEP);
-    const [name, value] = [seg.slice(0, eq), seg.slice(eq + 1)];
-    if (name === "lens" && value) pin.lens = decoded(value);
-    else if (name === "samples" && SAMPLES_RE.test(value)) pin.samples = samplesOf(value);
-  }
-  // Only the canonical spelling reads: each key once, the lens first, nothing else.
+  const taken = takeSubject(segs);
+  if (!taken?.subject || "draftId" in taken.subject || segs.length > 0) return null;
+  const pin = { address, samples: samplesIn(named) };
   return pinText(pin) === text ? pin : null;
+}
+
+export function parseChart(text: string): Chart | null {
+  const [head = "", ...named] = text.split(";");
+  const [id, ...drawn] = head.split(".");
+  const rows = CHART_ROWS.filter((row) => drawn.includes(row));
+  const words = Object.fromEntries(CHART_WORDS.map(([of, word]) => [of, named.includes(word)]));
+  const chart = { ...chartOf(Number(id)), rows, ...words, lens: decoded(namedIn(named, "lens") ?? "") || null, samples: samplesIn(named) };
+  return rows.length > 0 && chart.id > 0 && chartText(chart) === text ? chart : null;
 }
 
 export const samePin = (a: Pin, b: Pin): boolean => pinText(a) === pinText(b);
 
-// Why a hash opens nothing: a link in the grammar before this one (`#/c/{campaign}/{cycle}…`),
-// or one in no grammar this version reads.
+export const sameCharts = (a: readonly Chart[], b: readonly Chart[]): boolean => a.map(chartText).join("~") === b.map(chartText).join("~");
+
+// Why a hash opens nothing: a link in a grammar before this one, or one in no grammar this version reads.
 export type AddressRefusal = "retired" | "malformed";
 
 export interface RefusedAddress {
@@ -172,62 +172,50 @@ export interface RefusedAddress {
 }
 
 const MALFORMED: RefusedAddress = { refused: "malformed" };
-// The cycle segment of the grammar before the hierarchy's.
-const RETIRED_CYCLE_SEG = "c";
-// The view Leader absorbed: its old links refuse, never open Leader.
-const RETIRED_FAMILY = "compare";
+// The words only the grammars before this one wrote: a cycle's segment, the views and the keys of a page of views.
+const RETIRED = new Set(["c", "compare", "leader", "round", "observe", "lens", "samples", "cost", "tree", "spend", "at"]);
 const DRAFT_SEG = "d";
 const NEW_SEG = "new";
 const KEY_SEP = "=";
 
-export const DEFAULT_VIEWS: readonly View[] = [{ family: "chat", key: null }];
-
-export function withViews(views: readonly View[]): readonly View[] {
-  return views.length > 0 ? views : DEFAULT_VIEWS;
-}
+export const CHAT: Page = { id: "chat", tab: null };
+// A page that follows the active run.
+export const FOLLOWING: Address = { subject: null, page: CHAT, chosen: null, charts: null, pins: [] };
 
 // `workspace.tsx` writes this address as no hash at all.
 export const EMPTY_ADDRESS = "#/";
 
-export function formatAddress({ subject, views, keys, pins }: Address): string {
+export function formatAddress({ subject, page, chosen, charts, pins }: Address): string {
   const segs: string[] = [];
   const named: string[] = [];
+  const own = isPoint(chosen) && subject !== null && "cycle" in subject && cycleIn(chosen.of) === subject.cycle;
   if (subject !== null && "draftId" in subject) {
     segs.push(...(subject.draftId === null ? [NEW_SEG] : [DRAFT_SEG, subject.draftId]));
   } else if (subject !== null && "campaign" in subject) {
     segs.push(subject.campaign);
   } else if (subject !== null) {
-    segs.push(subject.pick ?? subject.cycle);
-    if (subject.at != null) named.push(`at=${subject.at}`);
+    segs.push(own ? chosen.of : subject.cycle);
   }
-  // The default view is omitted, so the common address stays short.
-  const bare = views.length === 1 && views[0]!.family === "chat" && views[0]!.key === null;
-  if (!bare) for (const v of views) segs.push(v.key === null ? v.family : `${v.family}${KEY_SEP}${v.key}`);
-  if (keys.round !== null) named.push(`round=${keys.round}`);
-  if (keys.samples !== null) named.push(`samples=${keys.samples.join(",")}`);
-  if (keys.observe !== null) named.push(`observe=${keys.observe}`);
+  // What a page opens with is omitted, so the common address stays short.
+  if (page.id !== "chat") segs.push(page.tab === null ? page.id : `${page.id}${KEY_SEP}${page.tab}`);
+  if (chosen !== null && !own) segs.push(chosen.of ? `${chosen.kind}${KEY_SEP}${encodeURIComponent(chosen.of)}` : chosen.kind);
   // A formula may hold `;` or `/`.
-  if (keys.lens !== null) named.push(`lens=${encodeURIComponent(keys.lens)}`);
-  if (keys.treeFreed) named.push("tree=freed");
-  if (keys.costPerCandidate) named.push("cost=candidate");
-  if (keys.costDocked) named.push("spend=docked");
+  for (const chart of charts ?? []) named.push(`chart=${encodeURIComponent(chartText(chart))}`);
   for (const pin of pins) named.push(`pin=${encodeURIComponent(pinText(pin))}`);
   return `#/${[segs.join("/"), ...named].join(";")}`;
 }
 
-function isFamily(s: string): s is FamilyId {
-  return (FAMILY_IDS as readonly string[]).includes(s);
+// Two hashes on one place: what stands before the first `;`, the subject, the page and the thing chosen.
+export const samePlace = (a: string, b: string | null): boolean => a.split(";")[0] === b?.split(";")[0];
+
+const isPage = (s: string): s is PageId => (PAGE_IDS as readonly string[]).includes(s);
+
+function parsePage(seg: string): Page | null {
+  const [id = "", tab, extra] = seg.split(KEY_SEP);
+  if (!isPage(id) || extra !== undefined || (tab !== undefined && !validIdComponent(tab))) return null;
+  return { id, tab: tab ?? null };
 }
 
-function parseView(seg: string): View | null {
-  const [family, key, extra] = seg.split(KEY_SEP);
-  if (family === undefined || !isFamily(family) || extra !== undefined) return null;
-  if (key === undefined) return { family, key: null };
-  if (family === "node" && !nodeOfKey(key)) return null;
-  return validIdComponent(key) ? { family, key } : null;
-}
-
-const COUNT_RE = /^\d+$/;
 const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
 const samplesOf = (value: string): number[] => sampleSet(value ? value.split(",").map(Number) : []);
 
@@ -240,74 +228,73 @@ function decoded(value: string): string | null {
   }
 }
 
-// Takes the subject's segments off the front of *segs*; undefined is a malformed subject.
-function takeSubject(segs: string[]): ViewedSubject | undefined {
+// A thing that is no point of the viewed cycle: its kind, and which one.
+function parseThing(seg: string): Thing | null {
+  const eq = seg.indexOf(KEY_SEP);
+  const kind = eq < 0 ? seg : seg.slice(0, eq);
+  const of = eq < 0 ? "" : (decoded(seg.slice(eq + 1)) ?? "");
+  if (eq < 0) return WORD_KINDS.find((word) => word === kind) ? { kind: kind as Thing["kind"], of } : kind === BEST.kind ? BEST : null;
+  if (kind === "node") return nodeOfKey(of) && { kind, of };
+  if (kind === "question") return validIdComponent(of) ? { kind, of } : null;
+  const [point, ...junk] = [takeSubject(of.split("/"))?.point, ...of.split("/").slice(3)];
+  return point?.kind === kind && junk.length === 0 ? point : null;
+}
+
+// Takes the subject's segments off the front of *segs*, and the point they end on; undefined is a malformed subject.
+function takeSubject(segs: string[]): { subject: ViewedSubject; point: Thing | null } | undefined {
   const head = segs[0];
   if (head === NEW_SEG) {
     segs.shift();
-    return { draftId: null };
+    return { subject: { draftId: null }, point: null };
   }
   if (head === DRAFT_SEG) {
     const draftId = segs[1];
     segs.splice(0, 2);
-    return draftId !== undefined && validIdComponent(draftId) ? { draftId } : undefined;
+    return draftId !== undefined && validIdComponent(draftId) ? { subject: { draftId }, point: null } : undefined;
   }
-  if (head === undefined || head === RETIRED_FAMILY || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
+  if (head === undefined || parsePage(head) || parseThing(head)) return { subject: null, point: null };
   segs.shift();
-  if (!namesCycle(head)) return { campaign: head };
-  if (!/^r\d+$/.test(segs[0] ?? "")) return { cycle: head, pick: null, at: null };
-  const [round, arm] = segs.splice(0, 2);
-  return arm !== undefined && validIdComponent(arm) ? { cycle: head, pick: `${head}/${round}/${arm}`, at: null } : undefined;
+  if (!namesCycle(head)) return { subject: { campaign: head }, point: null };
+  const subject = { cycle: head };
+  if (!/^r\d+$/.test(segs[0] ?? "")) return { subject, point: null };
+  const round = `${head}/${segs.shift()}`;
+  const next = segs[0];
+  if (next?.startsWith(STEP.slice(1))) {
+    segs.shift();
+    return validIdComponent(stepOf(`/${next}`) ?? "") ? { subject, point: { kind: "round", of: `${round}/${next}` } } : undefined;
+  }
+  // What follows a round is its candidate, unless it is the page.
+  if (next === undefined || parsePage(next)) return { subject, point: { kind: "round", of: round } };
+  segs.shift();
+  return validIdComponent(next) ? { subject, point: { kind: "candidate", of: `${round}/${next}` } } : undefined;
 }
 
 export function parseAddress(hash: string): Address | RefusedAddress {
   const [head = "", ...named] = hash.replace(/^#\/?/, "").split(";");
   const segs = head.split("/").filter(Boolean);
-  if (segs[0] === RETIRED_CYCLE_SEG) return { refused: "retired" };
-  const subject = takeSubject(segs);
-  if (subject === undefined) return MALFORMED;
-  const views: View[] = [];
-  for (const seg of segs) {
-    if (seg === RETIRED_FAMILY) return { refused: "retired" };
-    const view = parseView(seg);
-    // Trailing junk is not ignorable, and one family never shows twice.
-    if (!view || views.some((v) => v.family === view.family)) return MALFORMED;
-    views.push(view);
-  }
+  if ([...segs, ...named].some((seg) => RETIRED.has(seg.split(KEY_SEP)[0]!))) return { refused: "retired" };
+  const taken = takeSubject(segs);
+  if (taken === undefined) return MALFORMED;
+  const { subject, point } = taken;
+  const page = segs[0] === undefined ? null : parsePage(segs[0]);
+  const [thing, ...junk] = page === null ? segs : segs.slice(1);
+  const chosen = thing === undefined ? point : parseThing(thing);
+  // Trailing junk is not ignorable, nor is a second thing.
+  if (junk.length > 0 || (thing !== undefined && (chosen === null || point !== null))) return MALFORMED;
 
-  const keys: ViewKeys = { ...NO_KEYS };
+  const read: Address = { ...FOLLOWING, subject, page: page ?? CHAT, chosen };
   const pins: Pin[] = [];
-  let at: number | null = null;
-  const seen = new Set<string>();
+  const charts: Chart[] = [];
   for (const seg of named) {
     const eq = seg.indexOf(KEY_SEP);
     const name = seg.slice(0, eq);
     const value = seg.slice(eq + 1);
-    // `pin` alone repeats: one segment per pin, in roster order.
-    if (eq < 0 || (seen.has(name) && name !== "pin")) return MALFORMED;
-    seen.add(name);
-    if (name === "pin") {
-      const text = decoded(value);
-      const pin = text === null ? null : parsePin(text);
-      if (pin === null) return MALFORMED;
-      if (!pins.some((p) => samePin(p, pin))) pins.push(pin);
-    } else if (name === "at" && COUNT_RE.test(value) && subject !== null && "cycle" in subject) at = Number(value);
-    else if (name === "round" && COUNT_RE.test(value)) keys.round = Number(value);
-    else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
-    else if (name === "samples" && SAMPLES_RE.test(value)) keys.samples = samplesOf(value);
-    else if (name === "lens" && value) {
-      const lens = decoded(value);
-      if (lens === null) return MALFORMED;
-      keys.lens = lens;
-    } else if (name === "tree" && value === "freed") keys.treeFreed = true;
-    else if (name === "cost" && value === "candidate") keys.costPerCandidate = true;
-    else if (name === "spend" && value === "docked") keys.costDocked = true;
+    const text = decoded(value) ?? "";
+    const pin = name === "pin" ? parsePin(text) : null;
+    const chart = name === "chart" ? parseChart(text) : null;
+    if (pin && !pins.some((p) => samePin(p, pin))) pins.push(pin);
+    else if (chart && !charts.some((c) => c.id === chart.id)) charts.push(chart);
     else return MALFORMED;
   }
-  return {
-    subject: subject !== null && "cycle" in subject ? { ...subject, at } : subject,
-    views: withViews(views),
-    keys,
-    pins,
-  };
+  return { ...read, pins, charts: charts.length > 0 ? charts : null };
 }

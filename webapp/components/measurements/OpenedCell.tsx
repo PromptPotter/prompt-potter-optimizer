@@ -1,18 +1,18 @@
 import { useState } from "react";
-import { read } from "@/lib/api";
 import {
   type Cell,
   type CellRow,
   type CellSpan,
   METERED_FIGURE_WORDS,
+  PREFIX_STATE_TITLES,
   SAMPLE_STATUS_LABELS,
   SPAN_FACT_WORDS,
 } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
 import { fitnessStyle } from "@/lib/derivations";
-import { useRead } from "@/lib/hooks/useRead";
 import { cx } from "@/lib/cx";
-import { CopyButton, ReadState, SegmentedControl } from "@/components/ui";
+import { Part } from "@/components/searchpoint/Part";
+import { FailureLine, SegmentedControl, Term } from "@/components/ui";
 
 export function Fitness({ value, text }: { value: number | null | undefined; text: string | null | undefined }) {
   if (value == null || text == null) return <span className="ms-dim">—</span>;
@@ -93,81 +93,54 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
   );
 }
 
-function CellBody({ cell }: { cell: Cell }) {
+// One answer whole, and folded under it every step it went through and what else was kept of it.
+export function OpenedCell({ cell, by }: { cell: Cell; by: string }) {
   const [spanIdx, setSpanIdx] = useState(0);
   const [tab, setTab] = useState<SpanTab>("input");
   const span = cell.spans[spanIdx];
   return (
-    <div className="cell-body">
-      <div className="cell-summary">
-        <Verdict cell={cell} />
-        {cell.ungraded && <span className="ms-dim">{cell.ungraded}</span>}
-        <span className="ms-dim">{cell.seconds_text ?? PLACEHOLDER}</span>
-        {cell.cached && <span className="cell-tag">replayed</span>}
-        <span className="ms-dim">{cell.role}</span>
-        <CopyButton data={cell} title="Copy this cell as JSON" />
-      </div>
-      <div className="cell-answer">
-        <div>
-          <div className="cell-label">Predicted</div>
-          <pre className="cell-pre">{cell.predicted || PLACEHOLDER}</pre>
-        </div>
-        <div>
-          <div className="cell-label">Ground truth</div>
-          <pre className="cell-pre">{cell.ground_truth_text}</pre>
-        </div>
-      </div>
-      {cell.error && (
-        <div>
-          <div className="cell-label">Error</div>
-          <pre className="cell-pre">{cell.error}</pre>
-        </div>
-      )}
-      <details className="cell-query">
-        <summary className="cell-label">Query</summary>
-        <pre className="cell-pre">{cell.query}</pre>
-      </details>
+    <>
+      <section className="stack-6">
+        <h3 className="text-dim-sm">The whole answer of {by}</h3>
+        {cell.ungraded && <p className="text-dim-sm">{cell.ungraded}</p>}
+        {cell.error ? <FailureLine failure={{ message: cell.error }} /> : <pre className="cell-pre">{cell.predicted || PLACEHOLDER}</pre>}
+      </section>
       {span && (
-        <div className="cell-trace">
-          <ol className="stack-4" aria-label="Pipeline nodes">
-            {cell.spans.map((sp, i) => (
-              <li key={sp.node}>
-                <button
-                  type="button"
-                  className={cx("cell-span", i === spanIdx && "on", sp.node === cell.terminal_node && "terminal")}
-                  aria-pressed={i === spanIdx}
-                  onClick={() => setSpanIdx(i)}
-                >
-                  <span className="cell-span-name">{sp.node}</span>
-                  <span className="ms-dim">
-                    {sp.model ?? "no model"} · {sp.seconds_text ?? PLACEHOLDER}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          <div className="cell-inspect">
-            <SegmentedControl ariaLabel="Span view" value={tab} onChange={setTab} options={SPAN_TABS} />
-            <SpanBody span={span} tab={tab} />
+        <Part
+          label="the call"
+          beside={
+            <span className="text-dim-xs">
+              {[cell.seconds_text, cell.role].filter(Boolean).join(" · ")}
+              {cell.cached && <> · <Term className="cell-tag" content={PREFIX_STATE_TITLES.replayed}>replayed</Term></>}
+            </span>
+          }
+        >
+          <div className="cell-trace">
+            <ol className="stack-4" aria-label="Pipeline nodes">
+              {cell.spans.map((sp, i) => (
+                <li key={sp.node}>
+                  <button
+                    type="button"
+                    className={cx("cell-span", i === spanIdx && "on", sp.node === cell.terminal_node && "terminal")}
+                    aria-pressed={i === spanIdx}
+                    onClick={() => setSpanIdx(i)}
+                  >
+                    <span className="cell-span-name">{sp.node}</span>
+                    <span className="ms-dim">
+                      {sp.model ?? "no model"} · {sp.seconds_text ?? PLACEHOLDER}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+            <div className="cell-inspect">
+              <SegmentedControl ariaLabel="Span view" value={tab} onChange={setTab} options={SPAN_TABS} />
+              <SpanBody span={span} tab={tab} />
+            </div>
           </div>
-        </div>
+        </Part>
       )}
-      {Object.keys(cell.other_outputs).length > 0 && (
-        <details className="cell-query">
-          <summary className="cell-label">Everything else the row banked</summary>
-          <pre className="cell-pre">{show(cell.other_outputs)}</pre>
-        </details>
-      )}
-    </div>
-  );
-}
-
-// The Samples pane's detail: the opened cell, read by its archive answer under the evaluator that grades its log.
-export function OpenedCell({ answer, gradedAt }: { answer: string; gradedAt: string | null }) {
-  return (
-    <ReadState read={useRead(read("answer", { answer, graded_at: gradedAt }))} subject="this sample">
-      {/* Keyed by the address, so a J/K step starts on the first span again. */}
-      {(data) => <CellBody key={answer} cell={data} />}
-    </ReadState>
+      {Object.keys(cell.other_outputs).length > 0 && <Part label="what else was kept" text={show(cell.other_outputs)} />}
+    </>
   );
 }

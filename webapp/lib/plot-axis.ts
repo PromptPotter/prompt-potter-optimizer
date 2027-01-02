@@ -11,6 +11,7 @@ export interface AxisSlot {
 
 export interface AxisBand {
   band: number;
+  // Its one slot's own, or its number's.
   label: string;
   // Its slots, first and last, in served order.
   from: number;
@@ -34,6 +35,7 @@ export function plotAxis<S extends AxisSlot>(slots: readonly S[], bandLabel: (ba
     if (last && last.band === band && last.to === i - 1) last.to = i;
     else bands.push({ band, label: bandLabel(band), from: i, to: i });
   });
+  for (const b of bands) if (b.from === b.to) b.label = slots[b.from]!.label;
   return { slots, centers: slots.map((_, i) => (i + 0.5) / n), step: n === 0 ? 0 : 1 / n, bands };
 }
 
@@ -71,8 +73,8 @@ export function unitDomain(unit: string, values: readonly number[]): PlotDomain 
 }
 
 // About five round ticks of 1, 2 or 5 × 10^k across a domain.
-export function domainTicks([lo, hi]: PlotDomain): number[] {
-  const raw = (hi - lo) / 5;
+export function domainTicks([lo, hi]: PlotDomain, steps: number): number[] {
+  const raw = (hi - lo) / steps;
   const pow = 10 ** Math.floor(Math.log10(raw));
   const step = ([1, 2, 5, 10].find((m) => m * pow >= raw) ?? 10) * pow;
   const ticks: number[] = [];

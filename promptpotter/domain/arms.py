@@ -23,10 +23,16 @@ if TYPE_CHECKING:
     from promptpotter.domain.bank import Sample
 
 
+_START = "C0"
+
+
 def candidate_label(round_num: int, idx: int) -> str:
-    if round_num == 0:
-        return "C0"
-    return f"C{round_num}.{idx + 1}"
+    return f"C{round_num}.{idx + 1}" if round_num else _START
+
+
+def label_said(label: str) -> str:
+    """An arm as a sentence to a person names it; an optimizer's prompt carries the label."""
+    return "the start" if label == _START else label
 
 
 #: Why an arm stopped short of its panel AGAINST it: refused before a cell, by the operator, by the
@@ -47,20 +53,20 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "invalid": ArmEndInfo(
             "invalid",
             "danger",
-            "Refused before its first cell: its own validation failed fatally, so nothing was measured.",
+            "Refused before its first question: its own validation failed fatally, so nothing was measured.",
         ),
         "skipped": ArmEndInfo("skipped", "quiet", "An operator cut it short."),
         "broken": ArmEndInfo(
             "broken",
             "danger",
-            "Its measurements kept failing, so the bench stopped it. That is the candidate's own"
+            "Its measurements kept failing, so the run stopped it. That is the candidate's own"
             " fault, and it is charged to it.",
         ),
         "refused": ArmEndInfo(
             "refused",
             "warn",
             "What it calls refused a value it sent: one this model does not serve, or an edit the inner"
-            " optimizer does not take, so its cells measure nothing about the prompt.",
+            " optimizer does not take, so its answers measure nothing about the prompt.",
         ),
         "eliminated": ArmEndInfo(
             "eliminated",
@@ -73,7 +79,7 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "halted": ArmEndInfo(
             "halted",
             "attention",
-            "Its run stopped buying its cells, at a cap or a backend that left them unanswered: the run's stop"
+            "Its run stopped buying its answers, at a cap or a backend that left them unanswered: the run's stop"
             " says which, and it is no verdict on the idea.",
         ),
     }

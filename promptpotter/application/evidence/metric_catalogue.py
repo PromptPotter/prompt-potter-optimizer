@@ -9,6 +9,7 @@ from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of, me
 from promptpotter.domain.l4.proxies import INNER_CELL_BINDINGS
 from promptpotter.domain.paired_reading import Estimate, EstimateForm
 from promptpotter.domain.read_inputs import MEASURAND
+from promptpotter.domain.round_ending import level_label
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.units import MeasurandUnit
@@ -89,20 +90,20 @@ def merge_cells(values: dict[str, float], metric: MetricSpec) -> Estimate | None
 
 _DESCRIPTIONS = {
     "final_lift": "Where the seed's inner campaign ENDED on its paired-lift ladder: each pick's paired fitness lift over "
-    "the prompt it was read against, summed from its own origin. Not the test-set lift the loop scores.",
-    "peak_lift": "The highest the seed's inner campaign ever stood on its paired-lift ladder, over its own origin.",
+    "the prompt it was read against, summed from its own start. Not the test-set lift the loop scores.",
+    "peak_lift": "The highest the seed's inner campaign ever stood on its paired-lift ladder, over its own start.",
     "rounds": "How many L1 rounds each seed's inner campaign got through before it stopped.",
     "round_budget": "How many L1 rounds each seed's inner campaign was GIVEN. Read beside Rounds run: two of two is a "
-    "cell that finished, two of twelve is one that stopped early.",
-    "unworked": "Seconds the cell was blocked rather than working — the machine suspended, or queued behind the rate "
-    "limiter another cell was using — and handed back to its deadline. Read it beside a slow cell: it separates one "
+    "run that finished, two of twelve is one that stopped early.",
+    "unworked": "Seconds the run was blocked rather than working — the machine suspended, or queued behind the rate "
+    "limiter another run was using — and handed back to its deadline. Read it beside a slow run: it separates one "
     "that was slow from a box that was oversubscribed while it ran. Blank where the backend declares no envelope, "
     "which is no reading rather than a clean one.",
-    "latency": "Seconds across the pipeline's steps, as measured when the cell was scored. A replayed cell reports what "
-    "it cost to run, not what the replay cost.",
-    "cost": "Dollars per cell. On the recursion that is the seed's whole inner campaign; elsewhere it is the sample's "
-    "own priced steps. Unavailable rather than free where nothing priced it.",
-    "tokens": "Tokens per cell, on the same two sources as Cost.",
+    "latency": "Seconds across the pipeline's steps, as measured when the answer was scored. A replayed answer reports "
+    "what it cost to run, not what the replay cost.",
+    "cost": "Dollars per question. On the recursion that is the seed's whole inner campaign; elsewhere it is the "
+    "question's own priced steps. Unavailable rather than free where nothing priced it.",
+    "tokens": "Tokens per question, on the same two sources as Cost.",
     "rank": "Where the true answer landed in the pipeline's ranking. Lower is better.",
 }
 # Each is described by its `_DESCRIPTIONS` entry.
@@ -126,14 +127,13 @@ def catalogue_for(
     facts = evaluator.role("fitness")
     fitness = MetricSpec(
         key=MEASURAND,
-        label="Fitness",
+        label=level_label(facts.unit),
         unit=facts.unit,
         form="level",
         higher_is_better=True,
         expression=evaluator.part("fitness"),
         binary=facts.binary,
-        description="The value each cell was scored at, under the one formula every campaign here declares. A cell "
-        "here is a sample, which has no origin of its own to lift over.",
+        description="The value each answer was scored at, under the one formula every campaign here declares.",
     )
     channels = (
         MetricSpec(
@@ -158,7 +158,7 @@ def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpres
     known = set(CELL_CHANNELS) | available
     if unknown := compiled.names - known:
         raise BadRequestError(
-            f"Metric expression {expression!r} names {sorted(unknown)}, which no cell carries. "
+            f"Metric expression {expression!r} names {sorted(unknown)}, which no answer carries. "
             f"Available: {sorted(known)}."
         )
     return compiled

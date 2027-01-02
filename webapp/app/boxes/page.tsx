@@ -4,7 +4,7 @@ import { App } from "@modelcontextprotocol/ext-apps";
 import "../styles/index.css";
 import { Boxes } from "@/components/boxes/Boxes";
 import { Button, Empty, ErrorBoundary, FailureLine, Loading, Said } from "@/components/ui";
-import { NO_KEYS, formatAddress } from "@/lib/address";
+import { FIRST_CHARTS, FOLLOWING, formatAddress } from "@/lib/address";
 import { failureKind, read } from "@/lib/api";
 import { setDoor } from "@/lib/api/client";
 import { operatorMessage } from "@/lib/api/errors";
@@ -13,16 +13,16 @@ import { HOST_VIEWS, SERVED_CONTRACT, type ShownRun } from "@/lib/api/types";
 import { failureOf } from "@/lib/hooks/useRead";
 import { readResult } from "@/lib/read-cache";
 import { AuthProvider, useAuth } from "@/lib/state/auth";
-import { WorkspaceListener, showHash, useChosen } from "@/lib/state/workspace";
+import { WorkspaceListener, showHash, useHoldsRun } from "@/lib/state/workspace";
 import { applyTheme } from "@/lib/theme";
 
-// The page a host draws in its chat (`host_surface.py::HOST_PAGE`): one run's views, pinned by the address the
+// The page a host draws in its chat (`host_surface.py::HOST_PAGE`): one run's boxes, pinned by the address the
 // tool answered. It is no `mount` page: a tab's mark and head would be loads the frame does not make.
-function Run({ said, framed }: { said: ShownRun["said"]; framed: boolean }) {
+function Run({ said, views, framed }: Pick<ShownRun, "said" | "views"> & { framed: boolean }) {
   const { status, refresh } = useAuth();
-  const chosen = useChosen();
+  const holds = useHoldsRun();
   const [drew, setDrew] = useState(false);
-  if (chosen && !drew) setDrew(true);
+  if (holds && !drew) setDrew(true);
   if (status === "unauthed") {
     return (
       <Empty>
@@ -31,11 +31,11 @@ function Run({ said, framed }: { said: ShownRun["said"]; framed: boolean }) {
     );
   }
   // The workspace follows the newest run once the chosen one is gone; a box never becomes another run's.
-  if (drew && !chosen) return <Empty>The run this box drew is gone. Ask for another in the chat.</Empty>;
+  if (drew && !holds) return <Empty>The run this box drew is gone. Ask for another in the chat.</Empty>;
   return (
     <>
       {said && <Said tone={said.tone} label={said.label} value={said.value} sub={said.sub} detail={said.detail} />}
-      <Boxes offered={HOST_VIEWS} framed={framed} />
+      <Boxes offered={HOST_VIEWS} views={views} framed={framed} />
     </>
   );
 }
@@ -78,13 +78,11 @@ app.addEventListener("toolresult", (result) => {
   }
   const { address, said, views } = run;
   if (address === null) return draw(() => <Empty>{said ? <Said {...said} /> : "There is no run to draw."}</Empty>);
-  // The oldest view opened first: `Views` draws the newest on top.
-  const open = [...views].reverse().map((family) => ({ family, key: null }));
-  showHash(formatAddress({ subject: { cycle: address }, views: open, keys: NO_KEYS, pins: [] }));
+  showHash(formatAddress({ ...FOLLOWING, subject: { cycle: address }, charts: FIRST_CHARTS }));
   draw((framed) => (
     <AuthProvider>
       <WorkspaceListener />
-      <Run said={said} framed={framed} />
+      <Run said={said} views={views} framed={framed} />
     </AuthProvider>
   ));
 });

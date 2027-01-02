@@ -37,6 +37,7 @@ from promptpotter.domain.records.run_wiring import BenchOpenFold, RunWiringRecor
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.round_steps import RoundStep
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import GradedCell, GradedParts, RoleWord
@@ -136,6 +137,7 @@ class CurrentRound(StrictModel):
     measurement_node: str = Field(description="The optimizer node every scoring pass of the run runs as.")
     inner: CycleHop | None = Field(default=None, description="The inner cycle an open L4 cell runs, or null.")
     nodes: dict[str, list[NodeBlock]] = Field(default_factory=dict)
+    steps: list[RoundStep] = Field(default_factory=list, description="SERVED: its steps, as they run.")
 
 
 class DashboardFacts(StrictModel):
@@ -328,7 +330,7 @@ class DashboardFold:
             self._pass_rows = []
             self._check(act.verification, act.arm, act.rows, "running")
         self._open_phases.pop(record.phase, None)
-        if record.step == "enter" and (node := self._phase_node(record)) is not None:
+        if record.step == "enter" and (node := self.phase_node(record)) is not None:
             self._open_phases[record.phase] = node
         if record.phase == CampaignPhase.VERIFY and record.step == "exit":
             # A verify or a noise floor is graded inside its bracket; a bench pass after it.
@@ -402,11 +404,16 @@ class DashboardFold:
             level = role_level("fitness", row_basis(basis, record).sheet(self._pass_rows))
             self.checks[held.kind, held.arm.key] = held.model_copy(update={"scored": held.scored + 1, "level": level})
 
-    def _phase_node(self, record: PhaseRecord) -> str | None:
-        """The node a phase runs as it opens: its act's, or the measurement node for a scoring pass."""
+    def phase_node(self, record: PhaseRecord) -> str | None:
+        """The node a phase runs as it opens: its act's, or the measurement node for a scoring pass. None proposes
+        where no arm is asked for: an origin is adopted as it stands, by the bench."""
         match record.act:
+            case ProposeOpened(arms=0):
+                return None
             case ProposeOpened(node=node) | StepOpened(node=node):
                 return node
+        if self._unwired is not None:
+            return None
         measuring = record.phase in _MEASURING_PHASES
         return self.state.wiring.measurement_node if measuring else None
 
@@ -428,7 +435,8 @@ class DashboardFold:
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
         fold replaces a field, never changes one in place, so what it shares stands. The keywords
-        are what its `CycleState` folds: the live round's node calls, how each round's rows ran and where an evaluator parts the series."""
+        are what its `CycleState` folds: the live round's node calls, how each round's rows ran and where an evaluator
+        parts the series."""
         if self._unwired is not None:
             return None
         s, flight = self.state, self._flight

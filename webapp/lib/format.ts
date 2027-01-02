@@ -1,9 +1,7 @@
 import {
   type Estimate,
   type MeasuredLift,
-  type MeasuredUnit,
   LIFT_SIDE_TONE,
-  RECENT_STEP_S,
   SAMPLE_TAG_DIGITS,
   UNIT_FORMATS,
   type MeasurandUnit,
@@ -23,14 +21,6 @@ export function fmtSampleTag(position: number): string {
 export function filled(words: string, model: object): string {
   const fields = model as Record<string, unknown>;
   return words.replace(/\{(\w+)\}/g, (_, name: string) => String(fields[name]));
-}
-
-export function unitPlural(unit: MeasuredUnit): string {
-  return `${unit}s`;
-}
-
-export function unitCount(n: number, unit: MeasuredUnit): string {
-  return `${n} ${n === 1 ? unit : unitPlural(unit)}`;
 }
 
 export function cssPct(fraction: number): string {
@@ -53,14 +43,6 @@ export function fmtDuration(sec: number | null): string {
   const h = Math.floor(m / 60);
   const rm = m % 60;
   return rm === 0 ? `${h}h` : `${h}h ${rm}m`;
-}
-
-// `RECENT_STEP_S` is counted in `llm_call_progress` heartbeats: the ray must carry them or every backend query shows a gap.
-export function fmtGap(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds < RECENT_STEP_S) return "";
-  if (seconds < 90 * 60) return `${Math.round(seconds / 60)}m`;
-  if (seconds < 36 * 3600) return `${Math.round(seconds / 3600)}h`;
-  return `${Math.round(seconds / 86_400)}d`;
 }
 
 export function fmtCompact(v: number): string {
@@ -95,7 +77,7 @@ const COMPACT_STEPS: [number, string][] = [
 ];
 
 // Ties a value to its word and a bound to its pair, so a narrow line breaks only between them.
-const NBSP = String.fromCharCode(0xa0);
+export const NBSP = String.fromCharCode(0xa0);
 
 // A plotted point in its unit's served format, where no served word can ride: money under a dollar
 // keeps three significant digits, so a sub-cent value never reads as zero; a lift reads signed.
@@ -118,9 +100,17 @@ export function fmtPlotted(unit: MeasurandUnit, v: number | null | undefined, fo
   return lift ? `${sign}${text}${NBSP}${f.lift_word}` : `${f.prefix}${sign}${text}${f.suffix}`;
 }
 
+// A value axis's tick: a round number, so bare of a reading's digits, in its unit's sign.
+export function fmtTick(unit: MeasurandUnit, v: number): string {
+  const { scale, prefix, suffix, compact } = UNIT_FORMATS[unit];
+  const size = scale * v;
+  const [per, word] = (compact ? COMPACT_STEPS.find(([at]) => size >= at) : undefined) ?? [1, ""];
+  return `${prefix}${+(size / per).toPrecision(3)}${word}${suffix.trimStart() === suffix ? suffix : ""}`;
+}
+
 // The cells a pool read; `null` is unknown, never 0.
 export function fmtCells(n: number | null): string {
-  return `${n ?? "?"} cell${n === 1 ? "" : "s"}`;
+  return `${n ?? "?"} question${n === 1 ? "" : "s"}`;
 }
 
 export function fmtLogits(v: number): string {
@@ -170,8 +160,15 @@ export function fmtText(v: unknown): string {
   return String(v);
 }
 
+// A list as it is read and typed, its names with a comma between; null where one holds a comma or is no name.
+export function listText(v: unknown): string | null {
+  return Array.isArray(v) && v.every((x) => typeof x === "string" && !x.includes(",")) ? v.join(", ") : null;
+}
+
 export function fmtValue(v: unknown, opts?: { pretty?: boolean }): string {
   if (typeof v === "boolean") return v ? "ON" : "OFF";
+  const list = listText(v);
+  if (list !== null) return fmtText(list);
   if (v != null && typeof v === "object") {
     try {
       return opts?.pretty ? JSON.stringify(v, null, 2) : JSON.stringify(v);

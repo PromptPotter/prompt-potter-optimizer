@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import type { DraftCampaignWire } from "@/lib/api/types";
 import { CopyButton, ReadState, Select } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
-import { NodeSurface } from "@/components/node-surface/NodeSurface";
-import { draftPrompts, interiorNodes, promptEdit } from "@/lib/derivations";
+import { DraftNode } from "@/components/node-surface/NodePane";
+import { interiorNodes } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { useIngest } from "@/lib/state/ingest-flow";
 
@@ -27,16 +27,12 @@ export function PipelineSetupSection({
   const { applyPatch } = useIngest();
   const read = useConnector();
   const single = draft.active_steps.length === 1;
-  // The rounds a rewind keeps carry their own node settings and prompts.
-  const steers = !draft.fork?.keep_rounds;
 
   return (
     <ReadState read={read} subject="this check-in's pipeline" className="mech-empty">
       {(pipeline) => {
         const llmNode =
           interiorNodes(pipeline.view).find((n) => n.kind === "llm" && draft.active_steps.includes(n.id)) ?? null;
-        // What each node runs, the dataset's own declaration and the draft's edits laid on.
-        const overlay = pipeline.params;
         return (
           <>
             <p>
@@ -67,10 +63,10 @@ export function PipelineSetupSection({
               <CopyButton
                 data={{
                   active_steps: draft.active_steps,
-                  resolved_params: overlay,
+                  resolved_params: pipeline.params,
                   prompts: draft.held.origin_prompts,
                 }}
-                title="Copy this origin as JSON"
+                title="Copy this start as JSON"
               />
             </p>
 
@@ -78,13 +74,7 @@ export function PipelineSetupSection({
 
             {single ? (
               llmNode ? (
-                <NodeSurface
-                  node={llmNode}
-                  prompts={draftPrompts(draft.held.origin_prompts)}
-                  overlay={overlay}
-                  onApply={steers ? applyPatch : undefined}
-                  onPrompt={steers ? (...edit) => applyPatch(promptEdit(...edit)) : undefined}
-                />
+                <DraftNode id={llmNode.id} />
               ) : (
                 <small className="config-hint">This pipeline serves no LLM node.</small>
               )
@@ -97,7 +87,6 @@ export function PipelineSetupSection({
                   scope: "target",
                   nestsNode: null,
                 }}
-                tone="neutral"
               />
             )}
           </>

@@ -1,49 +1,35 @@
 import { useEffect } from "react";
 import {
-  DEFAULT_VIEWS,
+  CHAT,
   EMPTY_ADDRESS,
-  NO_KEYS,
-  campaignKeys,
+  FIRST_CHARTS,
   formatAddress,
-  keysAfter,
-  nodeOfKey,
   parseAddress,
+  parseChart,
+  sameCharts,
   samePin,
-  withViews,
+  samePlace,
+  withoutStep,
   type Address,
   type AddressRefusal,
-  type FamilyId,
+  type Chart,
+  type Page,
+  type PageId,
   type Pin,
-  type SelectedNode,
-  type View,
-  type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
-import { dashboardRead, entryRead } from "@/lib/api/campaign-reads";
+import { boxId, type Thing } from "@/lib/boxes";
+import { entryRead } from "@/lib/api/campaign-reads";
 import { read } from "@/lib/api/reads";
-import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
+import type { Arrangement, ListedCampaign } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
-import { tagValue } from "@/lib/derivations";
 import { LISTING, registryOf, useRegistry } from "@/lib/hooks/useRegistry";
-import { failureOf, shownData } from "@/lib/hooks/useRead";
+import { shownData } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
 import { useAuth } from "./auth";
 import { createModuleStore } from "./module-store";
+import { chose, cycleOf, follows, lineMovedTo, lineOf, movedTo, NOTHING_VIEWED, unmasked, type ViewedCycle, type Viewing, type World } from "./screen";
 import { forgetViewed, setViewState, viewStateOf } from "./view-state";
-import { spellsServed } from "./scoring-mask";
-
-// The viewed cycle, once: its `address` (every read's and the hierarchy's cycle key) and what its served
-// entry places it by, each null until an entry says it: the `campaign` it sits in, the `dataset` it measures and
-// the `connector` it runs on, the top-level cycle it ran under (`root`, itself at depth 1) and that cycle's
-// campaign (ingest, Files, view memory).
-export interface ViewedCycle {
-  address: string;
-  campaign: string | null;
-  dataset: string | null;
-  connector: string | null;
-  root: string | null;
-  rootCampaign: string | null;
-}
 
 // An address the workspace just left or would not open, said for `GONE_NOTICE_MS`: a chosen
 // cycle whose campaign is gone, or a hash naming no address this version reads, which stays in
@@ -53,356 +39,196 @@ export interface GoneAddress {
   cause: "gone" | AddressRefusal;
 }
 
-interface Workspace {
-  screen: Address;
-  // A hash refused on load: while held nothing is viewed, never another run beneath.
-  held: string | null;
-  // The view the last `openView` asked to see: a fresh object per ask, so an open view is scrolled to again.
-  reveal: { family: FamilyId } | null;
+interface Workspace extends Viewing {
+  // The hash is read once the listener mounts: the static-export HTML and first client render must agree.
+  opened: boolean;
+  // The reads are the signed-in identity's: an anon page joins none (I5).
+  signedIn: boolean;
+  // The screen's address as the bar last showed it; null once a hash is read.
+  written: string | null;
+  // The boxes the reader's account keeps, and the charts among them: what an address that says none opens with.
+  own: { kept: Arrangement | null; charts: readonly Chart[] };
   goneAddress: GoneAddress | null;
-  // The screen joined with the reads it names, one object per address for every reader.
-  viewed: ViewedCycle | null;
-  // The addresses the screen stands on that no listing of the caller's holds, one per line: an inner
-  // tree's, the host's exhibit's. Each is asked for its own entry.
-  unlisted: string;
 }
 
-const FOLLOWING: Address = { subject: null, views: DEFAULT_VIEWS, keys: NO_KEYS, pins: [] };
-const UNOPENED: Workspace = { screen: FOLLOWING, held: null, reveal: null, goneAddress: null, viewed: null, unlisted: "" };
+const UNOPENED: Workspace = {
+  ...NOTHING_VIEWED,
+  opened: false,
+  signedIn: false,
+  written: null,
+  own: { kept: null, charts: FIRST_CHARTS },
+  goneAddress: null,
+};
 
 const store = createModuleStore<Workspace>(UNOPENED);
 
-type Chosen = Extract<NonNullable<ViewedSubject>, { cycle: string }>;
+const peek = <T, B>(read: ReadDescriptor<T, B>): ReadResult<T> => readResult(store.get().signedIn ? read : null);
 
-const chosenOf = (subject: ViewedSubject): Chosen | null => (subject !== null && "cycle" in subject ? subject : null);
-const lineOf = (subject: ViewedSubject): string | null => (subject !== null && "campaign" in subject ? subject.campaign : null);
-
-// The reads are the signed-in identity's: an anon page joins none (I5).
-let signedIn = false;
-const peek = <T, B>(read: ReadDescriptor<T, B> | null): ReadResult<T> => readResult(signedIn ? read : null);
-const activeNow = (): string | null => shownData(peek(read("active-session")))?.address ?? null;
-const listed = (): ReadonlyMap<string, RunEntry> => registryOf(shownData(peek(LISTING))).byAddress;
-
-// What an address is, as the cache holds it now.
-interface Join {
-  line: ReadResult<RunEntry> | null;
-  // The listing's entry, else the viewed line's own.
-  held: (address: string) => RunEntry | null;
-  cycle: (address: string | null) => HierarchyCycle | null;
-}
-
-function joinOf({ subject }: Address): Join {
-  const byAddress = listed();
-  const line = lineOf(subject);
-  const own = line === null ? undefined : byAddress.get(line);
-  const read = line === null ? null : own ? heldRead(own) : peek(entryRead(line));
-  // A line answered gone holds nothing, so its own address is asked until the verdict is confirmed.
-  const tree = read && failureOf(read)?.kind !== "gone" ? shownData(read) : null;
-  const held = (address: string) =>
-    byAddress.get(address) ??
-    (tree?.address === address ? tree : null) ??
-    (tree?.entry_kind === "campaign" ? tree.children.find((c) => c.address === address) : null) ??
-    null;
+function world(): World {
+  const listing = peek(LISTING);
+  const { byAddress } = registryOf(shownData(listing));
   return {
-    line: read,
-    held,
-    cycle: (address) => {
-      const entry = address === null ? null : (held(address) ?? shownData(peek(entryRead(address))));
-      return entry?.entry_kind === "cycle" ? entry : null;
+    active: shownData(peek(read("active-session")))?.address ?? null,
+    listed: listing.status === "idle" || listing.status === "loading" ? null : byAddress,
+    entry: (address) => {
+      const own = byAddress.get(address);
+      return own ? heldRead(own) : peek(entryRead(address));
     },
   };
 }
 
-function viewedAddressOf(held: string | null, subject: ViewedSubject, active: string | null, join: Join): string | null {
-  if (held !== null) return null;
-  if (subject === null) return active;
-  const line = join.line && shownData(join.line);
-  // A campaign's line stands on the leaf it is served now; null while no read holds it.
-  return line?.entry_kind === "campaign" ? line.facts.live_cycle : (chosenOf(subject)?.cycle ?? null);
-}
+const here = (): string | null => store.get().viewed?.address ?? null;
 
-function placeOf(address: string, join: Join): ViewedCycle {
-  const cycle = join.cycle(address);
-  const root = cycle?.owner ?? null;
-  return {
-    address,
-    campaign: cycle?.parent ?? null,
-    dataset: tagValue(cycle, "dataset"),
-    connector: cycle?.facts.connector ?? null,
-    root,
-    rootCampaign: join.cycle(root)?.parent ?? null,
-  };
-}
-
-// Consumers key reads and chart `options` on the viewed cycle: an unmoved one keeps *prev*, whose
-// place never moves once an entry said it.
-function viewedOf(address: string | null, join: Join, prev: ViewedCycle | null): ViewedCycle | null {
-  if (address === null) return null;
-  const next = placeOf(address, join);
-  if (prev?.address !== address) return next;
-  const known = (["campaign", "dataset", "connector", "root", "rootCampaign"] as const).filter((k) => prev[k] === null && next[k] !== null);
-  return known.length === 0 ? prev : { ...next, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== null)) };
-}
-
-function unlistedOf(screen: Address, viewed: ViewedCycle | null, join: Join): string {
-  const { status } = peek(LISTING);
-  if (status === "idle" || status === "loading") return "";
-  const asked = [lineOf(screen.subject), viewed?.address, viewed?.root];
-  return [...new Set(asked.filter((a) => a != null && join.held(a) === null))].join("\n");
-}
-
-// The hash is read once the listener mounts: the static-export HTML and first client render must agree.
-let opened = false;
-// The screen's address as the bar last showed it; null once a hash is read.
-let written: string | null = null;
-// The followed run the screen was last reconciled with; the first one seen only sets it.
-let pointer: string | null = null;
-// The chosen cycle's top-level one, while the listing says it holds its own line.
-let holding: string | null = null;
-// The top-level campaign the screen's keys are read on; null once a hash names its own.
-let keyedOn: string | null = null;
-let remembered: string | null = null;
 let goneTimer: number | undefined;
-
 function sayGone(goneAddress: GoneAddress): void {
   window.clearTimeout(goneTimer);
   store.set({ goneAddress });
   goneTimer = window.setTimeout(() => store.set({ goneAddress: null }), GONE_NOTICE_MS);
 }
 
-// The cycle a top-level cycle's line runs on now, where a fork took the line from it since; null where
-// it still holds its line, or no row says.
-function lineMovedTo(root: string): string | null {
-  const row = listed().get(root);
-  return row?.entry_kind === "cycle" && row.facts.line_live !== root ? row.facts.line_live : null;
-}
+// What an entry of the history this page wrote is: a place gone to, or one that a press on a thing opened. Any other entry
+// is a whole address.
+type Step = "place" | "pressed";
+const stepNow = (): Step | null => (["place", "pressed"] as const).find((step) => step === window.history.state) ?? null;
 
-// A chosen cycle moves onto the cycle its OWN served line runs on, the moment the listing says a fork took
-// that line, whichever read lands first; a run started beside it, another root or a steered fork, leaves the
-// screen where it is, and so does a cycle chosen after its line had left it.
-function followLine(screen: Address, join: Join): Address {
-  const root = join.cycle(chosenOf(screen.subject)?.cycle ?? null)?.owner ?? null;
-  const line = root === null ? null : lineMovedTo(root);
-  const left = line !== null && root === holding;
-  holding = line === null && root !== null && listed().has(root) ? root : null;
-  return left ? { ...screen, subject: { cycle: line }, keys: campaignKeys(screen.keys) } : screen;
-}
-
-// A followed run that moves is a new leaf, its keys going with the old one but its campaign's staying.
-function followPointer(screen: Address, active: string | null): Address {
-  if (active === null || active === pointer) return screen;
-  const first = pointer === null;
-  pointer = active;
-  return first || screen.subject !== null ? screen : { ...screen, keys: campaignKeys(screen.keys) };
-}
-
-// `replaceState`, not `push`: Back leaves the app. The page's whole URL is written: in a host's
-// `about:srcdoc` frame a relative one resolves on the host's address.
-export function showHash(hash: string): void {
+// The page's whole URL is written: in a host's `about:srcdoc` frame a relative one resolves on the host's address.
+export function showHash(hash: string, step: Step | null = null): void {
   const url = new URL(window.location.href);
   url.hash = hash;
-  window.history.replaceState(null, "", url);
+  // A frame's Back is its host's.
+  if (step !== null && window.parent === window) window.history.pushState(step, "", url);
+  else window.history.replaceState(stepNow() ?? "place", "", url);
 }
 
-// A read hash is written back canonical; the
-// default view carries no hash at all, never a bare `#/`.
-function writeHash(screen: Address): void {
-  const want = formatAddress(screen);
-  if (want === written) return;
-  written = want;
-  const bare = want === EMPTY_ADDRESS;
-  const now = window.location.hash;
-  if (bare ? now === "" || now === EMPTY_ADDRESS : now === want) return;
-  showHash(bare ? "" : want);
+// The reader's boxes as their account keeps them; null opens as everybody's do.
+export const keptArrangement = (): Arrangement | null => shownData(peek(read("user-settings")))?.arrangement ?? null;
+
+const chartsOf = ({ screen, own }: Workspace): readonly Chart[] => screen.charts ?? own.charts;
+export const chartsNow = (): readonly Chart[] => chartsOf(store.get());
+
+// A read hash is written back canonical: with its charts, unless they are the ones it opens with whoever reads it.
+function spelled(all: Workspace): string {
+  const charts = chartsOf(all);
+  const bare = [charts, all.own.charts].every((own) => sameCharts(own, FIRST_CHARTS));
+  return formatAddress({ ...all.screen, charts: bare ? null : charts });
 }
 
 // Only a chosen cycle is remembered: a followed line re-reads its leaf, never the one it stood on.
-function remember(viewed: ViewedCycle | null, subject: ViewedSubject): void {
+function remember({ viewed, screen: { subject, chosen } }: Viewing): void {
   if (viewed === null || viewed.rootCampaign === null) return;
-  const chosen = chosenOf(subject);
-  const patch = {
-    viewedCycle: chosen && viewed.address,
-    viewedCandidate: chosen?.pick ?? null,
-    viewedRoot: chosen && viewed.root,
-  };
-  const said = `${viewed.rootCampaign} ${patch.viewedCycle} ${patch.viewedCandidate}`;
-  if (said === remembered) return;
-  remembered = said;
-  setViewState(viewed.rootCampaign, patch);
+  const held = cycleOf(subject) !== null;
+  setViewState(viewed.rootCampaign, {
+    viewedCycle: held ? viewed.address : null,
+    viewedCandidate: held ? armIn(chosen) : null,
+    viewedRoot: held ? viewed.root : null,
+  });
 }
 
-// The viewed cycle's dashboard as the reconciler reads it: the descriptor its panes share.
-const viewedDashRead = (screen: Address, viewed: ViewedCycle | null) =>
-  viewed && dashboardRead(viewed.address, screen.keys.samples);
-
-// A lens the viewed cycle's served criterion already is asks nothing: sent, it re-scores the tree.
-// Judged in the commit that lands the cycle's dashboard, or the move's own where it is cached.
-function unservedLens(screen: Address, viewed: ViewedCycle | null): Address {
-  const { lens } = screen.keys;
-  const dash = lens === null ? null : shownData(peek(viewedDashRead(screen, viewed)));
-  if (!dash || lens === null) return screen;
-  const served = { fitness: dash.graded_parts?.fitness ?? null, formula: dash.fitness_formula };
-  return spellsServed(lens, served) ? { ...screen, keys: { ...screen.keys, lens: null } } : screen;
-}
-
-// The one writer: every move is reconciled with the followed run and the reads of the screen it
-// commits, joined to the viewed cycle, then written to the bar and to view memory.
-function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): void {
+// The one writer: what follows the screen it commits, then the bar and view memory. *went* is a person's own move, which
+// Back returns from where it left a place.
+function commit(patch: Partial<Workspace> = {}, went: Step | null = null): void {
   const was = store.get();
-  const active = activeNow();
-  const asked = patch.screen ?? was.screen;
-  let screen = followLine(followPointer(asked, active), joinOf(asked));
-  let join = joinOf(screen);
-  // An address the server refuses to read opens nothing.
-  const named = lineOf(screen.subject) ?? chosenOf(screen.subject)?.cycle ?? null;
-  const refused = named !== null && failureOf(peek(entryRead(named)))?.kind === "invalid" ? named : null;
-  if (refused !== null) {
-    screen = { ...screen, subject: null, keys: NO_KEYS };
-    join = joinOf(screen);
-  }
-  const held = patch.held === undefined ? was.held : patch.held;
-  const viewed = viewedOf(viewedAddressOf(held, screen.subject, active, join), join, was.viewed);
-  // The keys a move kept were its campaign's: a cycle placed in another reads none of them.
-  if (viewed?.rootCampaign && viewed.rootCampaign !== keyedOn) {
-    if (keyedOn !== null) screen = { ...screen, keys: NO_KEYS };
-    keyedOn = viewed.rootCampaign;
-  }
-  screen = unservedLens(screen, viewed);
-  const unlisted = unlistedOf(screen, viewed, join);
-  if (screen !== was.screen || viewed !== was.viewed || unlisted !== was.unlisted || Object.keys(patch).length > 0) {
-    store.set({ ...patch, screen, viewed, unlisted });
-  }
+  const { next, refused } = follows({ ...was, ...patch }, world());
+  const kept = keptArrangement();
+  if (kept !== was.own.kept) next.own = { kept, charts: kept === null ? FIRST_CHARTS : kept.charts.flatMap((text) => parseChart(text) ?? []) };
+  const { written } = next;
+  if (next.opened && next.held === null) next.written = spelled(next);
+  if ((Object.keys(next) as (keyof Workspace)[]).some((k) => next[k] !== was[k])) store.set(next);
   if (refused !== null) sayGone({ address: refused, cause: "malformed" });
-  if (!opened) return;
-  if (held === null) writeHash(screen);
-  remember(viewed, screen.subject);
+  if (next.written !== null && next.written !== written) {
+    // The default page carries no hash at all, never a bare `#/`.
+    showHash(next.written === EMPTY_ADDRESS ? "" : next.written, samePlace(next.written, written) ? null : went);
+  }
+  if (next.opened && (next.viewed !== was.viewed || next.screen !== was.screen)) remember(next);
 }
 
 // A refused hash leaves the screen where it is and says why, naming the hash; on load there is
 // no screen to leave, so it is held empty.
-function openHash(hash: string, onLoad: boolean): void {
-  const a = parseAddress(hash);
-  if ("refused" in a) {
-    sayGone({ address: hash, cause: a.refused });
-    if (onLoad) {
-      written = formatAddress(FOLLOWING);
-      store.set({ held: hash, viewed: null });
-    }
-    return;
-  }
-  written = keyedOn = null;
-  commit({ held: null, screen: a });
+function openHash(onLoad: boolean): void {
+  const { hash } = window.location;
+  const to = parseAddress(hash);
+  if ("refused" in to) {
+    sayGone({ address: hash, cause: to.refused });
+    if (onLoad) commit({ held: hash });
+  } else if (!onLoad && stepNow() !== null) {
+    // Back or forth: the place it names, under what is set now.
+    commit({ held: null, written: null, screen: { ...movedTo(store.get().screen, here(), to.subject, world()), page: to.page, chosen: to.chosen } });
+  } else commit({ held: null, written: null, keyedOn: null, screen: to });
 }
 
-function resumed(to: { cycle: string } | { campaign: string }, here: ViewedCycle | null): ViewedSubject {
-  const byAddress = listed();
-  const entry = byAddress.get("campaign" in to ? to.campaign : to.cycle);
+// Where a campaign's row opens: the run and the candidate last read under it.
+function resumed(to: { cycle: string } | { campaign: string }, now: World): { subject: ViewedSubject; chosen: Thing | null } {
+  const asked = { subject: to, chosen: null };
+  const entry = now.listed?.get("campaign" in to ? to.campaign : to.cycle);
   const campaign = entry?.entry_kind === "campaign" ? entry.address : (entry?.parent ?? null);
   // Only a campaign SWITCH resumes: on the viewed campaign it re-drills forever against the record.
-  if (campaign === null || campaign === here?.rootCampaign) return to;
+  if (campaign === null || campaign === store.get().viewed?.rootCampaign) return asked;
   const { viewedCycle, viewedCandidate, viewedRoot } = viewStateOf(campaign);
   // An inner cycle is on no listing, so the top-level one's existence is the check; a cycle chosen
   // on one its line left since lands on the cycle the line runs on.
-  if (viewedCycle === null || viewedRoot === null || !byAddress.has(viewedRoot)) return to;
-  const line = lineMovedTo(viewedRoot);
-  return line !== null ? { cycle: line } : { cycle: viewedCycle, pick: viewedCandidate };
+  if (viewedCycle === null || viewedRoot === null || !now.listed?.has(viewedRoot)) return asked;
+  const line = lineMovedTo(viewedRoot, now);
+  return line !== null
+    ? { subject: { cycle: line }, chosen: null }
+    : { subject: { cycle: viewedCycle }, chosen: viewedCandidate === null ? null : { kind: "candidate", of: viewedCandidate } };
 }
 
-// The list screen closes on a subject switch; a check-in opens on its chat. `resume` is a campaign
-// ROOT row's: view memory may open a cycle under it.
-export function navigate(to: ViewedSubject, opts: { resume?: boolean } = {}): void {
-  const { screen, viewed: here } = store.get();
-  const target =
-    to !== null && opts.resume && (("cycle" in to && !to.pick) || "campaign" in to) ? resumed(to, here) : to;
-  commit({
-    held: null,
-    screen: {
-      ...screen,
-      subject: target,
-      views: target !== null && "draftId" in target ? DEFAULT_VIEWS : withViews(screen.views.filter((v) => v.family !== "campaigns")),
-      keys: keysAfter(screen, here?.address ?? null, target),
-    },
-  });
-}
+// The chat and the campaign's page have the panel: what is chosen from any other opens on the campaign's.
+const withPanel =(page: Page): Page => (page.id === "chat" || page.id === "campaign" ? page : { id: "campaign", tab: null });
 
-// The view keys' one writer. A round other than the pick's unpicks: a pick reads its own round.
-export function setViewKeys(patch: Partial<ViewKeys>): void {
+// The list screen closes on a subject switch; a check-in opens on its chat. `resume` is a campaign ROOT row's: view
+// memory may open a cycle under it. `instead`: what was viewed stands no more, or became *to*, so Back skips it.
+export function navigate(to: ViewedSubject, { resume = false, instead = false, chosen = null as Thing | null } = {}): void {
   const { screen } = store.get();
-  const chosen = chosenOf(screen.subject);
-  const unpicks = patch.round !== undefined && chosen?.pick && !chosen.pick.startsWith(`${chosen.cycle}/r${patch.round}/`);
-  commit({
-    screen: {
-      ...screen,
-      subject: unpicks ? { ...chosen, pick: null } : screen.subject,
-      keys: { ...screen.keys, ...patch },
-    },
-  });
+  const now = world();
+  const target = to !== null && !("draftId" in to) && resume ? resumed(to, now) : { subject: to, chosen };
+  const page = (to !== null && "draftId" in to) || screen.page.id === "campaigns" ? CHAT : screen.page;
+  const moved = movedTo(screen, here(), target.subject, now);
+  commit({ held: null, screen: target.chosen ? { ...moved, page: withPanel(page), chosen: target.chosen } : { ...moved, page } }, instead ? null : "place");
 }
 
-// Opened again it moves to the end, never shows twice; an omitted key keeps the one it had.
-export function openView(family: FamilyId, key?: string | null): void {
+const show = (patch: Partial<Address>, step: Step | null = "place"): void => commit({ screen: { ...store.get().screen, ...patch } }, step);
+
+export const openPage = (id: PageId, tab: string | null = null): void => show({ page: { id, tab } });
+export const setCharts = (charts: readonly Chart[]): void => show({ charts });
+
+// THE writer of the one thing chosen, null for nothing: every press on something to read ends here. It stands in the place
+// of the thing read now, so one step lets go, however many were read.
+export function choose(thing: Thing | null): void {
   const { screen } = store.get();
-  const was = screen.views.find((v) => v.family === family);
-  const view = { family, key: key === undefined ? (was ? was.key : null) : key };
-  commit({ screen: { ...screen, views: [...screen.views.filter((v) => v.family !== family), view] }, reveal: { family } });
+  show({ ...chose(screen, here(), thing), page: withPanel(screen.page) }, screen.chosen === null ? "pressed" : null);
 }
 
-// An open view's own key, written where the view stands: nothing moves but what it shows.
-export function keyView(family: FamilyId, key: string | null): void {
-  const { screen } = store.get();
-  commit({ screen: { ...screen, views: screen.views.map((v) => (v.family === family ? { family, key } : v)) } });
+// To another thing of the same kind where one is read: in the panel it is the one chosen, in a box of its own that box's.
+export type Turn = (of: string) => void;
+
+// ✕ and Esc: the step back of the press that opened it; what a link or another page brought along is let go where it stands.
+export function letGo(): void {
+  if (stepNow() === "pressed") window.history.back();
+  else choose(null);
 }
 
-export function closeView(family: FamilyId): void {
-  const { screen } = store.get();
-  commit({ screen: { ...screen, views: withViews(screen.views.filter((v) => v.family !== family)) } });
+// A press: the thing held is let go, any other is chosen. A round is held at whichever step of it is read.
+export function press(thing: Thing): void {
+  const held = store.get().screen.chosen;
+  if (held !== null && boxId({ ...held, of: withoutStep(held.of) }) === boxId(thing)) letGo();
+  else choose(thing);
 }
 
-// The open views become exactly `families`, in order, one open already staying the one it was: one act.
-export function arrange(families: readonly FamilyId[]): void {
-  const { screen, reveal } = store.get();
-  const views = withViews(families.map((family) => screen.views.find((v) => v.family === family) ?? { family, key: null }));
-  const last = families.at(-1);
-  commit({ screen: { ...screen, views }, reveal: last ? { family: last } : reveal });
-}
-
-// The pick's one writer: a candidate's served address, on the cycle it ran on, keeping the pressed step
-// while that stays the viewed one; null unpicks.
-export function pickCandidate(next: string | null): void {
-  const { viewed, screen } = store.get();
-  const to = next?.slice(0, next.indexOf("/")) ?? viewed?.address;
-  if (to === undefined) return;
-  navigate({ cycle: to, pick: next, at: to === viewed?.address ? (chosenOf(screen.subject)?.at ?? null) : null });
-}
-
-// A press on a candidate: the held pick is let go, and the pressed step with it; any other is picked.
-export function pressCandidate(address: string): void {
-  const chosen = chosenOf(store.get().screen.subject);
-  if (chosen?.pick === address) navigate({ cycle: chosen.cycle });
-  else pickCandidate(address);
-}
-
-// The roster's one writer: a pin held is let go, any other joins the end; `next` re-masking the
-// held `was` takes its place, so it keeps its ink.
-export function pin(next: Pin, was?: Pin): void {
-  const { screen } = store.get();
-  const pins =
-    was !== undefined
-      ? screen.pins.flatMap((p) => (samePin(p, was) ? [next] : samePin(p, next) ? [] : [p]))
-      : screen.pins.some((p) => samePin(p, next))
-        ? screen.pins.filter((p) => !samePin(p, next))
-        : [...screen.pins, next];
-  commit({ screen: { ...screen, pins } });
+// The roster's one writer: a pin held is let go, any other joins the end.
+export function pin(next: Pin): void {
+  const { pins } = store.get().screen;
+  const others = pins.filter((p) => !samePin(p, next));
+  show({ pins: others.length < pins.length ? others : [...others, next] });
 }
 
 // The caller has already confirmed the verdict (`read-cache.ts::GONE_CONFIRM_LIMIT`).
 export function reportAddressGone(address: string): void {
   const { screen } = store.get();
-  if ((lineOf(screen.subject) ?? chosenOf(screen.subject)?.cycle) !== address) return;
+  if ((lineOf(screen.subject) ?? cycleOf(screen.subject)) !== address) return;
   // A reaped `.inner/` leaf's top-level campaign is still alive.
   forgetViewed(address);
-  remembered = null;
-  commit({ screen: { ...screen, subject: null, keys: NO_KEYS } });
+  commit({ screen: unmasked({ ...screen, subject: null }) });
   sayGone({ address, cause: "gone" });
 }
 
@@ -411,32 +237,27 @@ export function reportAddressGone(address: string): void {
 export function WorkspaceListener(): null {
   const { status } = useAuth();
   const unlisted = store.useStore((s) => s.unlisted);
-  // Keyed on the read's id, so the subscription moves only when the viewed dashboard does.
-  const dashId = store.useStore((s) => viewedDashRead(s.screen, s.viewed)?.id ?? null);
   useEffect(() => {
-    store.set(UNOPENED);
-    written = pointer = holding = keyedOn = remembered = null;
-    opened = true;
-    openHash(window.location.hash, true);
-    const onHash = () => openHash(window.location.hash, false);
+    store.set({ ...UNOPENED, opened: true });
+    openHash(true);
+    const onHash = () => openHash(false);
     window.addEventListener("hashchange", onHash);
     return () => {
       window.removeEventListener("hashchange", onHash);
       window.clearTimeout(goneTimer);
-      opened = false;
+      store.set({ opened: false });
     };
   }, []);
   useEffect(() => {
-    signedIn = status === "authed";
-    const { screen, viewed } = store.get();
-    const dash = dashId === null ? null : viewedDashRead(screen, viewed);
+    const signedIn = status === "authed";
+    store.set({ signedIn });
     // Its own address confirming a line gone leaves it.
     const entries = unlisted ? unlisted.split("\n").map((a) => ({ ...entryRead(a), onGone: () => reportAddressGone(a) })) : [];
-    const reads = signedIn ? [read("active-session"), LISTING, dash, ...entries] : [];
-    const offs = reads.flatMap((r) => (r ? [subscribe(() => r as ReadDescriptor<unknown>, () => commit({}))] : []));
-    commit({});
+    const reads = signedIn ? [read("active-session"), LISTING, read("user-settings"), ...entries] : [];
+    const offs = reads.map((r) => subscribe(() => r as ReadDescriptor<unknown>, () => commit()));
+    commit();
     return () => offs.forEach((off) => off());
-  }, [status, unlisted, dashId]);
+  }, [status, unlisted]);
   return null;
 }
 
@@ -444,31 +265,22 @@ export function WorkspaceListener(): null {
 export const useViewed = (): ViewedCycle | null => store.useStore((s) => s.viewed);
 export const NONE_VIEWED = "No run is viewed yet.";
 
-// The one candidate pick, on the viewed cycle: its hierarchy address, as the hash holds it.
-export const usePick = (): string | null =>
-  store.useStore((s) => (s.viewed === null ? null : (chosenOf(s.screen.subject)?.pick ?? null)));
+const armIn = (chosen: Thing | null): string | null => (chosen?.kind === "candidate" && chosen.of ? chosen.of : null);
+
+// The one thing chosen, and the same where it is a candidate: its hierarchy address.
+export const useChosen = (): Thing | null => store.useStore((s) => s.screen.chosen);
+export const usePick = (): string | null => store.useStore((s) => armIn(s.screen.chosen));
 
 export const useCheckin = (): { draftId: string | null } | null =>
   store.useStore((s) => (s.screen.subject !== null && "draftId" in s.screen.subject ? s.screen.subject : null));
 
-// The step pressed on the timeline, by its offset in the viewed LEAF's ledger (`StepFacts.offset`); null is none.
-export const useAt = (): number | null => store.useStore((s) => chosenOf(s.screen.subject)?.at ?? null);
+// The run is one a person went to, a campaign's line or a cycle, not the active one followed.
+export const useHoldsRun = (): boolean => store.useStore((s) => (cycleOf(s.screen.subject) ?? lineOf(s.screen.subject)) !== null);
 
-// The subject is one the operator chose, a campaign's line or a cycle, not the active run followed.
-export const useChosen = (): boolean =>
-  store.useStore((s) => chosenOf(s.screen.subject) !== null || lineOf(s.screen.subject) !== null);
-
-export const useViews = (): readonly View[] => store.useStore((s) => s.screen.views);
-export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
+export const usePage = (): Page => store.useStore((s) => s.screen.page);
+export const useCharts = (): readonly Chart[] => store.useStore(chartsOf);
 export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);
-export const useReveal = (): { family: FamilyId } | null => store.useStore((s) => s.reveal);
 export const useGoneAddress = (): GoneAddress | null => store.useStore((s) => s.goneAddress);
-
-// What every pipeline graph lights and the one `NodeDetail` shows: the open `node` view's.
-export function useViewedNode(): SelectedNode | null {
-  const view = useViews().find((v) => v.family === "node");
-  return view?.key ? nodeOfKey(view.key) : null;
-}
 
 // The viewed subject's listing: a check-in's unstarted campaign by its draft id, else the run's
 // campaign. Null is no subject listed: `#/new`, or a listing not landed yet.

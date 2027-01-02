@@ -1,49 +1,68 @@
-/* In the Leader's header row: the button, its failure under it. */
-.bench-grade{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-4);font-size:var(--text-sm);font-weight:400}
-.bench-grade:empty{display:none}
-/* Lower is better for every row, so `is-lower` is the win. */
-.subject-signals{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-8) var(--space-12)}
-.subject-signals > dl{flex:1 1 240px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--space-4) var(--space-24)}
-.subject-signal{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-12);min-width:0}
-.subject-signal > dt{font-size:var(--text-xs);letter-spacing:.06em;text-transform:uppercase;color:var(--color-text-secondary);white-space:nowrap}
-.subject-signal > dd{font-family:var(--font-mono);font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--color-text-secondary)}
-.subject-signal.is-lead > dd{color:var(--color-text-primary)}
-.subject-signal-arrow{margin:0 var(--space-6);color:var(--color-text-secondary)}
-.subject-signal-now.is-lower{color:var(--color-success)}
-.subject-signal-now.is-higher{color:var(--color-warn)}
-.subject-head{display:flex;align-items:center;gap:var(--space-8);flex-wrap:wrap;min-height:20px}
-.subject-head>*{flex:0 0 auto}
+/* The compared prompts (`ComparedFacts.tsx`): one grid, a column a prompt, so every value has one left edge. Columns
+   that outgrow the box scroll alone under their labels. */
+.facts-box,.figures{container-type:inline-size;flex:none;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.facts{--facts-gap:var(--space-12);--facts-label:clamp(4.75rem,100cqw - 16.5rem,7.5rem);display:grid;grid-template-columns:var(--facts-label) repeat(var(--compared),minmax(7rem,max-content)) minmax(0,1fr);gap:var(--space-6) var(--facts-gap);align-items:center;margin:0}
+.facts-line{display:contents}
+.facts dt{grid-column:1;position:sticky;left:0;z-index:2;align-self:stretch;display:flex;align-items:center;margin-right:calc(-1 * var(--facts-gap));padding-right:var(--space-4);background:var(--color-background-tertiary);letter-spacing:.06em}
+.facts .facts-over{grid-column:1/-1;justify-self:start}
+.facts dd{display:flex;align-items:center;gap:var(--space-6);font-family:var(--font-mono);font-size:var(--text-sm);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.facts .facts-shared{grid-column:2/-1;position:sticky;left:calc(var(--facts-label) + var(--facts-gap));justify-self:start;max-width:calc(100cqw - var(--facts-label) - var(--facts-gap))}
+/* The start and the best stay, where another has room beside them, so each one scrolled to reads against both. */
+@container (min-width:640px){
+  .facts-box .facts{grid-template-columns:var(--facts-label) repeat(var(--compared),minmax(8.5rem,max-content)) minmax(0,1fr)}
+  .facts :is(.facts-lead-0,.facts-lead-1){position:sticky;left:calc(var(--facts-label) + var(--facts-gap));z-index:1;align-self:stretch;width:8.5rem;margin-right:calc(-1 * var(--facts-gap));padding-right:var(--facts-gap);background:var(--color-background-tertiary)}
+  .facts .facts-lead-1{left:calc(var(--facts-label) + 8.5rem + 2 * var(--facts-gap))}
+}
+/* The run's own figures: from the start to the best as one phrase, and a column more for each one read beside them.
+   Whatever unfolds in them, the box below keeps its room; in a box with a height of its own they scroll in it. */
+.figures{max-height:var(--box-own-h,calc((var(--vh-full) - 10rem) * .55));padding:var(--space-14) var(--space-18) var(--space-6);overflow-y:auto}
+/* The last column is empty: what lies over the figures takes their box's width and moves none of them. */
+.figures > .facts{grid-template-columns:max-content repeat(var(--compared),max-content) minmax(0,1fr);gap:var(--space-8) var(--space-6)}
+.figures > .facts dt{margin-right:0;padding-right:var(--space-8)}
+/* What moves the box stands in its margin, as in every other head. */
+.figures [data-grip]{left:calc(-1 * var(--space-16))}
+.figures > .facts dd{white-space:nowrap}
+.figures .facts-heads > *{height:24px}
+.figures .facts-over:has(.is-open){justify-self:stretch;max-width:36rem}
+.figures > .facts + *{margin-top:var(--space-6)}
+.figures .facts-from{justify-content:flex-end}
+.figures .facts-gain{padding-left:var(--space-8);font-family:inherit;color:var(--color-text-secondary)}
+.figures .facts-more{padding-left:var(--space-8);color:var(--color-accent)}
+.figures .facts-level dd{font-size:var(--text-2xl);font-weight:600}
+.figures .facts-level :is(.facts-arrow,.facts-gain){font-size:var(--text-sm);font-weight:400}
+.figures .facts-level .facts-gain strong{font-size:var(--text-lg);font-weight:600;color:var(--color-success)}
+.facts .facts-arrow{color:var(--color-text-secondary)}
+/* Beside two more boxes the pipeline takes a line of its own and a label wraps, so the gain stays in sight. */
+@container (max-width:20rem){
+  .figures > .facts{grid-template-columns:minmax(min-content,max-content) repeat(var(--compared),max-content) minmax(0,1fr);column-gap:var(--space-4)}
+  .figures .facts-heads > dt{grid-column:1/-1}
+  .figures .facts-heads > dt + dd{grid-column:2}
+}
+@media (max-width:640px){.figures{padding-inline:var(--space-12)}}
+.facts-head{display:flex;min-width:0;align-items:center;gap:var(--space-6);font-family:var(--font-sans);font-size:var(--text-sm);font-weight:600}
+.facts-head > .ellipsis{max-width:24ch;font:inherit;color:var(--color-text-primary)}
+.facts-head > [aria-pressed="true"]{color:var(--color-accent)}
+.facts .is-lower{color:var(--color-success)}
+.facts .is-higher{color:var(--color-warn)}
+.subject-flip-line.is-listed{text-decoration:underline dotted var(--color-border);text-underline-offset:3px}
 
-.subject-headline{flex:0 1 auto;margin:0;margin-right:auto;display:flex;align-items:baseline;gap:var(--space-4);flex-wrap:nowrap;min-width:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
-.subject-headline-acc{font-family:var(--font-mono);color:var(--color-text-primary)}
-.subject-headline-acc,.subject-flip-line{text-decoration:underline dotted var(--color-border);text-underline-offset:3px}
-.subject-lift-card{--hovercard-max-w:280px}
-.subject-lift-note{font-size:var(--text-xs);line-height:1.45;color:var(--color-text-secondary)}
-.subject-lift-note+.subject-lift-note{margin-top:var(--space-4)}
-
-.subject-facts{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-4);font-size:var(--text-xs);line-height:1.6;color:var(--color-text-secondary)}
 .subject-fact-note{margin:0;white-space:pre-wrap}
 
-.subject-flips{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-4);font-size:var(--text-xs);line-height:1.6}
-.subject-flip-ref,.subject-flip-total,.subject-flip-same{color:var(--color-text-secondary)}
-.subject-flip-sep{color:var(--color-border)}
-.subject-flip-line{color:var(--color-text-secondary)}
+.subject-flips{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-8);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .subject-flip-line strong{font-family:var(--font-mono);color:var(--color-text-primary)}
 .subject-flip-line.is-gained strong{color:var(--color-success)}
 .subject-flip-line.is-lost strong{color:var(--color-danger)}
 .subject-flip-card{--hovercard-max-w:340px;--hovercard-max-h:280px}
 
-/* Leader's roster and its Evidence detail (`EvidenceDetail.tsx`, `LeaderRoster.tsx`). */
+/* The Evidence box (`EvidencePane.tsx`). */
 .ev-swatch{display:inline-block;width:10px;height:10px;border-radius:2px;vertical-align:baseline}
-/* Beside its swatch, cut inside its own column. */
-.ev-subject{display:inline-block;max-width:calc(100% - 10px - 1ch);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .ev-detail{display:flex;flex-direction:column;gap:var(--space-16);min-width:0}
 .ev-title{margin:0;margin-right:auto;font-size:var(--text-base);font-weight:600}
 .ev-badges{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6)}
 .ev-row-muted{opacity:.6}
 .ev-row-nested{padding-left:var(--space-16)}
 .ev-expr{display:flex;flex-direction:column;gap:var(--space-4);margin-bottom:var(--space-12)}
-/* The outer signal under an L4 root's Leader (`OuterSignalPanel.tsx`). */
+/* The outer signal under an L4 root's candidates (`OuterSignalPanel.tsx`). */
 .ov-head{margin:0 0 var(--space-6);font-size:var(--text-base);font-weight:600}
 .ov-latest{font-weight:700}
 .l4-readings{display:flex;flex-wrap:wrap;gap:var(--space-16);margin:var(--space-12) 0}
@@ -56,3 +75,12 @@
 .l4-factor-controls{display:flex;flex-wrap:wrap;gap:var(--space-12);margin-bottom:var(--space-12)}
 .l4-factor-pick{display:flex;align-items:center;gap:var(--space-6);color:var(--color-text-secondary);font-size:var(--text-sm)}
 .l4-factor-pick select{padding:var(--space-4) var(--space-8);font-family:var(--font-mono);font-size:var(--text-sm)}
+/* A candidate (`CandidatePane.tsx`). */
+.candidate-why{display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-12);color:var(--color-text-secondary)}
+.candidate-why > p{margin:0}
+.candidate-bar{flex-wrap:wrap}
+.kept-path{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-6);font-size:var(--text-sm);color:var(--color-text-secondary)}
+.kept-path > button{padding:var(--space-4) var(--space-6);color:var(--color-text-primary)}
+.kept-path > button[aria-pressed="true"]{color:var(--color-accent);font-weight:600}
+.against{display:inline-flex;align-items:center;gap:var(--space-6);min-width:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
+.against select{min-width:6rem;flex:0 1 auto}

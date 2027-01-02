@@ -14,7 +14,8 @@ export function EdgeResizer({
 }: {
   side: "left" | "right";
   label: string;
-  width: number;
+  // Null until it is dragged once.
+  width: number | null;
   setWidth: (w: number) => void;
   min: number;
   max: number;
@@ -44,7 +45,7 @@ export function EdgeResizer({
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
-      aria-valuenow={width}
+      aria-valuenow={width ?? undefined}
       aria-valuemin={min}
       aria-valuemax={max}
       tabIndex={0}

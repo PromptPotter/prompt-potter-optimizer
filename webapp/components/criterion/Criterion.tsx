@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 import { Button, CommitInput, FailureLine, IconTarget, Term, ValueList } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import type { ReadFailure } from "@/lib/read-cache";
-import { partLens, partText, sampleList } from "@/lib/state/scoring-mask";
+import { MATCHER_INFO } from "@/lib/api/types";
+import { wordKeys } from "@/lib/api/words";
+import { graderName, graderNote, partLens, partText } from "@/lib/state/scoring-mask";
 import { TERMS } from "@/lib/terms";
 
 type CriterionRung = 0 | 1 | 2;
@@ -41,8 +43,6 @@ export function Criterion({
   matcher,
   typed,
   formula,
-  samples,
-  onSamples,
   failure = null,
   summary,
   note,
@@ -53,8 +53,6 @@ export function Criterion({
   matcher?: Matcher;
   typed?: TypedLens;
   formula?: string | null;
-  samples?: string;
-  onSamples?: (raw: string) => void;
   // Why the read under this lens did not answer; the lens itself is at fault only where it was refused.
   failure?: ReadFailure | null;
   summary?: ReactNode;
@@ -126,24 +124,10 @@ export function Criterion({
                 </div>
               ) : null}
               {fields}
-              {onSamples && (
-                <label className="criterion-field">
-                  <span className="text-dim-sm">…over these samples only</span>
-                  <CommitInput
-                    className="criterion-input"
-                    value={samples ?? ""}
-                    placeholder="3,7,11 — blank for every sample it measured"
-                    refusal={(raw) =>
-                      sampleList(raw) === undefined ? "samples are named by number, with commas between" : null
-                    }
-                    onCommit={onSamples}
-                  />
-                </label>
-              )}
             </div>
           )}
 
-          {(!!formula || !!onSamples || !!fields) && (
+          {(!!formula || !!fields) && (
             <Button variant="ghost" aria-expanded={rung === 2} onClick={() => setRung(rung === 2 ? 1 : 2)}>
               {rung === 2 ? "Less" : "Formula and more"}
             </Button>
@@ -154,8 +138,8 @@ export function Criterion({
   );
 }
 
-// The criterion of a lens (`evaluator:<name>=<expression>`), typed; an empty lens reads under *own*, the text of
-// the part *fitness* names, empty where the host holds none.
+// The criterion of a lens (`evaluator:<name>=<expression>`), a grader picked or any text typed; an empty lens reads
+// under *own*, the text of the part *fitness* names, empty where the host holds none.
 export function LensEditor({
   lens,
   onLens,
@@ -169,10 +153,20 @@ export function LensEditor({
   own: string;
 } & Omit<Parameters<typeof Criterion>[0], "text" | "matcher" | "typed" | "fields">) {
   const laid = lens.trim();
+  const text = laid === "" ? own : ((fitness && partText(laid, fitness)) ?? laid);
   return (
     <Criterion
       {...rest}
-      text={laid === "" ? own : ((fitness && partText(laid, fitness)) ?? laid)}
+      text={text}
+      {...(fitness && {
+        matcher: {
+          part: fitness,
+          value: graderName(text),
+          options: wordKeys(MATCHER_INFO),
+          note: graderNote(text),
+          onPick: (name: string) => onLens(partLens(fitness, MATCHER_INFO[name]?.text ?? name)),
+        },
+      })}
       typed={{
         value: lens,
         example: fitness && own ? partLens(fitness, `(${own}) * (1 - 0.1 * degraded)`) : undefined,

@@ -69,7 +69,7 @@ export function DatasetPickList({
                       type="button"
                       className="ingest-pick-btn"
                       disabled={busy || d.start_block !== null}
-                      title="Make an origin with the check-in assistant"
+                      title="Make a start with the check-in assistant"
                       onClick={() => pickDataset(d)}
                     >
                       <span>

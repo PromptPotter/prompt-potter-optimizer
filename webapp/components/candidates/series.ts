@@ -1,163 +1,119 @@
-import {
-  CANDIDATE_SERIES_WORDS,
-  type Candidate,
-  type CandidateSeries,
-  type MeasurandUnit,
-  type ServedDashboard,
-  type Wording,
-} from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
-import type { BarLevel } from "@/lib/derivations";
+import type { Chart } from "@/lib/address";
+import { CANDIDATE_SERIES_WORDS, type CandidateSeries, type Estimate, type ServedDashboard } from "@/lib/api/types";
+import { liftOf, stepsOf } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
+import type { useSteps } from "@/lib/hooks/useSteps";
 import type { PlotAxis } from "@/lib/plot-axis";
 import { seriesVar } from "@/lib/theme";
-import type { CandidateBar } from "@/lib/types";
+import type { ArmBar, CandidateBar } from "@/lib/types";
 
-export interface SeriesCtx {
-  showMask: boolean;
-  showCache: boolean;
-  // Samples are picked: only the overlap bars stand on them.
-  picked: boolean;
+// What the plot draws, and each value as its reading says it.
+type ScoreSeries = PlotSeries & { said: readonly (string | null)[] };
+
+type Level = Pick<Estimate, "value" | "text"> & Partial<Pick<Estimate, "point" | "ci_lo" | "ci_hi">>;
+
+// The score row's series off the served figures, in draw order, one value a bar: no reading is a blank, never 0. On
+// picked questions only the bars read on them stand; under a formula, its bar beside the run's own.
+export function scoreSeries({
+  dash,
+  views,
+  chart,
+  answered,
+  pins,
+}: {
+  dash: ServedDashboard;
   views: readonly CandidateBar[];
-  overlapBasis: string | null;
-  // served: `bench_line_n`, the rows the line's bench passes send.
-  benchBasis: number | null;
-  // served: the graded part, which names the fitness bar.
-  part: string | null;
-}
-
-interface SeriesSpec {
-  key: "fitness" | CandidateSeries;
-  // served: `CANDIDATE_SERIES_WORDS`, the fitness bar named by its part instead.
-  words?: Wording;
-  // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
-  count?: (ctx: SeriesCtx) => number | string | null;
-  // A `--token` name: the Plot inks with its `var()`, never a resolved colour.
-  ink: string;
-  grain: PlotSeries["grain"];
-  // A point is a diamond at its candidate's slot: a check on the bar, never a second bar.
-  mark: PlotSeries["mark"];
-  filled?: boolean;
-  levelOf: (v: CandidateBar) => BarLevel | null;
-  applies: (ctx: SeriesCtx) => boolean;
-}
-
-export const fitnessOf = (v: CandidateBar): BarLevel | null => v.reading?.own?.fitness ?? null;
-// A cycle bar carries no arm, so no pass of this cycle reads it.
-const verifyOf = (v: CandidateBar) => (v.reading && v.verify?.level) ?? null;
-const benchOf = (v: CandidateBar) => (v.reading && v.bench?.level) ?? null;
-export const overlapOf = (v: CandidateBar) => (v.reading && v.overlap) ?? null;
-
-// Array order is draw order.
-export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
-  {
-    key: "fitness",
-    ink: "--color-accent",
-    grain: "slot",
-    mark: "bar",
-    levelOf: fitnessOf,
-    applies: () => true,
-  },
-  {
-    key: "mask",
-    words: CANDIDATE_SERIES_WORDS.mask,
-    ink: "--series-counterfactual",
-    grain: "slot",
-    mark: "bar",
-    levelOf: (v) => (v.reading ? v.node.facts.lens_value : null),
-    applies: (c) => c.showMask,
-  },
-  {
-    key: "overlap",
-    words: CANDIDATE_SERIES_WORDS.overlap,
-    count: (c) => c.overlapBasis,
-    ink: "--color-overlap",
-    grain: "slot",
-    mark: "bar",
-    levelOf: overlapOf,
-    applies: (c) => c.picked && c.views.some(overlapOf),
-  },
-  {
-    key: "verify",
-    words: CANDIDATE_SERIES_WORDS.verify,
-    ink: "--color-accent",
-    grain: "slot",
-    mark: "point",
-    filled: false,
-    levelOf: verifyOf,
-    applies: (c) => c.views.some(verifyOf),
-  },
-  {
-    key: "bench",
-    words: CANDIDATE_SERIES_WORDS.bench,
-    count: (c) => c.benchBasis,
-    ink: "--color-accent",
-    grain: "slot",
-    mark: "point",
-    filled: true,
-    levelOf: benchOf,
-    applies: (c) => c.views.some(benchOf),
-  },
-  {
-    key: "cached",
-    words: CANDIDATE_SERIES_WORDS.cached,
-    ink: "--color-cache",
-    grain: "slot",
-    mark: "line",
-    levelOf: (v) => {
-      const share = v.reading?.samples.cached_share;
-      return share == null ? null : { value: share, point: fmtPlotted("rate", share) };
-    },
-    applies: (c) => c.showCache,
-  },
-];
-
-export function activeSeries(ctx: SeriesCtx): SeriesSpec[] {
-  return CANDIDATE_SERIES.filter((s) => (!ctx.picked || s.key === "overlap") && s.applies(ctx));
-}
-
-// What the Plot draws of the registry under `ctx`: each applying series' column in served order, its
-// 95% band where one is served (the fitness bar's own interval, a check's), a short panel's bar hollow.
-// `points` are its served readings: the one value axis is a share of 1 whatever unit a part is said in.
-export function plotSeries(ctx: SeriesCtx): (PlotSeries<MeasurandUnit> & { points: (string | null)[] })[] {
-  const { views } = ctx;
-  const hollow = views.map((v) => !ctx.picked && v.reading?.partial_panel === true);
-  return activeSeries(ctx).map((spec) => {
-    // A null level draws blank, never 0: no reading is not a reading of nothing.
-    const levels = views.map(spec.levelOf);
-    const banded = spec.key === "fitness" || spec.mark === "point";
-    const count = spec.count?.(ctx);
+  chart: Chart;
+  // Whether the lineage answers the chart's formula yet.
+  answered: boolean;
+  pins: readonly { address: string; ink: string }[];
+}): ScoreSeries[] {
+  const unit = dash.line.find((c) => c.reading.own?.fitness)?.reading.own?.fitness?.unit ?? "rate";
+  const column = (levelOf: (v: ArmBar) => Level | null | undefined) => {
+    const levels = views.map((v) => (v.reading === null ? null : (levelOf(v) ?? null)));
     return {
-      key: spec.key,
-      label: `${spec.words?.label ?? ctx.part ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
-      hint: spec.words?.sentence,
-      ink: `var(${spec.ink})`,
-      grain: spec.grain,
-      unit: "score",
-      mark: spec.mark,
+      unit,
+      grain: "slot" as const,
       values: levels.map((l) => l?.value ?? null),
-      points: levels.map((l) => l?.point ?? null),
-      ...(banded && { lo: levels.map((l) => l?.ci_lo ?? null), hi: levels.map((l) => l?.ci_hi ?? null) }),
-      filled: spec.filled,
-      dashed: spec.mark === "line",
-      hollow: spec.mark === "bar" ? hollow : undefined,
+      texts: levels.map((l) => l?.point ?? null),
+      said: levels.map((l) => l?.text ?? null),
+      lo: levels.map((l) => l?.ci_lo ?? null),
+      hi: levels.map((l) => l?.ci_hi ?? null),
     };
-  });
+  };
+  // *read*: how many questions a series reads on, where its legend says it.
+  const words = (key: CandidateSeries, read: number | null = null) => {
+    const { label, sentence } = CANDIDATE_SERIES_WORDS[key];
+    return { key, label: read === null ? label : `${label} (${read})`, hint: sentence };
+  };
+  const bar = {
+    mark: "bar" as const,
+    // The bars of no round's winner.
+    light: views.map((v) => v.reading !== null && !v.node.facts.selected),
+  };
+  const fitness = {
+    key: "fitness",
+    label: dash.level_label ?? PLACEHOLDER,
+    named: false,
+    ink: "var(--color-accent)",
+    ...bar,
+    hollow: views.map((v) => v.reading?.partial_panel === true),
+    ...column((v) => v.reading.own?.fitness),
+  };
+  const measured = (sr: ScoreSeries) => sr.values.some((v) => v !== null);
+  if (chart.samples !== null) {
+    const overlap: ScoreSeries = { ...words("overlap", chart.samples.length), ink: "var(--color-overlap)", ...bar, ...column((v) => v.overlap) };
+    return [overlap].filter(measured);
+  }
+  const asked = chart.lens !== null && answered;
+  const scored: ScoreSeries[] = asked
+    ? [
+        { ...fitness, label: "as run", named: true, light: undefined },
+        { ...words("mask"), ink: "var(--series-counterfactual)", mark: "bar", ...column((v) => v.node.facts.lens_value) },
+      ]
+    : [
+        fitness,
+        {
+          ...words("reference"),
+          ink: "var(--color-text-primary)",
+          mark: "tick",
+          ...column((v) => {
+            const lift = liftOf(v.reading.vs_reference);
+            return lift?.rate_a == null || lift.measurand.key !== dash.graded_parts?.fitness ? null : { value: lift.rate_a, text: lift.rate_a_text };
+          }),
+        },
+      ];
+  const drawn: ScoreSeries[] = [
+    ...scored,
+    { ...words("bench", dash.bench_line_n), ink: "var(--color-success)", mark: "point", filled: true, beside: "before", ...column((v) => v.bench?.level) },
+    { ...words("verify"), ink: "var(--color-success)", mark: "point", beside: "after", ...column((v) => v.verify?.level) },
+    {
+      ...words("cached"),
+      ink: "var(--color-cache)",
+      mark: "line",
+      dashed: true,
+      ...column(({ reading: { samples } }) =>
+        !chart.cached || samples.cached_share === null ? null : { value: samples.cached_share, text: fmtPlotted("rate", samples.cached_share) },
+      ),
+      unit: "rate",
+    },
+    // A pin in the table's ink, on its own bar: a mark, never a second value.
+    ...pins.map(({ address, ink }): ScoreSeries => {
+      const label = views.find((v) => v.key === address)?.label;
+      const own = column((v) => (v.key === address ? v.reading.own?.fitness : null));
+      return { key: `pin:${address}`, label: `pinned ${label}`, ink, mark: "point", ...own, lo: undefined, hi: undefined };
+    }),
+  ];
+  return drawn.filter(measured);
 }
-
-// Each served arm by its address, its own bill on it: a filed round's, and the live round's so far.
-export function costBills(dash: ServedDashboard): Map<string, Candidate> {
-  return new Map(dash.line.map((c) => [c.address, c]));
-}
-
-export const COST_REMAINDER_KEY = "cost-remainder";
 
 // The cost rows, one per served kind in served order, its ink its place. Per round: the round's
 // bill, a stacked band across its candidates. Per candidate: each arm's own bill as served (none
 // filed is unknown, never $0; a served 0 is a measured zero), and beside them the round's remainder
 // as its own outlined mark: the calls its arms share are the round's, split nowhere. A slot of no
 // arm holds no bill, so none is unknown there.
-export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: boolean): PlotSeries<MeasurandUnit>[] {
+export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: boolean): PlotSeries[] {
   const { rounds, series } = dash.spend_by_round;
   const kind = (k: number, label: string) => ({ key: `cost-${k}`, label, ink: seriesVar(k), unit: "usd" as const, mark: "stack" as const });
   if (!perCandidate) {
@@ -167,8 +123,7 @@ export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: 
       values: axis.bands.map(({ band }) => sr.billed_usd[rounds.indexOf(band)] ?? null),
     }));
   }
-  const bills = costBills(dash);
-  const own = axis.slots.map(({ key }) => bills.get(key) ?? null);
+  const own = axis.slots.map(({ key }) => dash.line.find((c) => c.address === key) ?? null);
   const rest = axis.bands.map(({ band }) => dash.rounds.find((r) => r.round === band)?.remainder ?? null);
   return [
     ...series.map((sr, k) => ({
@@ -178,9 +133,9 @@ export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: 
       unknown: own.map((bill) => bill !== null && !bill.spend),
     })),
     {
-      key: COST_REMAINDER_KEY,
-      label: "beyond its arms",
-      hint: "What a round billed beyond its arms' own: the calls they share, and every pass on no arm of it. It is the round's, never split among them.",
+      key: "cost-remainder",
+      label: "for the whole round",
+      hint: "What a round paid that belongs to no single candidate: the calls they share, and questions asked again of an earlier prompt.",
       ink: "var(--color-text-secondary)",
       unit: "usd",
       grain: "band",
@@ -190,4 +145,17 @@ export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: 
       values: rest.map((r) => (r ? r.billed_usd.reduce((a, b) => a + b, 0) : null)),
     },
   ];
+}
+
+// The time row: what each of the optimizer's steps took in each round, stacked, in its ink.
+export function timeSeries(dash: ServedDashboard, axis: PlotAxis, { ids, inkOf, nameOf }: ReturnType<typeof useSteps>): PlotSeries[] {
+  return ids.map((id) => ({
+    key: `time-${id}`,
+    label: nameOf(id),
+    ink: inkOf(id),
+    unit: "seconds",
+    grain: "band",
+    mark: "stack",
+    values: axis.bands.map(({ band }) => stepsOf(dash, band).find((s) => s.node === id)?.seconds ?? null),
+  }));
 }

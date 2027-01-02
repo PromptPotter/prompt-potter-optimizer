@@ -13,17 +13,19 @@ main:
   - pobb.epsilon
   - escalation.escalation_ladder
 nodes:
-  # Run init's, both: the pools `l1_generate` draws from, seeded once before round 0's critique
-  # reads them. The block pool holds what the campaigns its paths name earned on this answer space,
-  # and the sets of blocks they name.
+  # Run init's, both: seeded once before round 0's critique reads them.
   block_pool:
     member: block_pool
     config:
       active: []
+    description: >-
+      Prompt blocks to draw on: what the campaigns named here earned on these answers, and the sets of blocks named.
   demo_pool:
     member: demo_pool
     config:
       active: ['*']
+    description: >-
+      Worked examples a prompt may quote, off the rows the dataset holds out for them.
   # The round's panel: `AdaptiveQueue.draw` draws `sp_budget_round` cells off the search split,
   # its strata interleaved; every walk reads that draw and no row past it
   # (`methods/verdict-resolution.md` § The round order).
@@ -76,8 +78,7 @@ nodes:
     description: >-
       L1 Generate: thinks over the training questions with their right answers and rewrites, adds or takes out
       elements of one node's prompt.
-  # Crossover, off at 0: after L1's variants, each a main (higher θ of two from the population)
-  # given a minority of its differing loci by a donor drawn alike from every round's measured.
+  # Crossover, off at 0, after L1's variants.
   mating:
     member: mating
     makes: crossovers
@@ -87,10 +88,14 @@ nodes:
       blocks_per_field: 1
       left_empty: 1.0
       tournament: 2
+    description: >-
+      Pairs measured candidates: a main, the better of two drawn, and a donor drawn from every round's.
   locus_crossover:
     member: locus_crossover
     makes: donor sections
     config: {}
+    description: >-
+      Gives each main the lesser part of what differs from its donor; without a pair it does nothing.
   # Runs the campaign pipeline against the panel; it makes no optimizer call, so no config.
   l1_score:
     type: measurement

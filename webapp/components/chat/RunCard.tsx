@@ -8,9 +8,9 @@ import { cx } from "@/lib/cx";
 import { hasTag, runNextStep } from "@/lib/derivations";
 import { Empty, ReadState } from "@/components/ui";
 import { SummaryBlock } from "@/components/chat/SummaryBlock";
-import { HardSamplesPreview } from "@/components/chat/HardSamplesPreview";
+import { WalkedSamples } from "@/components/chat/WalkedSamples";
 
-// The chat's one run block, the sample walk: the leader and the heatmap are the dashboard's. Its samples are
+// The chat's one run block, the sample walk: the leader is the dashboard's. Its samples are
 // asked beside the dashboard that says whether it is drawn; an L4 outer campaign's are its inner runs'.
 export function RunCard() {
   const { dash, isLive } = useViewedDashboard();
@@ -31,7 +31,7 @@ export function RunCard() {
         gone={<Empty>This campaign’s samples are not yours to read, or are gone.</Empty>}
         empty={({ samples }) => (samples.length === 0 ? <Empty>No samples on this campaign’s dataset yet.</Empty> : null)}
       >
-        {(roster) => <HardSamplesPreview roster={roster} />}
+        {(roster) => <WalkedSamples roster={roster} />}
       </ReadState>
     </section>
   );

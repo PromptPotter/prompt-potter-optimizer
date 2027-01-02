@@ -31,26 +31,24 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.render.export import ExportFile, ExportProvenance, export_file
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ArmState
+from promptpotter.domain.arms import ArmState, arm_name
 from promptpotter.domain.change import change_text, changed_from
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.dashboard_rows import ServedArm
+from promptpotter.domain.elements import Carrier, RunElements, Walked, run_elements
 from promptpotter.domain.export import ExportTier
-from promptpotter.domain.hierarchy import HierarchySteps
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
-from promptpotter.infrastructure.store.family_ray_queries import RayCursor, build_family_ray, decode_ray_cursor
 from promptpotter.infrastructure.store.io import Listening, _wake, make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.lineage_queries import Family, iter_family_cycles
 from promptpotter.infrastructure.store.read_model import round_audits
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, press_words, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, FileUnreadableError, NotFoundError
+from promptpotter.shared.errors import FileUnreadableError, NotFoundError
 
 # The least between two feed sends: a run that writes without pause moves each subject once per floor.
 _FEED_FLOOR_S = 2.0
@@ -127,6 +125,20 @@ def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | N
         headline=closed.headline,
         unfiled=False,
     )
+
+
+def served_elements(stores: Stores, hop: CycleHop) -> RunElements:
+    standing, at = stores.campaigns.standing_rounds(hop, moment=None), arms_at(stores, hop)
+    res, crowns = resolved(stores, stores.campaigns.campaign_cycle(hop)), standing.crowns
+    walked = [
+        Walked(Carrier(address=at(named).address, label=named.label, kept=n == 0 or crowns.get(n) == key), arm.state)
+        for n, held in sorted(standing.held.items())
+        for key, arm in held.arms.items()
+        if arm.state.role.is_proposal and not arm.state.invalid
+        for named in [arm_name(key, arm.state, n)]
+    ]
+    every = standing.through(max(standing.held, default=0))
+    return run_elements(walked, every, res.schema, res.cycle.blocks, press_words(stores))
 
 
 def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFile:
@@ -411,38 +423,3 @@ async def feed_frames(
                     raise
                 logs, page.due = (), 0.0
             heard = logs
-
-
-@dataclass(frozen=True)
-class FamilyRay:
-    """Opened, not yet read: its ledgers unmoved, the caller skips the read."""
-
-    family: Family
-    limit: int
-    cursor: RayCursor | None
-
-    @property
-    def folds(self) -> FoldedLogs:
-        """Each cycle's ledger, a deep window's as the head's: immutability would bet against a backdated append."""
-        cycles = self.family.cycles
-        # An inner tree is named whole: any campaign of it is the family's.
-        named = (store_subject(c.store, None if c.depth else c.path[-1].campaign_id) for c in cycles)
-        return FoldedLogs(
-            tuple(dict.fromkeys(named)), files=tuple(cycle.store.campaigns.ledger(cycle.path[-1]) for cycle in cycles)
-        )
-
-    def window(self) -> HierarchySteps:
-        return build_family_ray(self.family, limit=self.limit, before=self.cursor)
-
-
-def open_family_ray(stores: Stores, path: CyclePath, *, limit: int, before: str | None) -> FamilyRay:
-    """``before`` is a prior window's ``cursor_prev``; a mangled one is refused, never read as the head."""
-    try:
-        cursor = decode_ray_cursor(before)
-    except ValueError as exc:
-        raise BadRequestError(str(exc)) from exc
-    family = iter_family_cycles(stores, path)
-    leaf = family.cycles[0].path[-1]
-    if not cycle_dir_for(family.cycles[0].store.base_dir, leaf).is_dir():
-        raise _not_found(leaf)
-    return FamilyRay(family, limit, cursor)

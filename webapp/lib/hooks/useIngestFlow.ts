@@ -48,7 +48,7 @@ export type CheckinSubject = string | null;
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
 
-type GoalEdit = Partial<RunGoal>;
+export type GoalEdit = Partial<RunGoal>;
 // What a person moved of the goal *held*: a number nobody set is nothing to clear.
 const goalPatch = (edit: GoalEdit, held: RunGoal | null): DraftPatch => ({
   config: {
@@ -74,7 +74,8 @@ export interface IngestFlow {
   served: DraftReopenResponse | null;
   inputText: string;
   setInputText: (v: string) => void;
-  // The served draft's goal; before one, what was typed over none, sent as the draft lands. Null on an L4 draft.
+  // The served draft's goal; before one, what was typed over none, sent as the draft lands. Null where the draft
+  // cannot be read.
   goal: RunGoal | null;
   setGoal: (edit: GoalEdit) => void;
   busy: boolean;
@@ -184,7 +185,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     }
     setDraftId(id);
     // Only a fresh check-in still on screen follows its draft: a run viewed meanwhile stays viewed.
-    if (subjectRef.current === NEW_CHECKIN) navigate({ draftId: id });
+    if (subjectRef.current === NEW_CHECKIN) navigate({ draftId: id }, { instead: true });
   };
 
   // The draft's read decides whether a turn is owed (`turn_owed`): only a re-run buys one it is not.
@@ -495,7 +496,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (!alive() || !made) return;
     // The campaign stands, in line or running: the view moves onto it.
     letGo();
-    navigate({ cycle: hopAddress(made) });
+    navigate({ cycle: hopAddress(made) }, { instead: true });
   };
 
   // The next check-in takes none of this one's lines.
@@ -509,7 +510,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   const discarded = (id: string) => {
     threads.clear(threads.checkinThreadKey(id));
     if (draftId === id) letGo();
-    if (subjectRef.current === id) navigate({ draftId: null });
+    if (subjectRef.current === id) navigate({ draftId: null }, { instead: true });
   };
 
   const useExistingFromCollision = () => {
@@ -568,7 +569,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     served,
     inputText,
     setInputText,
-    goal: served ? served.draft.goal : { ...DEFAULT_GOAL, ...typedGoal },
+    goal: served ? served.draft.goal : draftNow.status === "failed" ? null : { ...DEFAULT_GOAL, ...typedGoal },
     setGoal,
     busy,
     saving: pendingPatches > 0,

@@ -5,27 +5,14 @@ import { cx } from "@/lib/cx";
 import { reportIncident } from "@/lib/diagnostics";
 import { Button } from "./Button";
 import { Icon } from "./icons";
-import { Menu, MenuItem } from "./Menu";
+import { MenuCheck } from "./Menu";
 import s from "./CopyButton.module.css";
 
-interface CopyChoice {
-  key: string;
-  label: string;
-  data: unknown;
-}
+type Payload = { data: unknown };
 
-type Props = {
-  title?: string;
-  children?: ReactNode;
-  disabled?: boolean;
-} & (
-  | { data: unknown; choices?: never }
-  | { data?: never; choices: readonly CopyChoice[] }
-);
-
-export function CopyButton({ data, title = "Copy as JSON", choices, children, disabled }: Props) {
+// The one way to the clipboard: whether it just took a copy, or the sentence a failed one leaves until it lapses.
+function useCopy() {
   const [copied, setCopied] = useState(false);
-  // The sentence a failed copy leaves on the control until it lapses; null while none stands.
   const [failure, setFailure] = useState<string | null>(null);
   const fail = (message: string) => {
     setFailure(message);
@@ -60,80 +47,33 @@ export function CopyButton({ data, title = "Copy as JSON", choices, children, di
     }
   };
 
-  const face = failure ? (
-    children ? (
-      "Copy failed"
-    ) : (
-      FAIL_ICON
-    )
-  ) : children ? (
-    copied ? (
-      "Copied"
-    ) : (
-      children
-    )
-  ) : copied ? (
-    CHECK_ICON
-  ) : (
-    COPY_ICON
-  );
-  const stateClass = failure ? s.failed : undefined;
+  return { copied, failure, copy };
+}
 
-  if (choices && choices.length === 0) return null;
-
-  const only = choices?.length === 1 ? choices[0] : null;
-
-  if (!choices || only) {
-    const name = failure ?? (only ? `${title} — ${only.label}` : title);
-    return (
-      <Button
-        variant="ghost"
-        className={cx(s.copy, !!children && s.text, stateClass)}
-        disabled={disabled}
-        onClick={() => void copy(only ? only.data : data)}
-        aria-label={copied ? "Copied" : name}
-        title={name}
-        role={failure ? "alert" : undefined}
-      >
-        {face}
-      </Button>
-    );
-  }
-
+export function CopyButton({ data, title = "Copy as JSON", children, disabled }: Payload & { title?: string; children?: ReactNode; disabled?: boolean }) {
+  const { copied, failure, copy } = useCopy();
   return (
-    <Menu
-      align="right"
-      renderTrigger={({ open, toggle }) => (
-        <Button
-          variant="ghost"
-          className={cx(s.copy, !!children && s.text, stateClass)}
-          disabled={disabled}
-          onClick={toggle}
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={copied ? "Copied" : (failure ?? title)}
-          title={failure ?? title}
-        >
-          {face}
-        </Button>
-      )}
+    <Button
+      variant="ghost"
+      className={cx(s.copy, children !== undefined && s.text, failure && s.failed)}
+      disabled={disabled}
+      onClick={() => void copy(data)}
+      aria-label={copied ? "Copied" : (failure ?? title)}
+      title={failure ?? title}
+      role={failure ? "alert" : undefined}
     >
-      {({ close }) => (
-        <>
-          {choices.map((c) => (
-            <MenuItem
-              key={c.key}
-              onClick={() => {
-                close();
-                void copy(c.data);
-              }}
-            >
-              {c.label}
-            </MenuItem>
-          ))}
-        </>
-      )}
-    </Menu>
+      {failure ? (children ? "Copy failed" : FAIL_ICON) : copied ? (children ? "Copied" : CHECK_ICON) : (children ?? COPY_ICON)}
+    </Button>
+  );
+}
+
+// The same in a menu, which stays open to say how it went.
+export function CopyItem({ data, children }: Payload & { children: ReactNode }) {
+  const { copied, failure, copy } = useCopy();
+  return (
+    <MenuCheck on={copied} onClick={() => void copy(data)}>
+      {failure ?? children}
+    </MenuCheck>
   );
 }
 

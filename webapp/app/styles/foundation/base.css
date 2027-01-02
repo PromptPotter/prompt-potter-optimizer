@@ -8,6 +8,8 @@
 svg :focus-visible{outline:none !important}
 /* The ONE field look: a surface sizes a field, never re-skins it. */
 input:not([type=checkbox],[type=radio],[type=file],[type=range]),select,textarea{font:inherit;padding:1px var(--space-4);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:Field;color:FieldText}
+/* A setup a reader cannot edit reads as the text beside it. */
+.goal-fields :is(input,textarea):disabled{padding:0;border-color:transparent;background:none;color:var(--color-text-primary);opacity:1}
 /* Its refused state, said by the field's own `aria-invalid`. */
 :is(input,select,textarea)[aria-invalid=true]{border-color:var(--color-danger)}
 /* A field framed with its own controls (the composer's Tools): the frame wears the skin, the field inside none. */
@@ -29,11 +31,14 @@ body{font-family:var(--font-sans);background:var(--color-background-tertiary);co
 .text-title-xs{font-weight:600}
 .tag{padding:1px var(--space-6);border:0.5px solid var(--color-border);border-radius:var(--border-radius-sm);color:var(--color-text-secondary);font-size:var(--text-xs)}
 .ellipsis{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stack-3,.stack-4,.stack-6{list-style:none;display:flex;flex-direction:column;gap:3px}
+.stack-3,.stack-4,.stack-6,.stack-10{list-style:none;display:flex;flex-direction:column;gap:3px}
 .stack-4{gap:var(--space-4)}
 .stack-6{gap:var(--space-6);min-width:0}
-.quiet-btn{background:transparent;border:0;color:var(--color-text-secondary);cursor:pointer}
+.stack-10{gap:var(--space-10);min-width:0}
+.quiet-btn{background:transparent;border:0;font-family:inherit;color:var(--color-text-secondary);cursor:pointer}
 .quiet-btn:hover{background:var(--color-background-hover);color:var(--color-text-primary)}
-/* A flex or grid summary drops its marker, so each fold draws its own. */
+/* A flex or grid summary drops its marker, so a fold draws one. */
 .fold > summary{list-style:none;cursor:pointer}
 .fold > summary::-webkit-details-marker{display:none}
+.fold > summary::before{content:"▸";display:inline-block;width:1.2em;color:var(--color-text-secondary)}
+.fold[open] > summary::before{content:"▾"}

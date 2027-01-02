@@ -1,97 +1,102 @@
+import type { ReactNode } from "react";
 import type { NodePrompt } from "@/lib/api/types";
-import { cx } from "@/lib/cx";
 import { promptField } from "@/lib/derivations";
-import type { NodeScope } from "@/lib/address";
+import { Part, type PartProps } from "@/components/searchpoint/Part";
 import { CommitInput, Term } from "@/components/ui";
 import { LockButton } from "./NodeConfigEditor";
 
-// One prompt node's loci: `fields`, the roster the node declares (its served `prompt` rows), then each element this
-// prompt adds beside it.
+// What a run knows of a prompt: each field's line with what became of it, the fields it lost among them.
+export interface ToldPrompt {
+  lost: readonly string[];
+  line: (field: string, given: PartProps) => ReactNode;
+}
+
+// One prompt node's fields, a line each: those the node declares (its served `prompt` rows), then each element this
+// prompt adds beside them. Read, only those that hold a text. One a call filled reads as *sent*, its own text under it.
 export function PromptFieldsEditor({
-  scope,
+  title,
   node,
-  prompts,
-  yours,
+  prompt,
+  sent = {},
   fields: keys,
+  told,
   edited,
   onEdit,
-  compact = false,
   locks,
   onLock,
 }: {
-  scope: NodeScope;
+  title: string;
   node: string;
-  prompts: Record<string, NodePrompt>;
-  // A check-in's prompt a person typed or brought.
-  yours: boolean;
+  prompt: NodePrompt | undefined;
+  sent?: Record<string, string> | undefined;
   fields: readonly string[];
+  told: ToldPrompt | undefined;
   // The fields this config sets over the optimizer's template; absent for a target prompt.
   edited?: readonly string[] | undefined;
   // Absent = read-only: the prompt as banked.
   onEdit: ((field: string, text: string) => void) | undefined;
   locks: Record<string, boolean>;
   onLock: ((field: string, locked: boolean) => void) | undefined;
-  compact?: boolean | undefined;
 }) {
-  const readOnly = !onEdit;
-  const own = prompts[node];
-  const value = own?.fields ?? {};
-  const fewShot = own ? own.shots.length : null;
-  const added = Object.keys(value).filter((key) => !keys.includes(key));
-  const rows = [...keys, ...added].map((key) => ({ key, ...promptField(key) }));
-  const shown = compact && readOnly ? rows.filter((f) => value[f.key]?.trim()) : rows;
-
+  const value = prompt?.fields ?? {};
+  const shots = prompt?.shots ?? [];
+  const lost = told?.lost ?? [];
+  const rows = [...new Set([...Object.keys(sent), ...keys, ...Object.keys(value), ...lost])].filter(
+    (key) => onEdit !== undefined || lost.includes(key) || !!(sent[key] ?? value[key])?.trim(),
+  );
   return (
-    <section className={cx("prompt-editor", compact && "is-compact")}>
-      <span className="prompt-editor-title">
-        {readOnly ? "Prompt, as banked" : scope === "optimizer" ? "Optimizer prompt" : yours ? "Your prompt, as it stands" : "Starting prompt"}
-        {Object.keys(prompts).length > 1 ? <code className="opt-detail-id">{node}</code> : null}
-      </span>
-      <div className="prompt-editor-grid">
-        {shown.map((f) => {
-          const locked = locks[f.key];
-          return (
-            // A div, not a label: the lock beside the name must not join the box's accessible name.
-            <div key={f.key} className="prompt-field">
-              <span className="prompt-field-label">
-                {f.label}
-                {edited?.includes(f.key) ? (
-                  <Term
-                    className="prompt-field-edited"
-                    content={`This config sets ${f.label.toLowerCase()} over the template, as nodes.${node}.config.${f.key}.`}
-                  >
-                    edited
-                  </Term>
-                ) : null}
-                {onLock && locked !== undefined ? (
-                  <LockButton
-                    locked={locked}
-                    readOnly={readOnly}
-                    onClick={() => onLock(f.key, !locked)}
-                  />
-                ) : null}
-              </span>
-              <CommitInput
-                className="prompt-field-input"
-                aria-label={f.label}
-                rows={compact ? 2 : (f.rows ?? 2)}
-                // A field its node sets nowhere is blank.
-                value={value[f.key] ?? ""}
-                spellCheck
-                placeholder={f.hint ?? undefined}
-                readOnly={readOnly}
-                disabled={readOnly}
-                onCommit={(text) => onEdit?.(f.key, text)}
-              />
-            </div>
-          );
-        })}
-      </div>
-      {fewShot !== null && fewShot > 0 ? (
-        <p className="prompt-editor-fewshot">
-          + {fewShot} shot{fewShot === 1 ? "" : "s"} (kept as-is)
+    <section>
+      <h3 className="text-title-xs">{title}</h3>
+      {rows.map((key) => {
+        const { label, hint, rows: tall } = promptField(key);
+        // A field its node sets nowhere is blank.
+        const written = value[key] ?? "";
+        const text = sent[key] ?? written;
+        const locked = locks[key];
+        const editor = onEdit && (
+          <CommitInput
+            className="prompt-field-input"
+            aria-label={label}
+            rows={tall ?? 2}
+            value={written}
+            spellCheck
+            placeholder={hint ?? undefined}
+            onCommit={(typed) => onEdit(key, typed)}
+          />
+        );
+        const filled = text !== written;
+        const given: PartProps = {
+          label,
+          text,
+          beside: (
+            <>
+              {locked !== undefined && <LockButton locked={locked} readOnly={!onLock} onClick={() => onLock?.(key, !locked)} />}
+              {edited?.includes(key) && (
+                <Term
+                  className="prompt-field-edited"
+                  content={`This config sets ${label.toLowerCase()} over the template, as nodes.${node}.config.${key}.`}
+                >
+                  edited
+                </Term>
+              )}
+              <span className="text-dim-xs ellipsis">{text.slice(0, 300) || hint}</span>
+            </>
+          ),
+          children: filled ? undefined : editor,
+          more: filled && (
+            <Part label="as written" text={written} beside={<span className="text-dim-xs ellipsis">before the round filled its {"{{slots}}"}</span>}>
+              {editor}
+            </Part>
+          ),
+        };
+        return told?.line(key, given) ?? <Part key={key} {...given} />;
+      })}
+      {rows.length === 0 && <p className="text-dim-sm">No text of its own: it runs the prompt it was shipped with.</p>}
+      {!told && shots.length > 0 && (
+        <p className="text-dim-xs">
+          + {shots.length} shot{shots.length === 1 ? "" : "s"} (kept as-is)
         </p>
-      ) : null}
+      )}
     </section>
   );
 }

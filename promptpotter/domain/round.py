@@ -5,7 +5,7 @@ from typing import Any, Literal, Self
 from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arm_reading import ArmElection, ArmReading, ScoreboardRow, order_floor
-from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_reading
+from promptpotter.domain.arms import ArmState, Concluded, arm_name, label_said, leaves_reading
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
@@ -140,7 +140,9 @@ class Election(FrozenModel):
             return "not compared" if pair is None else f"not compared ({pair.decided_text})"
         if pair.a.address.individual_id == key:
             return "the adopted itself, proposed again"
-        read = f"{pair.headline.against(pair.a.label)} on {pair.headline.estimate.n} cells"
+        lift = pair.headline
+        both = f"on the same {lift.estimate.n} questions"
+        read = f"{lift.rate_b_text} against {lift.rate_a_text} for {label_said(pair.a.label)}, {both}"
         priced = self.refused.get(key) or self.traded.get(key)
         return f"{read}, {priced}" if priced else read
 
@@ -149,7 +151,8 @@ class Election(FrozenModel):
         won, leading, stated = key == self.leading, self.leading, self.reelection
         if not won and not arms[key].role.is_proposal:
             stands = self.ending is RoundEnding.HELD and key == self.ended_on
-            return f"No candidate won round {rnd}: the line stands on {arms[key].label}." if stands else None
+            on = label_said(arms[key].label)
+            return f"No candidate won round {rnd}: the line stands on {on}." if stands else None
         if self.ending is RoundEnding.ADOPTED:
             return None
         rule = self.deciding_pair

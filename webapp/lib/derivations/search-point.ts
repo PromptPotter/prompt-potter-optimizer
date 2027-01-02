@@ -1,11 +1,17 @@
-import type { ArmAt, Candidate, CellRow, ServedArm, ServedDashboard, ServedRound } from "@/lib/api/types";
-import { OBSERVE_STATES, type ObserveState } from "@/lib/address";
-
-const OBSERVE_LABELS: Record<ObserveState, string> = {
-  best: "Best",
-  latest: "Most recent",
-  round: "Round",
-};
+import {
+  STEP_STATE_WORDS,
+  type ArmAt,
+  type Candidate,
+  type CellRow,
+  type RoundStep,
+  type ServedArm,
+  type ServedDashboard,
+  type ServedRound,
+} from "@/lib/api/types";
+import { cycleIn, isPoint, roundOf } from "@/lib/address";
+import type { Thing } from "@/lib/boxes";
+import { fmtSecs } from "@/lib/format";
+import { candidateName } from "./candidate-views";
 
 // One arm of a round, in flight or filed: both reads serve the one `ServedArm` shape.
 export function servedArm(arms: readonly ServedArm[], address: string | undefined): ServedArm | null {
@@ -21,7 +27,7 @@ export function candidateOn(dash: ServedDashboard | null, address: string | null
 }
 
 // The lead of a failed cells read beside a copy: the copy offers no cells.
-export const COPY_WITHOUT_CELLS = "Copies carry no cells:";
+export const COPY_WITHOUT_CELLS = "Copies carry no answers:";
 
 // Keys are the served names, so a paste greps against `round_NNNN.json`; cells are ALL of them, never the render cap.
 export function searchpointCopyChoices(
@@ -30,10 +36,10 @@ export function searchpointCopyChoices(
 ): { key: string; label: string; data: unknown }[] {
   const spec = armSpec(arm);
   const scored = { ...spec, scored: arm.reading };
-  const full = { key: "full", label: `Spec + scores + ${cells.length} cells`, data: { ...scored, cells } };
+  const full = { key: "full", label: `Setup + scores + ${cells.length} answers`, data: { ...scored, cells } };
   return [
-    { key: "spec", label: "Searchpoint spec", data: spec },
-    { key: "scored", label: "Spec + scores", data: scored },
+    { key: "spec", label: "Setup", data: spec },
+    { key: "scored", label: "Setup + scores", data: scored },
     ...(cells.length > 0 ? [full] : []),
     { key: "text", label: "Prompt + config as text", data: searchpointText(spec) },
   ];
@@ -53,63 +59,62 @@ function searchpointText({ resolved_params, prompts }: ReturnType<typeof armSpec
     }
     if (p.shots.length > 0) lines.push(`${node}.shots: ${p.shots.join(", ")}\n`);
   }
-  if (lines.length === 0) lines.push("(this searchpoint carries no prompt fields)\n");
+  if (lines.length === 0) lines.push("(this candidate carries no prompt fields)\n");
   lines.push(`pipeline config:\n${JSON.stringify(resolved_params, null, 2)}`);
   return lines.join("\n");
 }
 
-export interface ObserveSubject {
-  state: ObserveState;
-  options: { value: ObserveState; label: string }[];
-  point: ArmAt | null;
-  // How the point stands ("best · C1.3").
+// The rounds a run went through, in order: last the one it stands in, in flight or cut short, where no file holds it.
+export function roundsOf({ rounds, unfiled_round: unfiled }: ServedDashboard): number[] {
+  const closed = rounds.map((r) => r.round);
+  return unfiled === null || closed.includes(unfiled) ? closed : [...closed, unfiled];
+}
+
+// What the run's figures and chart mark: the point of it chosen, else the best so far and the round it stands in.
+export interface Point {
+  arm: ArmAt | null;
+  // How it stands ("best · C1.3"), and whether that is the run's pick.
   title: string;
-  // The round as served, its verdict too, so a card names one round; null for the one no file holds yet.
+  best: boolean;
+  // Its round as served, its verdict too; null for the one no file holds yet.
   reading: ServedRound | null;
+  // The round whose node calls and steps are read.
   round: number | null;
   live: boolean;
 }
 
-function subjectTitle(state: ObserveState, target: ArmAt, inFlight: boolean): string {
-  switch (state) {
-    case "round":
-      return `round ${target.round} · ${target.label}`;
-    case "best":
-      return `${target.round === 0 ? "origin" : "best"} · ${target.label}`;
-    case "latest":
-      return inFlight ? `live — ${target.label}` : `latest · ${target.label}`;
-  }
+// *dash* is the cycle *viewed*; a point of another run is none of its.
+export function pointAt(dash: ServedDashboard | null, viewed: string | null, chosen: Thing | null): Point {
+  const at = isPoint(chosen) && (cycleIn(chosen.of) === viewed || dash?.line.some((c) => c.address === chosen.of)) ? chosen.of : null;
+  const closed = (round: number | null) => dash?.rounds.find((r) => r.round === round) ?? null;
+  const unfiled = dash?.unfiled_round ?? null;
+  const best = dash?.selected ?? null;
+  const asked = at === null ? null : roundOf(at);
+  // A round stands for the arm the selector read it off, so a held one still has one, or in flight for the newest; for its
+  // first where it was read off none, as where each was stopped or refused.
+  const own = asked === unfiled ? dash?.observed : closed(asked)?.leading;
+  const armOf = (c: Candidate | null | undefined) => (c ? { ...c.reading.arm, address: c.address } : null);
+  const ofRound = own?.round === asked ? own : armOf(dash?.line.find((c) => c.reading.arm.round === asked));
+  const arm = at === null ? (best ?? dash?.observed ?? null) : (armOf(candidateOn(dash, at)) ?? ofRound);
+  const round = asked ?? (dash && roundsOf(dash).at(-1)) ?? null;
+  const leads = arm !== null && arm.key === best?.key;
+  return {
+    arm,
+    title: arm === null ? "" : `${leads ? "best" : `round ${arm.round}`} · ${candidateName(arm)}`,
+    best: leads,
+    reading: closed(at === null ? (arm?.round ?? null) : asked),
+    round,
+    live: dash?.live === true && round === unfiled,
+  };
 }
 
-// *dash* is the viewed cycle's; *picked* and *observe* are the address's keys.
-export function resolveObserveSubject(
-  dash: ServedDashboard | null,
-  picked: number | null,
-  observe: ObserveState | null,
-): ObserveSubject {
-  const closed = (round: number | null) => dash?.rounds.find((x) => x.round === round) ?? null;
-  const latest = dash?.observed ?? null;
-  const liveRound = dash?.live_round ?? null;
-  const inFlight = latest !== null && latest.round === liveRound;
-  // Served `leading` is the arm the selector read the round off, so a held round still has one.
-  const targets = { best: dash?.selected ?? null, latest, round: closed(picked)?.leading ?? null };
-  const asked = observe && targets[observe] ? observe : null;
-  const followsLive = !asked && !targets.round;
-  const state: ObserveState =
-    asked ?? (targets.round ? "round" : inFlight ? "latest" : targets.best ? "best" : "latest");
-  const target = targets[state];
-  const round = followsLive && liveRound != null ? liveRound : (target?.round ?? null);
-  return {
-    state,
-    // An unavailable state is DROPPED, never disabled; the order is `OBSERVE_STATES`'.
-    options: OBSERVE_STATES.filter((s) => targets[s]).map((s) => ({
-      value: s,
-      label: s === "round" && picked != null ? `Round ${picked}` : OBSERVE_LABELS[s],
-    })),
-    point: target,
-    title: target ? subjectTitle(state, target, inFlight) : "",
-    reading: target && closed(target.round),
-    round,
-    live: round != null && round === liveRound,
-  };
+// A round's steps, in the order it ran them: a closed one's, or the one's it stands in.
+export function stepsOf(dash: ServedDashboard | null, round: number | null): readonly RoundStep[] {
+  const now = dash?.current_round;
+  return dash?.rounds.find((r) => r.round === round)?.steps ?? (now?.round === round ? now.steps : []);
+}
+
+// How a step stands, in the served word of its state, and the time it took.
+export function stepStands({ state, seconds }: RoundStep): string {
+  return [STEP_STATE_WORDS[state], seconds === null ? null : fmtSecs(seconds)].filter(Boolean).join(" · ");
 }

@@ -1,5 +1,5 @@
 // The disabled footer search icon is an INTENTIONAL placeholder: never sweep it as non-functional.
-import { navigate, openView } from "@/lib/state/workspace";
+import { navigate, openPage } from "@/lib/state/workspace";
 import { useAuth } from "@/lib/state/auth";
 import { ACCOUNT, postLogout } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -96,7 +96,7 @@ export function Sidebar() {
               type="button"
               className="quiet-btn account-trigger"
               aria-label="Open account"
-              onClick={() => openView("account")}
+              onClick={() => openPage("account")}
             >
               <Icon size={16} viewBox="0 0 16 16" strokeWidth={1.4}>
                 <circle cx="8" cy="5.5" r="2.5" />

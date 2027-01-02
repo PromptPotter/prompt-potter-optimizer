@@ -6,7 +6,7 @@ from pydantic import Field, computed_field
 from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.paired_reading import ArmName, Estimate, RoundArm
+from promptpotter.domain.paired_reading import ArmName, RoundArm
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
@@ -125,8 +125,6 @@ class RunStanding(FrozenModel):
         description="How a layer re-elected `selection`; null where its selector did."
     )
     changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
-    start: Estimate | None = Field(description="The start prompt's fitness on the training questions round 0 asked it.")
-    level: Estimate | None = Field(description="`selection`'s fitness on the training questions that chose it.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
     advanced: int = Field(description="Of those, how many crowns cleared the adopted on their draw; never summed.")
@@ -151,10 +149,7 @@ class RunStanding(FrozenModel):
         chosen = picked[-1]
         arms: dict[str, ArmName] = {arm.key: arm for arm in pick_line(rounds)}
         after_origin = [rr for rr in rounds if rr.round > 0]
-        start, level = (None if (fold := rr.fold) is None else fold.role("fitness") for rr in (rounds[0], declared))
         return cls(
-            start=start,
-            level=level,
             rounds_without_advance=rounds_without_advance(rounds),
             selection=arms[chosen],
             reelection=next(rr.election.reelection for rr in reversed(rounds) if rr.election.selected == chosen),

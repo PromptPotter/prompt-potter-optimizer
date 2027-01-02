@@ -7,7 +7,7 @@ from typing import NamedTuple
 from pydantic import JsonValue
 
 from promptpotter.application.bench.fork import binding_run_limits
-from promptpotter.application.bench.line import cycle_bench
+from promptpotter.application.bench.line import cycle_bench, run_result
 from promptpotter.application.command_reading import by_hand
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.datasets.loaders import versioned
@@ -20,16 +20,8 @@ from promptpotter.application.pipeline_responses import Unread, cycle_runs_with,
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ARM_END_INFO
-from promptpotter.domain.bench import (
-    NOT_TESTED,
-    PASS_REFUSAL_INFO,
-    RAISED_LIMIT_INFO,
-    Asking,
-    BenchScore,
-    PassRefusal,
-    result_said,
-)
+from promptpotter.domain.arms import ARM_END_INFO, label_said
+from promptpotter.domain.bench import NOT_TESTED, RAISED_LIMIT_INFO, BenchScore, PassRefusal
 from promptpotter.domain.campaign import (
     CAMPAIGN_UNREAD,
     LIFECYCLE_STATUS_LABELS,
@@ -58,7 +50,7 @@ from promptpotter.domain.hierarchy import (
     CycleSpawn,
     Figure,
     FigureKey,
-    FinalTestOffer,
+    FinalTestStanding,
     HierarchyCampaign,
     HierarchyCycle,
     HierarchyResponse,
@@ -140,7 +132,7 @@ def _lift_row(pair: PairedReading, versus: str) -> Figure:
         info = READING_STATE_INFO[pair.state]
         return _figure("lift", label, info.label, info.sentence)
     lift, band = pair.headline, f"{1 - pair.spec.alpha:.0%} band"
-    return _figure("lift", label, lift.estimate.text, f"{band} · {lift.against(pair.a.label)}")
+    return _figure("lift", label, lift.estimate.text, f"{band} · {lift.against(label_said(pair.a.label))}")
 
 
 def _cycle_figures(
@@ -150,14 +142,13 @@ def _cycle_figures(
     runs_with: CampaignRunsWith | None,
     *,
     spent: Figure,
-    asking: Asking | None,
+    result: Said,
 ) -> list[Figure]:
     rows = [_state_row(status)]
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
-    result = Figure(**dict(result_said(facts.bench, facts.standing, asking)))
-    return [*rows, spent, result, _rounds_row(facts.rounds_closed, cap)]
+    return [*rows, spent, Figure(**dict(result)), _rounds_row(facts.rounds_closed, cap)]
 
 
 def _unresolved_lines(ran: Unread[CampaignRunsWith]) -> list[Said]:
@@ -262,6 +253,7 @@ def cycle_entry(
     run: RunState,
     state: HierarchyState,
     spent: Spend[BookKey],
+    result: Said,
 ) -> HierarchyCycle:
     """*held_line* is its campaign's line and that line's bench; ``None`` for a cycle beside it, whose config is its
     own. What it reads past its arguments, `_cycle_sigs` names."""
@@ -295,6 +287,7 @@ def cycle_entry(
         rounds_closed=index.rounds_closed,
         runs_with=runs_with,
         graded_parts=None if line.value is None else line.value.graded_parts,
+        goal=None if line.value is None else line.value.goal,
         fitness_formula=index.fitness_formula,
         bench=bench,
         deep=None,
@@ -306,16 +299,11 @@ def cycle_entry(
         label=label,
         tags=tags,
         figures=_cycle_figures(
-            state.status,
-            facts,
-            cap,
-            runs_with,
-            spent=_spend_figure(stores, "spend", "Spend", spent),
-            asking=stores.campaigns.state(hop, CycleState.asking),
+            state.status, facts, cap, runs_with, spent=_spend_figure(stores, "spend", "Spend", spent), result=result
         ),
         lines=[*_start_lines(read.minted), *_cycle_said_lines(ran, line)],
-        acts=_cycle_acts(stores, hop, bench),
-        offer=_final_test(stores, hop, bench),
+        acts=[],
+        final_test=_final_test(stores, hop, bench),
         state=state,
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
@@ -403,6 +391,7 @@ def campaign_entry(
             states[hop],
             # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
             spent_under(charges, stores.campaigns.ledger(hop)),
+            run_result(stores, CampaignCycle(campaign, hop.cycle_id), bench if hop == holder else None),
         )
         for hop, _ in held
         if depth > 0 or hop == holder
@@ -479,57 +468,48 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
     )
 
 
-def _cycle_acts(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> list[Act]:
-    """Its bench's pass: offered where it is admitted, while it runs, and where its reading is waited on."""
-    if bench is None or bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY):
-        return []
-    acting = stores.commands.book().acting(stores.campaigns.subject(hop), FinalTestPayload)
-    # Read under a pass's hold alone.
-    by = acting[0][0] if acting and bench.refusal is PassRefusal.IN_FLIGHT else None
-    if by is None and bench.refusal is not None and bench.state.kind is not ReadingStateKind.WAITING:
-        return []
-    return [
-        Act(
-            kind=CommandKind.FINAL_TEST,
-            sends={"campaign_id": hop.campaign_id},
-            label="Run the final test",
-            doing="Testing…",
-            running=by is not None,
-            refusal=None if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal],
-            stops=None if by is None else Act.cancels(by),
-        )
-    ]
-
-
-def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> FinalTestOffer | None:
-    if bench is None or (offer := bench.offer) is None or not bench.waits:
+def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> FinalTestStanding | None:
+    """Null where its reader may neither ask for it nor stop it now."""
+    if bench is None:
+        return None
+    files, said = filable(stores.identity), partial(Said, key="final_test", tone="quiet")
+    if bench.refusal is PassRefusal.IN_FLIGHT:
+        # Read under a pass's hold alone; a verify's holds the cycle too.
+        acting = stores.commands.book().acting(stores.campaigns.subject(hop), FinalTestPayload)
+        stops = [Act.cancels(command_id) for command_id, *_ in acting[:1] if CommandKind.CANCEL in files]
+        return FinalTestStanding(said=said(label="The final test is running."), acts=stops) if acting else None
+    if bench.refusal is not None:
         return None
     here: dict[str, JsonValue] = {"campaign_id": hop.campaign_id}
-    leaves = " A root whose limit moves leaves its comparison." if offer.compared else ""
-    acts = [
-        Act(kind=CommandKind.FINAL_TEST, sends=here, label="Run the final test", doing="Testing…"),
-        Act(
-            kind=CommandKind.START_RUN,
-            sends={"address": Subject(hop.campaign_id, hop.cycle_id).address, "budget": {}},
-            label="Raise the limit",
-            title="Raise the limit and search on",
-            says=f"The run searches on under the new limit, and the final test waits for you again at its end.{leaves}",
-            asks=[
-                Asked(
-                    field=f"budget.{offer.raises}",
-                    label=RAISED_LIMIT_INFO[offer.raises].label,
-                    value="",
-                    required=True,
-                    counts=offer.raises != "usd",
-                )
-            ],
-            button="Raise and search on",
-        ),
-        Act(kind=CommandKind.FINAL_TEST, sends={**here, "skip": True}, label="Skip the test"),
-    ]
-    files = filable(stores.identity)
-    said = Said(key="offer", tone="quiet", label=f"{NOT_TESTED.capitalize()}.", sub=offer.said)
-    return FinalTestOffer(said=said, acts=[act for act in acts if act.kind in files])
+    acts = [Act(kind=CommandKind.FINAL_TEST, sends=here, label="Run the final test", doing="Testing…")]
+    if (offer := bench.offer) is not None:
+        leaves = " A root whose limit moves leaves its comparison." if offer.compared else ""
+        acts += [
+            Act(
+                kind=CommandKind.START_RUN,
+                sends={"address": Subject(hop.campaign_id, hop.cycle_id).address, "budget": {}},
+                label="Raise the limit",
+                title="Raise the limit and search on",
+                says=f"The run searches on under the new limit, and the final test waits for you again at its end.{leaves}",
+                asks=[
+                    Asked(
+                        field=f"budget.{offer.raises}",
+                        label=RAISED_LIMIT_INFO[offer.raises].label,
+                        value="",
+                        required=True,
+                        counts=offer.raises != "usd",
+                    )
+                ],
+                button="Raise and search on",
+            ),
+            Act(kind=CommandKind.FINAL_TEST, sends={**here, "skip": True}, label="Skip the test"),
+        ]
+    info, asked = READING_STATE_INFO[bench.state], bench.state.kind is not ReadingStateKind.WAITING
+    label = NOT_TESTED if bench.untested else info.label
+    return FinalTestStanding(
+        said=said(label=f"{label.capitalize()}.", sub=offer.said if offer else info.sentence if asked else None),
+        acts=[act for act in acts if act.kind in files],
+    )
 
 
 def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> list[Act]:

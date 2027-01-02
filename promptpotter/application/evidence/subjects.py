@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 from functools import cached_property
-from typing import NamedTuple, get_args
+from typing import NamedTuple
 
 from pydantic import Field
 
@@ -12,15 +12,8 @@ from promptpotter.domain.cycle_paths import SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.worded import Worded
-
-SUBJECT_KIND_LABELS: Worded[SubjectKind, str] = Worded(
-    {"campaign": "origin", "cycle": "branch head", "candidate": "searchpoint"}
-)
-assert SUBJECT_KIND_LABELS.keys() == set(get_args(SubjectKind))
 
 
 class Side(NamedTuple):
@@ -80,23 +73,6 @@ class RootRead:
         return Side(self.place.root_content_hash, treatment, drawn.dataset_hash)
 
 
-class CellMean(StrictModel):
-    """One side channel's mean over a point's cells, worded once for every reader."""
-
-    key: str = Field(description="The channel, for code to pair two points' means on.")
-    label: str
-    value: float
-    text: str = Field(description="`value` in the channel's unit.")
-    lead: bool = Field(description="Shown in the lead row, above the rest.")
-
-
-class SubjectMask(StrictModel):
-    """The mask echoed back, so a legend says what a channel IS without re-splitting an address."""
-
-    lens: str | None
-    samples: list[int] | None
-
-
 def scenario_said(
     lens: str,
     *,
@@ -149,7 +125,6 @@ class SubjectCycle(StrictModel):
     dataset_hash: str
     dataset_name: str
     instrument_id: str
-    rounds_scored: int
 
 
 class SubjectReading(StrictModel):
@@ -157,14 +132,12 @@ class SubjectReading(StrictModel):
 
     key: str
     kind: SubjectKind
-    address: str = Field(description="The hierarchy address of the point it resolved to: its cycle, round and arm.")
     candidate_id: str
     label: str
     cycle: SubjectCycle
     created_at: str
     # `None` is UNKNOWN (an unstamped ruler): never render it as `True`.
     comparable: bool | None
-    mask: SubjectMask | None
     # What the mask did to this branch (`scenario_said`), on a masked cycle alone.
     scenario: Said | None
     winner_chain: list[WinnerChainPoint] | None
@@ -174,19 +147,10 @@ class SubjectReading(StrictModel):
     expected_samples: int | None = Field(
         description="The walk's sized cell count, `n_cells`' denominator; null pre-cell."
     )
-    # `None` where the point carries no score report — never 0, which means "it earned every cell".
-    cached_samples: int | None
     # The point's own rows on the scale its cycle's last close read the series on: the absence where that scale carries
     # none of its scored cells; null off a scale, or with no scored cell.
     ability: AbilityReading | UnreadAbility | None
     round: int
-    spend_to_round: BilledSpend | None = Field(
-        description="Its cycle's bill through `round`: each round's bill, a round that filed none counted only where "
-        "every candidate of it sent nothing; null where any round to it is unknown."
-    )
-    cell_means: list[CellMean] = Field(
-        description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."
-    )
     values: dict[str, float]
     estimate: Estimate | None
     n_cells: int | None

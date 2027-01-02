@@ -9,7 +9,7 @@ import functools
 import hashlib
 import inspect
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Iterable
 from dataclasses import dataclass, replace
 from types import UnionType
 from typing import Any, ClassVar, Literal, get_args, get_origin
@@ -39,7 +39,6 @@ from promptpotter.application.cycle_files import FileContentResponse, FileScope,
 from promptpotter.application.cycle_reads import (
     SERVING_PROCESS,
     CycleFrame,
-    FamilyRay,
     FeedFrame,
     FeedVersion,
     RoundView,
@@ -49,8 +48,8 @@ from promptpotter.application.cycle_reads import (
     export_cycle,
     feed_frames,
     feed_versions,
-    open_family_ray,
     round_audit,
+    served_elements,
     served_round,
     stood_versions,
     view_cycle,
@@ -59,7 +58,8 @@ from promptpotter.application.dataset_listing import DatasetIndexResponse, list_
 from promptpotter.application.datasets.draft_build import DraftReopenResponse
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.fork_draft import reopen_draft
-from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
+from promptpotter.application.evidence.facts import SubjectTable, subject_table
+from promptpotter.application.evidence.read import Evidence, Locations, evidence_logs, located, subject_evidence
 from promptpotter.application.exhibit import exhibit_stores, read_stores
 from promptpotter.application.head_to_head_price import StartPreview
 from promptpotter.application.hierarchy_listing import (
@@ -119,13 +119,8 @@ from promptpotter.domain.cycle_paths import (
     parse_sample_ids,
 )
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.hierarchy import (
-    DEFAULT_STEP_LIMIT,
-    MAX_STEP_LIMIT,
-    HierarchyEntry,
-    HierarchyResponse,
-    HierarchySteps,
-)
+from promptpotter.domain.elements import RunElements
+from promptpotter.domain.hierarchy import HierarchyEntry, HierarchyResponse
 from promptpotter.domain.money_admit import ALLOWANCE_STATE_INFO
 from promptpotter.domain.money_text import LifetimeSpend, budget_text
 from promptpotter.domain.read_inputs import (
@@ -375,7 +370,7 @@ class BulletinsParams(
 class UserSettingsParams(
     ReadParams, read=ReadKind.USER_SETTINGS, route="/auth/user-settings", framing="hashed", logs=_ACCOUNT
 ):
-    """The current user's preferences."""
+    """What the current user set for itself."""
 
     def answer(self, caller: Caller) -> account.UserSettings:
         return account.user_settings(caller.stores)
@@ -604,35 +599,6 @@ class HierarchyParams(
         )
 
 
-class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hierarchy/{address:path}/@"):
-    """The cycle's chronology: its own steps and its inner runs', merged by time.
-
-    The replay read: the feed's lines begin at the head, so history has no other home. Windowed
-    newest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior
-    window (absent = the head window, malformed = refused). Consecutive windows page back without
-    overlap or hole; any window revalidates with ``If-None-Match``.
-    """
-
-    address: str = Field(min_length=1, description="A cycle's hierarchy address")
-    limit: int = Field(default=DEFAULT_STEP_LIMIT, ge=1, le=MAX_STEP_LIMIT)
-    before: str | None = Field(default=None, description="A prior window's `cursor_prev`")
-
-    def opened(self, caller: Caller) -> FamilyRay:
-        return open_family_ray(
-            _addressed(caller, self.address),
-            Subject.parse_address(self.address).path,
-            limit=self.limit,
-            before=self.before,
-        )
-
-    def folds(self, caller: Caller) -> Folds:
-        steps = self.opened(caller)
-        return steps.folds, steps.window
-
-    def answer(self, caller: Caller) -> HierarchySteps:
-        return self.opened(caller).window()
-
-
 class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route="/hierarchy/{address:path}"):
     """The entry at ``address`` with every level under it: cycles, rounds, candidates, and each
     inner campaign's outline; an inner campaign is read whole at its own address.
@@ -727,6 +693,18 @@ class CycleRoundAuditParams(
         return self.served(self.viewed(caller))
 
 
+class CycleElementsParams(_LeafServed, read=ReadKind.CYCLE_ELEMENTS, route="/cycles/{address}/elements"):
+    """What the run's candidates are made of: each element of their prompts with every text it had, who wrote it and
+    which candidates hold it, and each setting one of them moved.
+    """
+
+    def served(self, cycle: ViewedCycle) -> RunElements:
+        return served_elements(cycle.stores, cycle.hop)
+
+    def answer(self, caller: Caller) -> RunElements:
+        return self.served(self.viewed(caller))
+
+
 class CycleExportParams(
     CycleExportInput,
     _CycleRead,
@@ -782,6 +760,17 @@ class CycleFileParams(_CycleRead, read=ReadKind.CYCLE_FILE, route="/cycles/{addr
         return cycle_files.read_cycle_file(self.stores(caller), self.path, scope=self.scope, file=self.file)
 
 
+def _placed(stores: Stores, raws: Iterable[str]) -> tuple[list[Subject], Locations, FoldedLogs]:
+    """Each subject a caller wrote, resolved in the stores its root campaign is read from, where each stands, and what a
+    read of them folds."""
+    asked = [Subject.parse(raw) for raw in raws]
+    reads = {root: read_stores(stores, root) for root in dict.fromkeys(one.root_campaign_id for one in asked)}
+    named = [(one.root_campaign_id, resolve_subject(reads[one.root_campaign_id], one)) for one in asked]
+    found = [(at, located(at, [one for under, one in named if under == root])) for root, at in reads.items()]
+    held = {key: at for _, each in found for key, at in each.items()}
+    return [one for _, one in named], held, FoldedLogs.of(evidence_logs(read, each, "") for read, each in found)
+
+
 class EvidenceParams(
     EvidenceInput,
     ReadParams,
@@ -792,31 +781,36 @@ class EvidenceParams(
     def folds(self, caller: Caller) -> Folds[Evidence]:
         stores = caller.stores
         # The grading subject's campaign is read too: its evaluator decides what the rest read under.
-        asked = [Subject.parse(raw) for raw in (*self.subject, *filter(None, (self.graded_by,)))]
-        reads = {root: read_stores(stores, root) for root in dict.fromkeys(one.root_campaign_id for one in asked)}
-        named = [(one.root_campaign_id, resolve_subject(reads[one.root_campaign_id], one)) for one in asked]
-        found = {root: located(at, [one for under, one in named if under == root]) for root, at in reads.items()}
-        subjects = [one for _, one in named]
-        graded_by = subjects.pop() if self.graded_by else None
-        held = {key: at for each in found.values() for key, at in each.items()}
-        logs = [evidence_logs(reads[root], each, "") for root, each in found.items()]
-
-        def build() -> Evidence:
-            return select_evidence(
-                stores,
-                subjects=subjects,
-                dataset=self.dataset,
-                grid=self.grid,
-                include_ranking=self.ranking,
-                include_winner_chain=self.winner_chain,
-                metric=self.metric,
-                graded_by=graded_by,
-                held=held,
-            )
-
-        return FoldedLogs.of((evidence_logs(stores, {}, self.dataset), *logs)), build
+        subjects, held, logs = _placed(stores, (*self.subject, *filter(None, (self.graded_by,))))
+        build = functools.partial(
+            subject_evidence,
+            stores,
+            subjects[:-1] if self.graded_by else subjects,
+            dataset=self.dataset,
+            grid=self.grid,
+            include_ranking=self.ranking,
+            include_winner_chain=self.winner_chain,
+            metric=self.metric,
+            graded_by=subjects[-1] if self.graded_by else None,
+            held=held,
+        )
+        return FoldedLogs.of((evidence_logs(stores, {}, self.dataset), logs)), build
 
     def answer(self, caller: Caller) -> Evidence:
+        return self.folds(caller)[1]()
+
+
+class SubjectFactsParams(ReadParams, read=ReadKind.SUBJECT_FACTS, route="/subject-facts"):
+    """What is known of each subject, side by side: its figures on its own test set and training questions, its run, its
+    settings and its elements, whatever state its run is in."""
+
+    subject: list[str] = Field(min_length=1, description="As `evidence`'s `subject`; each is answered, in this order.")
+
+    def folds(self, caller: Caller) -> Folds[SubjectTable]:
+        subjects, held, logs = _placed(caller.stores, self.subject)
+        return logs, functools.partial(subject_table, subjects, held)
+
+    def answer(self, caller: Caller) -> SubjectTable:
         return self.folds(caller)[1]()
 
 

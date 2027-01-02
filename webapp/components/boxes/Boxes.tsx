@@ -1,29 +1,48 @@
-import { Views } from "@/components/shell/Views";
-import { FAMILIES, openColumns } from "@/components/shell/families";
-import { Chip, ChipGroup } from "@/components/ui";
-import type { FamilyId } from "@/lib/address";
+import { useMemo, useState } from "react";
+import { BOX_KINDS, drawBox, Pressed } from "@/components/shell/box-kinds";
+import { BoxPage, Chip, ChipGroup, type DrawBox } from "@/components/ui";
+import type { ShownRun } from "@/lib/api/types";
+import { chartLeaf, FIRST_CHART, type BoxTree } from "@/lib/boxes";
 import { cx } from "@/lib/cx";
-import { closeView, openView, useViews } from "@/lib/state/workspace";
+import { useChosen } from "@/lib/state/workspace";
 
-// A run's open views stacked in a host's page, under a chip for each it may draw. `framed` where the
-// host fixed the page's height; else the frame is as tall as this page.
-export function Boxes({ offered, framed }: { offered: readonly FamilyId[]; framed: boolean }) {
-  const open = openColumns(useViews()).map((v) => v.family);
-  const press = (family: FamilyId) => {
-    if (!open.includes(family)) openView(family);
-    // The last one stands: a page of no view reads as a broken one.
-    else if (open.length > 1) closeView(family);
+type HostView = ShownRun["views"][number];
+
+// A host's chip closes a box, so no head does.
+const draw: DrawBox = (box) => ({ ...drawBox(box), onClose: null });
+
+// A run's boxes stacked in a host's page, under a chip for each it may draw, those of `views` open; what is pressed in one
+// is read in their place. `framed` where the host fixed the page's height; else the frame is as tall as this page.
+export function Boxes({ offered, views, framed }: { offered: readonly HostView[]; views: readonly HostView[]; framed: boolean }) {
+  const [open, setOpen] = useState(views);
+  const chosen = useChosen();
+  const tree = useMemo<BoxTree>(() => {
+    const [first, ...more] = open.map((kind) => (kind === "chart" ? chartLeaf(FIRST_CHART) : { kind, of: "", size: 1 }));
+    return more.length === 0 ? first! : { dir: "column", tied: false, size: 1, kids: [first!, ...more] };
+  }, [open]);
+  const flip = (kind: HostView) => {
+    const next = offered.filter((k) => (k === kind ? !open.includes(k) : open.includes(k)));
+    // The last one stands: a page of no box reads as a broken one.
+    if (next.length > 0) setOpen(next);
   };
+  if (chosen)
+    return (
+      <div className={cx("boxes", "stacked", framed && "framed")}>
+        <div className="view">
+          <Pressed thing={chosen} />
+        </div>
+      </div>
+    );
   return (
     <div className={cx("boxes", framed && "framed")}>
-      <ChipGroup label="Views">
-        {offered.map((family) => (
-          <Chip key={family} on={open.includes(family)} onClick={() => press(family)}>
-            {FAMILIES[family].label}
+      <ChipGroup label="Boxes">
+        {offered.map((kind) => (
+          <Chip key={kind} on={open.includes(kind)} onClick={() => flip(kind)}>
+            {BOX_KINDS[kind].label}
           </Chip>
         ))}
       </ChipGroup>
-      <Views />
+      <BoxPage tree={tree} draw={draw} order={offered} onMove={() => undefined} stacked />
     </div>
   );
 }

@@ -244,9 +244,6 @@ In this order:
   operator) · no capability but upload and preview · one shared quarantine tenant, the upload held under an unguessable
   claim token that sign-in claims · a global daily pool and size and row caps · no trustworthy origin signal means refused.
 - **The public site's chat before sign-in**, on that same tenant.
-- **The arrangeable workspace:** panels resize, collapse, pop out and dock back; on a phone they stack. Built as
-  [`webapp-v2.md`](webapp-v2.md)'s view model, whose own sequence says what is left. *Closes when* an arrangement
-  survives a reload on a phone and a desktop.
 - **Metrics and billing**, and the panel that compares users. *Starts when* the beta has accounts that would pay.
 
 ## Later
@@ -487,8 +484,8 @@ grows. Then, each on the one before:
 - **A prompt field's order** is its node's declaration today. Proposed: the check-in carries one per prompt node
   (`DraftFile.origin_prompts`) and a fork inherits it. *Starts when* a user's prompt needs another order.
 - **A row's own weight in the score.** *Starts when* a dataset states rows of unequal worth.
-- **Run card:** in the chat's walk over the samples, the round that changed each key ("changed in C7.3"). *Starts with*
-  the arrangeable workspace.
+- **Run card:** in the chat's walk over the samples, the round that changed each key ("changed in C7.3"). *Starts*
+  at any time: the page of boxes it waited for stands.
 - **Stage page:** `/stage/`, linked in Preferences, shows the followed run's name and three figures in large type; meant as
   the demo view, and unfinished. *Starts with* the first-run exhibit.
 - **Lineage strip at hundreds of rounds:** the paired dendrogram draws a dot per point, so 300 rounds pile into one bar

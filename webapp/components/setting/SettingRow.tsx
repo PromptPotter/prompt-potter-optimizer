@@ -49,6 +49,7 @@ export function SettingBox({ type, name, text, blank, disabled = false, invalid,
     onCommit,
   };
   if (kind === "nested") return <CommitInput rows={6} className={cx(className, "is-structured")} {...field} />;
+  if (kind === "list") return <CommitInput rows={1} className={cx(className, "is-list")} {...field} />;
   if (kind === "string" && rows) return <CommitInput rows={rows} className={className} {...field} />;
   // Drawn as text: a `type="number"` hands over "" for what the browser cannot read.
   const mode = kind === "number" ? (integer ? "numeric" : "decimal") : undefined;

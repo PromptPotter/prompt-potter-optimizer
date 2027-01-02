@@ -8,7 +8,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmState, Proposal
-from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.cycle_paths import ArmKey, Subject
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
 from promptpotter.domain.opt_search_point import Author, AuthorKind, Locus, OptSearchPoint, Variation, candidate_delta
 from promptpotter.domain.said import Said
@@ -53,6 +53,7 @@ class ChangedFrom(FrozenModel):
     """A candidate against one earlier state, which is named; the start itself, against none, by who wrote it alone."""
 
     to: Literal["start", "parent"]
+    arm: ArmKey | None = Field(description="That state's own, as its `ArmName.key`; null where `changes` is.")
     said: str | None = Field(description="The state it is held against, in words; null on the start itself.")
     changes: list[Change] | None = Field(description="In the prompt's order; null where no round holds that state.")
     written: WrittenBy | None = Field(description="Who wrote what changed, in one sentence; null if none is on file.")
@@ -65,6 +66,10 @@ def _lines(value: Any) -> list[str]:
     if isinstance(value, tuple):
         return list(value)
     return json.dumps(value, ensure_ascii=False, indent=2, default=str).splitlines()
+
+
+def value_text(value: Any) -> str:
+    return value if isinstance(value, str) else "\n".join(_lines(value))
 
 
 def changed_lines(was: list[str], now: list[str]) -> list[ChangedLine]:
@@ -206,6 +211,18 @@ def changes(child: OptSearchPoint, base: OptSearchPoint) -> list[Change]:
     ]
 
 
+def _unwritten(child: OptSearchPoint) -> OptSearchPoint:
+    """What a start's layers were laid on: its settings, with no prompt."""
+    return OptSearchPoint(pipeline_params=child.pipeline_params)
+
+
+def written_in(
+    child: OptSearchPoint, parent: OptSearchPoint | None, held: Mapping[str, ArmState], who: Who
+) -> dict[str, WrittenBy | None]:
+    """Who wrote each locus *child* changed off *parent*, or, a start, each its prompt holds."""
+    return {c.at: _credited([c], child, held, who)[1] for c in changes(child, parent or _unwritten(child))}
+
+
 def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = lambda _: "a person") -> list[ChangedFrom]:
     """*arm* against its parent, then against the start where that is another, the start itself by who wrote it; *held*
     is every arm up to its round by its individual's id, the start first. *who* says a person's press to its reader."""
@@ -213,7 +230,7 @@ def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = lambda 
 
     def against(to: Literal["start", "parent"], said: str, state: ArmState) -> ChangedFrom:
         made, written = _credited(changes(child, state.individual), child, held, who)
-        return ChangedFrom(to=to, said=said, changes=made, written=written)
+        return ChangedFrom(to=to, arm=ArmKey(state.individual.id), said=said, changes=made, written=written)
 
     out: list[ChangedFrom] = []
     if parents := child.lineage.parent_ids:
@@ -221,18 +238,16 @@ def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = lambda 
         donor = held.get(parents[1]) if len(parents) > 1 else None
         if parent is None:
             said = "its parent, which this run does not hold"
-            return [ChangedFrom(to="parent", said=said, changes=None, written=None)]
+            return [ChangedFrom(to="parent", arm=None, said=said, changes=None, written=None)]
         crossed = "" if donor is None else f", crossed with {donor.label}"
-        said = f"its parent {parent.label}{', the start' if parent is start else ''}{crossed}"
+        said = f"{'the start' if parent is start else f'its parent {parent.label}'}{crossed}"
         out.append(against("parent", said, parent))
         if parent is start:
             return out
     if start is not None and start.individual.id != child.id:
-        out.append(against("start", f"the start {start.label}", start))
-    elif not out:
-        bare = OptSearchPoint(pipeline_params=child.pipeline_params)
-        if (written := _credited(changes(child, bare), child, held, who)[1]) is not None:
-            out.append(ChangedFrom(to="start", said=None, changes=None, written=written))
+        out.append(against("start", "the start", start))
+    elif not out and (written := _credited(changes(child, _unwritten(child)), child, held, who)[1]) is not None:
+        out.append(ChangedFrom(to="start", arm=None, said=None, changes=None, written=written))
     return out
 
 

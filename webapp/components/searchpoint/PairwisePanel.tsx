@@ -16,8 +16,8 @@ export function PairwisePanel({ evidence }: { evidence: Evidence }) {
     <>
       <DataTable ariaLabel="Pairwise comparisons" columns={pairColumns(names)} rows={rows} getRowId={(row) => `${row.subject_a}|${row.subject_b}`} />
       <p className="note-lede">
-        Each lift is the mean of <code>b − a</code> over the cells both subjects scored — pairing removes cell
-        difficulty rather than carrying it as noise.
+        Each lift is the mean of <code>b − a</code> over the questions both subjects answered — pairing removes
+        how hard each is rather than carrying it as noise.
       </p>
       <EvidenceSaid evidence={evidence} keys={(k) => k === "pairs"} />
       <p className="note-info">
@@ -25,9 +25,9 @@ export function PairwisePanel({ evidence }: { evidence: Evidence }) {
         is optimistic by an amount nothing here can compute.
       </p>
       <p className="note-info">
-        The interval is Student-t on the per-cell differences, and each <code>p</code> names its own test.{" "}
-        <code>p floor</code> is the smallest <code>p</code> an exact sign test can reach on the cells that differ: a <code>p</code> below it
-        claims more than those cells can show.
+        The interval is Student-t on the difference at each question, and each <code>p</code> names its own test.{" "}
+        <code>p floor</code> is the smallest <code>p</code> an exact sign test can reach on the questions that differ: a <code>p</code> below it
+        claims more than those questions can show.
       </p>
     </>
   );

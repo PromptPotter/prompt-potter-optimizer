@@ -24,6 +24,7 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
+from promptpotter.domain.round_steps import RoundStep
 from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
 from promptpotter.domain.spend import (
@@ -49,8 +50,8 @@ PrecisionVerdict = Literal["noise", "spread"]
 
 PRECISION_VERDICT_ADVICE: Worded[PrecisionVerdict, str] = Worded(
     {
-        "noise": "The panel is re-reading its own noise — sharpen the cells before buying more of them.",
-        "spread": "The cells genuinely differ — that spread is signal about where this optimizer prompt works.",
+        "noise": "The panel is re-reading its own noise — sharpen the inner runs before buying more of them.",
+        "spread": "The inner runs genuinely differ — that spread is signal about where this optimizer prompt works.",
     }
 )
 
@@ -151,9 +152,8 @@ class Candidate(DashboardCandidate):
         "never split in. Where no call names it, the empty bill if it took its whole walk, all of it replayed, with "
         "no verify or bench reading and every launch line answered replayed (`unreplayed` 0), else null."
     )
-    # The one level two arms of different rounds may be differenced on.
     overlap: Estimate | None = Field(
-        description="Its fitness on `compared.positions`; null with none picked, or where it did not answer them all."
+        description="Its fitness on the picked samples it answered, `n` of them; null where none is picked or answered."
     )
 
 
@@ -164,22 +164,25 @@ class ArmAt(ArmName):
 
 
 # A series the Candidates chart draws beside a metric's own bar, each named by its legend.
-type CandidateSeries = Literal["mask", "overlap", "verify", "bench", "cached"]
+type CandidateSeries = Literal["mask", "overlap", "reference", "verify", "bench", "cached"]
 
 
 CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
     {
         "mask": Wording(
-            "masked", "Every score re-read under the criterion you built — the scores on disk are untouched."
+            "under your formula", "Every answer re-read under the formula you gave: the scores on disk are untouched."
         ),
         "overlap": Wording(
-            "overlap",
-            "Read on the picked cells — the only bars here that can be differenced against each other, and a candidate "
-            "that did not answer all of them is blank rather than short.",
+            "picked questions",
+            "Each candidate on the picked questions it answered: how many stands over its bar where it did not answer "
+            "them all, and one that answered none is left blank.",
+        ),
+        "reference": Wording(
+            "to beat", "What the best prompt so far got on the same questions: a candidate is kept only above it."
         ),
         "verify": Wording(
             "verify",
-            "An open diamond: this candidate on training questions its rounds never bought, read on those alone "
+            "An open diamond: this candidate on training questions its rounds never asked, read on those alone "
             "— the check on the level its bar claims. Picked hardest-first, they sit below that level by construction.",
         ),
         "bench": Wording(
@@ -189,7 +192,7 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
         ),
         "cached": Wording(
             "share from cache",
-            "Share of each candidate's scored panel that was replayed from the archive rather than measured.",
+            "Share of each candidate's answers that were replayed from an earlier run rather than asked again.",
         ),
     }
 )
@@ -344,7 +347,7 @@ ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
 
 def round_spend_lines(rnd: int, remainder: BilledSpend | None, line: Sequence[Candidate]) -> list[str]:
     """Closed round *rnd*'s remainder, then its arms' bills off *line*, a null one unknown: the terminal's rendering."""
-    head = "no call filed" if remainder is None else f"beyond its arms {remainder.reading}"
+    head = "no call filed" if remainder is None else f"for the whole round {remainder.reading}"
     return [f"round {rnd} · {head}", *arm_spend_lines(rnd, line, ARM_BILL_UNKNOWN)]
 
 
@@ -382,6 +385,7 @@ class ServedRound(FrozenModel):
         "it, and off the dashboard."
     )
     rows_ran: RowsRan | None = Field(description="How its last measure's rows ran; null where it recorded none.")
+    steps: list[RoundStep] = Field(default_factory=list, description="SERVED: its steps, as they ran.")
     regraded: str | None = Field(
         description="Where a fork's own evaluator parts the series at this round, in words; null where none does."
     )

@@ -71,9 +71,11 @@ _PREDICTED_CHARS = 120
 ScopeCell = tuple[CellRow, GradedCell]
 
 
-def _trim(text: object) -> str:
-    t = str(text or "").replace("\n", " ").strip()
-    return t if len(t) <= _PREDICTED_CHARS else t[: _PREDICTED_CHARS - 1] + "…"
+def _last_line(text: object) -> str:
+    """An answer in one line: where it ends, since what a model reasons stands before what it answers."""
+    lines = [line.strip() for line in str(text or "").splitlines() if line.strip()]
+    said = next((line for line in reversed(lines) if any(map(str.isalnum, line))), " ".join(lines))
+    return said if len(said) <= _PREDICTED_CHARS else said[: _PREDICTED_CHARS - 1] + "…"
 
 
 def _fitness(cell: GradedCell, evaluator: EvaluatorFacts) -> float | None:
@@ -94,7 +96,7 @@ def _row_cell(cell: GradedCell, evaluator: EvaluatorFacts, *, key: str, position
         fitness=fitness,
         fitness_text=None if fitness is None else level_text(fitness, evaluator.role("fitness").unit),
         cached=facts.cached,
-        predicted=_trim(facts.predicted),
+        predicted=_last_line(facts.predicted),
     )
 
 
@@ -587,6 +589,7 @@ def measurement_log(
         scope=cells.scope,
         order=ranked_by,
         ruler=scope.view.ruler,
+        frontier_caveat=None if scope.view.frontier is None else scope.view.frontier.caveat,
         unit=unit,
         samples=samples,
         hit_spreads=[

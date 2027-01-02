@@ -15,7 +15,7 @@ export function CampaignMenu({ campaign: { address, acts } }: { campaign: Listed
       // Lets go of the view BEFORE its reads are asked again, rather than discovering it by 404.
       onRemoved={() => {
         discarded(address);
-        if (viewed === address) navigate(null);
+        if (viewed === address) navigate(null, { instead: true });
       }}
     />
   );

@@ -4,26 +4,36 @@
 .run-title{display:flex;align-items:baseline;gap:var(--space-8);min-width:0}
 .run-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-3xl);font-weight:700;letter-spacing:-0.015em;color:var(--color-text-primary)}
 .run-actions{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center}
-.run-id{flex:0 0 auto;display:inline-flex;align-items:center;gap:var(--space-4);white-space:nowrap;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary)}
+.run-id{font-family:var(--font-mono)}
 .run-setup{min-width:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
 .run-models{display:inline-flex;align-items:baseline;gap:var(--space-6);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-mono);color:var(--color-text-secondary)}
 .run-model{display:inline-flex;align-items:baseline;gap:2px}
 .run-setup .said{margin-inline-start:var(--space-8)}
-.run-offer{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6) var(--space-12);margin-top:var(--space-6);font-size:var(--text-sm)}
-.run-offer .said{margin:0}
-.run-offer-acts{display:flex;flex-wrap:wrap;gap:var(--space-6)}
-.run-setup-toggle{display:none;flex:0 0 auto;padding:0 var(--space-4);border:0;background:none;font:inherit;color:var(--color-accent);cursor:pointer}
-/* The header's own rule closes it: the figure row draws none here, and wraps at the column's width. */
-.run-header .figure-row{margin-top:var(--space-6);padding-block:0;border-block:0;display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-12)}
+.run-test{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6) var(--space-12);margin-top:var(--space-6);font-size:var(--text-sm)}
+.run-test .said{margin:0}
+.run-test-acts{display:flex;flex-wrap:wrap;gap:var(--space-6)}
+/* The header's own rule closes it: a figure row draws none here, and wraps at the column's width. */
+.run-header .figure-row{min-width:0;padding-block:0;border-block:0;display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-24)}
 .run-header .figure-value{white-space:nowrap}
+@media not all and (max-width:880px){
+  .figure-state{min-width:10.5rem}
+  .figure-result{min-width:5.5rem}
+  .figure-spend{min-width:4rem}
+}
 /* A line under the Result alone, its "estimate": any other figure's Term leads with its own. */
 .run-header .figure:not(.figure-result) .figure-sub{display:none}
-.figure-btn{padding:2px var(--space-8);font-size:var(--text-xs)}
+.run-about{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-4);max-width:360px;padding:var(--space-6) var(--space-10);font-size:var(--text-xs);color:var(--color-text-secondary);overflow-wrap:anywhere}
 .run-back{display:none}
-/* A figure's label is its view's door. */
-.figure-door{all:unset;display:inline-flex;align-items:center;padding:2px var(--space-4);border-radius:2px;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
-.figure-door:hover:not(.is-lit){color:var(--color-text-primary)}
-.figure-door.is-lit{color:var(--color-accent)}
+/* The run's rounds on one line (`masthead/RoundsLine.tsx`). A button is its mark's press area, which a finger's minimum
+   outgrows. */
+.rounds{--dot:23px;--hit:var(--dot);display:flex;gap:var(--space-4);padding:3px;margin:-3px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
+.round{flex:0 0 auto;display:grid;align-items:center;justify-items:center;width:var(--hit);padding:0;border:0;background:none;cursor:pointer}
+.round-dot{display:grid;place-items:center;width:var(--dot);height:var(--dot);border:1px solid var(--color-text-secondary);border-radius:50%;font-family:var(--font-mono);font-size:var(--text-xs);font-weight:400;line-height:1;color:var(--color-text-primary)}
+.round:hover .round-dot{border-color:var(--color-accent)}
+.round.on .round-dot{background:var(--color-accent);border-color:var(--color-accent);color:var(--color-text-on-accent)}
+.round.is-best .round-dot{box-shadow:0 0 0 2px var(--color-selection)}
+.round.is-unfiled .round-dot{border-style:dashed}
+@media (pointer:coarse){.rounds{--hit:var(--touch-target-min);gap:0}}
 
 /* A wide screen's sidebar names the bare workspace. */
 @media not all and (max-width:880px){.run-header.is-bare{display:none}}
@@ -37,12 +47,15 @@
   .run-models{font-size:var(--text-xs)}
   .run-back{display:inline-flex;align-items:center;gap:2px;padding:var(--space-8)}
   .run-name{font-size:var(--text-md);font-weight:500}
-  .run-setup-lines{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
-  .run-setup.is-whole .run-setup-lines{display:block}
-  .run-setup-toggle{display:inline-flex}
-  /* A phone reads the figures as ONE line, each label then value, scrolled sideways whole: no served
-     length or count moves what sits under the glance (an overlay anchored there flips over it). */
-  .run-header .figure-row{flex-wrap:nowrap;overflow-x:auto}
-  .run-header .figure{flex:0 0 auto;flex-direction:row;align-items:center;gap:var(--space-4)}
-  .run-header .figure-value{font-size:var(--text-md)}
+  .run-header .figure-row{width:100%;column-gap:var(--space-12)}
+  .run-header .figure{min-width:0;flex-direction:row;align-items:center;gap:var(--space-4)}
+  .run-header .figure-value{min-width:0;font-size:var(--text-md)}
+}
+/* A narrow one reads the figures as ONE line, whatever length or count is served (an overlay anchored under it would flip):
+   the Result alone keeps its label, and the state gives way, its card whole. */
+@container column (max-width:640px){
+  .run-header .figure-row{flex-wrap:nowrap}
+  .run-header .figure:not(.figure-state,.figure-rounds){flex:none}
+  .run-header .figure:not(.figure-result) dt{position:absolute;width:1px;min-height:0;overflow:hidden;clip-path:inset(50%)}
+  .figure-state .figure-value{overflow:hidden;text-overflow:ellipsis}
 }

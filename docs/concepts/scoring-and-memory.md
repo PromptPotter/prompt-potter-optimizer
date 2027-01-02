@@ -31,7 +31,7 @@ optimizer, a position, a dataset name or a backend** — an arm two optimizers b
 | `config_key(node_configs)` | where a configuration's cells are FILED — one per prefix of its node chain | `cells/{config_key}.jsonl` |
 | `PipelineSchema.sp_hash(params)` | the searchpoint over the same resolved node configs | index entries' `prompt_fields_id`, ruler rows, `reading.sp_hash` |
 | `JobSearchPoint.content_hash(dataset)` | a campaign's root; files nothing | the root |
-| `OptSearchPoint.id` | the individual's own content, less the campaign's framing and the demo pool | `CandidateFacts.individual` |
+| `OptSearchPoint.id` | the individual's own content, less the campaign's framing and the demo pool | `ArmState.individual` |
 
 **Never re-derive `sp_hash` downstream:** `resolved_params` is the node configs with each rendered `prompt`
 stripped, and the hash covers that prompt — a recompute addresses no cell, and nothing raises.

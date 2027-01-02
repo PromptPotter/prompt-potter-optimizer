@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { ActButton } from "@/components/act/ActMenu";
-import { ChangeList, typedChange } from "@/components/setting/Changed";
+import { ChangeList } from "@/components/setting/Changed";
+import { textChange } from "@/lib/derivations";
 import { Button, CommitInput, Said } from "@/components/ui";
 import type { ActivityDecision, Said as SaidRow } from "@/lib/api/types";
 import { promptFieldLabel } from "@/lib/derivations";
@@ -103,7 +104,7 @@ function DraftText({ was, now, onType }: { was: Texts; now: Texts; onType: (text
       return (
         <div key={`${node}.${field}`} className="stack-4">
           <CommitInput rows={5} asTyped className="chat-input" aria-label={promptFieldLabel(field)} value={mine} onCommit={put} />
-          <ChangeList changes={mine === text ? [] : [typedChange(`${node}.${field}`, text, mine)]} />
+          <ChangeList changes={mine === text ? [] : [textChange(`${node}.${field}`, text, mine)]} />
         </div>
       );
     }),

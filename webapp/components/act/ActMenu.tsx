@@ -1,4 +1,4 @@
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { commands } from "@/lib/api";
 import type { Act, BrowserKind } from "@/lib/api/types";
 import type { CommandFailure } from "@/lib/hooks/useCommand";
@@ -6,16 +6,12 @@ import { useLaunch } from "@/lib/hooks/useLaunch";
 import { navigate } from "@/lib/state/workspace";
 import {
   Button,
-  Chip,
-  CommitInput,
   Dialog,
   FailureLine,
   HoverCard,
-  IconMore,
   Menu,
   MenuItem,
-  MenuRadioGroup,
-  MenuSep,
+  Select,
   Switch,
   Term,
 } from "@/components/ui";
@@ -51,22 +47,18 @@ interface Host {
 /** THE sender of a served act, with its dialog, which stands until its press lands: a refusal is said in it, and a
  * second press meets the first. An answer is the act's it was made on: another act paints none of it. The view moves
  * onto a draft an act opened, where Start is. */
-function useActs({ subject, onRemoved }: Host) {
+export function useActs({ subject, onRemoved }: Host) {
   const launch = useLaunch<Act["kind"]>("act", subject);
   // The dialog is the subject's it was pressed on: another subject reads it closed.
   const [open, setOpen] = useState<{ act: Act; on: string | null } | null>(null);
-  const [landed, setLanded] = useState<{ on: string; said: string | undefined } | null>(null);
   const send = (act: Act, body: Body) => {
     const post = commands[act.kind as BrowserKind] as (sent: never) => Promise<{
       command_id: string;
-      said?: string;
       draft_id?: string;
     }>;
-    setLanded(null);
-    void launch.send(act.kind, () => post(body as never), ({ said, draft_id: draftId }) => {
+    void launch.send(act.kind, () => post(body as never), ({ draft_id: draftId }) => {
       if (draftId) navigate({ draftId });
       setOpen(null);
-      setLanded({ on: JSON.stringify([act.kind, act.sends]), said });
       if (act.removes) onRemoved?.();
     });
   };
@@ -76,8 +68,7 @@ function useActs({ subject, onRemoved }: Host) {
     busy,
     failure: asking ? null : launch.failure,
     clear: launch.clear,
-    press: (act: Act, answers: Answers = {}) => (act.title === null ? send(act, bodyOf(act, answers)) : setOpen({ act, on: subject })),
-    saidOf: (act: Act) => (landed?.on === JSON.stringify([act.kind, act.sends]) ? landed.said : undefined),
+    press: (act: Act) => (act.title === null ? send(act, act.sends) : setOpen({ act, on: subject })),
     dialog: asking && (
       <ActDialog
         act={asking}
@@ -121,24 +112,23 @@ export function ActMenu({ acts, title, ...host }: Host & { acts: readonly Act[];
           </button>
         )}
       >
-        {({ close }) =>
-          acts.map((act) => (
-            <MenuItem
-              key={act.label}
-              onClick={() => {
-                close();
-                press(act);
-              }}
-            >
-              <span className={act.removes ? "act-removes" : undefined}>{act.label}</span>
-            </MenuItem>
-          ))
-        }
+        {acts.map((act) => <ActItem key={act.label} act={act} press={press} />)}
       </Menu>
       <FailureLine failure={failure} className="act-failure" />
       {dialog}
     </>
   );
+}
+
+/** One of a subject's acts in a menu that holds more than them: why it cannot be pressed on its hover. */
+export function ActItem({ act, press }: { act: Act; press: (act: Act) => void }) {
+  const { refusal, running, label, doing } = act;
+  const item = (
+    <MenuItem disabled={refusal !== null || running} onClick={() => press(act)}>
+      <span className={act.removes ? "act-removes" : undefined}>{running ? doing : label}</span>
+    </MenuItem>
+  );
+  return refusal === null ? item : <HoverCard content={refusal}>{item}</HoverCard>;
 }
 
 type Look = (press: { onClick: () => void; disabled: boolean; title: string | undefined }, text: string) => ReactNode;
@@ -149,98 +139,28 @@ const stopLook: Look = ({ title, ...press }, text) => {
 };
 
 /** One served act as a button; without one it still says why the last press failed. `of` ends its label, `look` draws
- * it, `noted` says its refusal, its answer or its price under it, else a refusal reads on its hover. */
-export function ActButton({ act, of = "", noted = false, look, ...host }: Host & {
-  act: Act | undefined;
-  of?: string;
-  noted?: boolean;
-  look?: Look;
-}) {
-  const { busy, failure, press, saidOf, dialog } = useActs(host);
-  const [answers, setAnswers] = useState<Answers>({});
+ * it; a refusal reads on its hover. */
+export function ActButton({ act, of = "", look, ...host }: Host & { act: Act | undefined; of?: string; look?: Look }) {
+  const { busy, failure, press, dialog } = useActs(host);
   const failed = (
     <>
       <FailureLine failure={failure} />
       {dialog}
     </>
   );
-  if (!act) return noted ? <div className="act-noted">{failed}</div> : failed;
+  if (!act) return failed;
   const { refusal } = act;
   const doing = busy || act.running;
-  const off = act.asks.find((ask) => noCount(ask, answers));
   const button = (look ?? ((props, text) => <Button {...props}>{text}</Button>))(
-    {
-      onClick: () => press(act, answers),
-      disabled: doing || refusal !== null || off !== undefined,
-      // An act that asks says it on its options, one with a dialog in it.
-      title: (act.title === null && act.asks.length === 0 && act.says) || undefined,
-    },
+    { onClick: () => press(act), disabled: doing || refusal !== null, title: (act.title === null && act.says) || undefined },
     doing && act.doing ? act.doing : `${act.label} ${of}`.trim(),
   );
-  const row = (
+  return (
     <>
-      {refusal === null || noted ? button : <Term content={refusal}>{button}</Term>}
+      {refusal === null ? button : <Term content={refusal}>{button}</Term>}
       {act.stops && <ActButton act={act.stops} subject={host.subject} look={stopLook} />}
-      {act.title === null && act.asks.length > 0 && (
-        <ActOptions act={act} answers={answers} onAnswer={(field, value) => setAnswers((a) => ({ ...a, [field]: value }))} />
-      )}
-    </>
-  );
-  if (!noted) return <>{row}{failed}</>;
-  const note = saidOf(act) ?? refusal ?? (off ? `“${String(answers[off.field])}” ${off.note}` : act.costs);
-  return (
-    <div className="act-noted">
-      <div className="act-row">{row}</div>
-      {note && <p className="act-says">{note}</p>}
       {failed}
-    </div>
-  );
-}
-
-function ActOptions({ act, answers, onAnswer }: {
-  act: Act;
-  answers: Answers;
-  onAnswer: (field: string, value: string) => void;
-}) {
-  const set = act.asks.some((ask) => answered(ask, answers) !== ask.value);
-  return (
-    <Menu
-      align="left"
-      renderTrigger={({ open, toggle }) => (
-        <Chip icon on={open || set} expanded={open} ariaLabel={`${act.label} options`} title={act.says} onClick={toggle}>
-          <IconMore />
-        </Chip>
-      )}
-    >
-      {() =>
-        act.asks.map((ask, i) => (
-          <Fragment key={ask.field}>
-            {i > 0 && <MenuSep />}
-            {ask.counts ? (
-              <label className="act-count">
-                <span>{ask.label}</span>
-                <CommitInput
-                  type="text"
-                  inputMode="numeric"
-                  value={String(answers[ask.field] ?? ask.value)}
-                  placeholder={ask.placeholder}
-                  // Held as typed, so a count that is none keeps its mark past the menu, and nothing is sent under another.
-                  aria-invalid={noCount(ask, answers)}
-                  onCommit={(text) => onAnswer(ask.field, text)}
-                />
-              </label>
-            ) : (
-              <MenuRadioGroup
-                label={ask.label}
-                value={String(answered(ask, answers))}
-                options={Object.entries(ask.options).map(([value, label]) => ({ value, label }))}
-                onChange={(value) => onAnswer(ask.field, value)}
-              />
-            )}
-          </Fragment>
-        ))
-      }
-    </Menu>
+    </>
   );
 }
 
@@ -254,6 +174,7 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
 }) {
   const form = useId();
   const [answers, setAnswers] = useState<Answers>({});
+  const off = act.asks.find((ask) => noCount(ask, answers));
   const asked = act.asks.map((ask) => ({
     ...ask,
     value: answers[ask.field] ?? ask.value,
@@ -267,7 +188,7 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant={act.removes ? "danger" : "primary"} type="submit" form={form} disabled={busy}>
+          <Button variant={act.removes ? "danger" : "primary"} type="submit" form={form} disabled={busy || off !== undefined}>
             {act.button}
           </Button>
         </>
@@ -290,17 +211,19 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
           onSend(bodyOf(act, answers));
         }}
       >
-        {asked.map(({ field, label, value, set, required, placeholder }) => {
+        {asked.map(({ field, label, value, set, required, placeholder, options }) => {
           if (typeof value === "boolean") return null;
           const box = { type: "text", maxLength: 200, required, placeholder, value };
+          const choices = Object.entries(options).map(([of, said]) => ({ value: of, label: said }));
           return (
             <label key={field} className="stack-4">
               <span>{label}</span>
-              <input {...box} onChange={(e) => set(e.target.value)} />
+              {choices.length > 0 ? <Select value={value} options={choices} onChange={set} /> : <input {...box} onChange={(e) => set(e.target.value)} />}
             </label>
           );
         })}
       </form>
+      {off ? <p>{`“${String(answers[off.field])}” ${off.note}`}</p> : act.costs && <p>{act.costs}</p>}
       <p className="act-note">{subject}</p>
       <FailureLine failure={failure} />
     </Dialog>

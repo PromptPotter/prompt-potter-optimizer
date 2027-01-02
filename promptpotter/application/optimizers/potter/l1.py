@@ -291,23 +291,27 @@ def review_facts(
     checked = [l2_checks(audit, l2_row) for audit in audits]
     yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
     return [
-        _mean("yield_rate", yields, ".2f"),
-        _mean("top_lift_mean", _top_lifts(rounds), "+.4f"),
-        _mean("l2_behavior_pass_rate", [float(passed) for checks in checked for passed in checks], ".2f"),
-        _count("stagnation_max", max(rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds)))),
+        _mean("yield_rate", "candidates fit to measure", yields, ".0%"),
+        _mean("top_lift_mean", "best lift of a round, on average", _top_lifts(rounds), "+.4f"),
+        _mean("l2_behavior_pass_rate", "L2 checks passed", [float(ok) for checks in checked for ok in checks], ".0%"),
+        _count(
+            "stagnation_max",
+            "most rounds in a row with no advance",
+            max(rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds))),
+        ),
         # A round's L2 checks are empty exactly where L2 did not fire.
-        _count("l2_fires", sum(1 for checks in checked if checks)),
+        _count("l2_fires", "rounds L2 came in", sum(1 for checks in checked if checks)),
     ]
 
 
-def _mean(name: str, values: Sequence[float], spec: str) -> OptimizerFact:
+def _mean(key: str, label: str, values: Sequence[float], spec: str) -> OptimizerFact:
     """Over none it is NOT MEASURED, a dash and no value: never 0.0 or 1.0."""
     mean = sum(values) / len(values) if values else None
-    return stat_fact(name, name, "—" if mean is None else format(mean, spec), mean)
+    return stat_fact(key, label, "—" if mean is None else format(mean, spec), mean)
 
 
-def _count(name: str, count: int) -> OptimizerFact:
-    return stat_fact(name, name, str(count), float(count))
+def _count(key: str, label: str, count: int) -> OptimizerFact:
+    return stat_fact(key, label, str(count), float(count))
 
 
 def yield_facts(round_result: Round) -> list[OptimizerFact]:

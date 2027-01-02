@@ -259,7 +259,8 @@ def optimizer_setup(
 ) -> OptimizerSetup:
     """Under a *fence* its calls send in, it offers the models a Start takes. *campaigns*: the paths a Start takes, where
     the reader sets a pool. *stamps*: the run config's fold (`Resolution.stamps`); a knob none laid is its manifest's."""
-    schema = schema_laying(selected.schema, laid_calls(selected.node_configs))
+    flow = selected.schema.model_copy(update={"view": selected.view})
+    schema = schema_laying(flow, laid_calls(selected.node_configs))
     laid: dict[tuple[str, ...], ParamLayer] = {(p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)}
     # An optimizer node's config is no steer: nothing binds its rows.
     menu = resolve_schema_menu(selected.root.home, schema)

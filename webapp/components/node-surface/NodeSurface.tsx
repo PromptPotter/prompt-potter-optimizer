@@ -5,92 +5,95 @@ import {
   type NodePrompt,
   type NodeReach,
   SCHEMA_DESCRIPTION_PREFIX,
-  type PipelineViewNode,
 } from "@/lib/api/types";
 import { useScopedPipeline } from "@/lib/hooks/useConnector";
+import { shownData } from "@/lib/hooks/useRead";
 import { useCheckinDraft } from "@/lib/state/ingest-flow";
 import {
   authoredAnswerFields,
   authoredOutputSchema,
   descriptionSubtree,
+  interiorNodes,
   nodeLockPatch,
 } from "@/lib/derivations";
+import { Part } from "@/components/searchpoint/Part";
 import { Button } from "@/components/ui";
 import type { NodeScope } from "@/lib/address";
-import { PromptFieldsEditor } from "./PromptFieldsEditor";
+import { PromptFieldsEditor, type ToldPrompt } from "./PromptFieldsEditor";
 import { LockButton, NodeConfigEditor } from "./NodeConfigEditor";
 import { SchemaTreeEditor } from "./SchemaTreeEditor";
 
-export interface NodeSurfaceProps {
-  node: PipelineViewNode | null;
+// THE view of what a node is set to, as the pipeline at *address* runs it, and the editor of it: its settings, its prompt
+// a line a part, its structured output.
+export function NodeSurface({
+  id,
+  scope = "target",
+  address = null,
+  prompts,
+  sent,
+  edited,
+  told,
+  folded,
+  behind,
+  onApply,
+  onPrompt,
+}: {
+  id: string;
   // Whose pipeline it reads: an optimizer node's edit is an optimizer override.
   scope?: NodeScope;
+  // The cycle or the candidate whose pipeline it reads; absent, the viewed one's or the check-in's.
+  address?: string | null;
+  prompts: Record<string, NodePrompt>;
+  // Its prompt's texts as one call sent them.
+  sent?: Record<string, string> | undefined;
   // The fields a config sets over the optimizer's template.
   edited?: readonly string[] | undefined;
-  prompts: Record<string, NodePrompt>;
-  // The draft's overlay (search-space) or the candidate's values.
-  overlay: Record<string, unknown>;
-  // The cycle whose pipeline's rows it reads; absent, the viewed one.
-  address?: string | null;
-  label?: string;
-  compact?: boolean | undefined;
-  // A draft's: the search space is edited as served. Absent, the rows are the values *overlay* ran.
+  told?: ToldPrompt | undefined;
+  // What its settings say in one line, folded behind it; absent, they stand open.
+  folded?: string | undefined;
+  // Those of its settings folded behind the others, by key.
+  behind?: readonly string[] | undefined;
+  // Absent, its settings are read-only.
   onApply?: ((patch: DraftPatch) => void) | undefined;
-  // One field of one node's prompt, as typed; absent, the prompts are read-only.
+  // One field of one node's prompt, as typed; absent, the prompt is read-only.
   onPrompt?: ((node: string, field: string, text: string) => void) | undefined;
-}
-
-export function NodeSurface(props: NodeSurfaceProps) {
-  const { node, prompts, overlay, label, compact, scope = "target", edited, onApply, onPrompt } = props;
-  const { read, pipeline } = useScopedPipeline(scope, props.address);
-  // A node shows its own prompt; the whole pipeline shows each prompt node's, by its served `prompt` rows.
-  const promptNodes = Object.entries(pipeline?.node_config_schema ?? {})
-    .filter(([id]) => node === null || id === node.id)
-    .map(([id, params]) => [id, params.filter((p) => p.kind === "prompt")] as const)
-    .filter(([, params]) => params.length > 0);
-  // Absent from the served map = no contract declared, distinct from a declared-null one.
-  const outputs = pipeline?.node_output_schema ?? null;
-  const ownOutput = node ? outputs?.[node.id] : undefined;
-  const nodeOutput = node
-    ? ownOutput === undefined
-      ? null
-      : { [node.id]: ownOutput }
-    : outputs;
+}) {
+  const { read, pipeline } = useScopedPipeline(scope, address);
+  const runs = scope === "target" ? (shownData(read)?.params ?? {}) : {};
+  const rows = pipeline?.node_config_schema[id] ?? [];
+  const output = pipeline?.node_output_schema[id];
 
   // A registry schema (`schema_family`) is the backend's: an inline one over it is ignored at parse.
-  const nodeId = node?.id;
-  const authored = nodeId ? authoredOutputSchema(overlay, nodeId) : undefined;
-  const rows = nodeId ? pipeline?.node_config_schema[nodeId] : undefined;
-  const toggle = rows?.find((p) => p.role === "answer_format");
+  const authored = authoredOutputSchema(runs, id);
+  const toggle = rows.find((p) => p.role === "answer_format");
   const asksForSchema = toggle?.permitted.includes("json") === true;
   const draft = useCheckinDraft();
-  const forks = draft?.fork != null;
+  const narrows = scope === "target";
   const onAuthor =
     onApply &&
-    !forks &&
-    nodeId &&
-    node.kind === "llm" &&
-    rows?.some((p) => p.role === "schema_family") !== true &&
-    (authored !== undefined || (!ownOutput && asksForSchema))
+    narrows &&
+    // A fork answers in its campaign's own form.
+    draft?.fork === null &&
+    interiorNodes(pipeline?.view).some((n) => n.id === id && n.kind === "llm") &&
+    !rows.some((p) => p.role === "schema_family") &&
+    (authored !== undefined || (!output && asksForSchema))
       ? (next: Record<string, unknown>, answers?: string[]) =>
           onApply({
-            node_output: { node: nodeId, output_schema: next, answer_fields: answers ?? null },
+            node_output: { node: id, output_schema: next, answer_fields: answers ?? null },
           })
       : undefined;
   const lockKeys =
-    onApply && nodeId
-      ? (keys: readonly string[], locked: boolean) =>
-          onApply(nodeLockPatch(pipeline?.node_config_schema ?? null, nodeId, keys, locked))
-      : undefined;
-  const ofKind = (kind: string) => (rows ?? []).filter((p) => p.kind === kind);
+    narrows && onApply ? (keys: readonly string[], locked: boolean) => onApply(nodeLockPatch(id, rows, keys, locked)) : undefined;
+  const ofKind = (kind: string) => rows.filter((p) => p.kind === kind);
+  const fields = ofKind("prompt");
   const locksOf = (of: NodeConfigParam[], prefix = "") =>
     Object.fromEntries(of.filter((p) => p.lockable).map((p) => [p.key.slice(prefix.length), p.movable_by.length === 0]));
   const described = ofKind("description").map((p) => p.key);
   const tree: ContractTree = {
-    tuning: nodeId ? pipeline?.reach[nodeId] : undefined,
-    types: ownOutput?.editable_types ?? [],
+    tuning: pipeline?.reach[id],
+    types: output?.editable_types ?? [],
     authored,
-    answers: nodeId ? authoredAnswerFields(overlay, nodeId) : undefined,
+    answers: authoredAnswerFields(runs, id),
     locks: lockKeys ? locksOf(ofKind("description"), SCHEMA_DESCRIPTION_PREFIX) : undefined,
     onLock: lockKeys
       ? (path: string, locked: boolean) => lockKeys(descriptionSubtree(described, path), locked)
@@ -98,43 +101,47 @@ export function NodeSurface(props: NodeSurfaceProps) {
     onAuthor,
   };
 
+  const settings = (
+    <NodeConfigEditor
+      node={id}
+      read={read}
+      pipeline={pipeline}
+      onApply={onApply}
+      narrows={narrows}
+      behind={behind}
+      keysAskedElsewhere={onAuthor && authored ? described : undefined}
+    />
+  );
+  const yours = draft?.held.field_provenance["origin_prompts"] === "confirmed";
+  const contract = output?.contract ?? [];
+
   return (
-    <>
-      {label ? <p className="text-dim-xs">{label}</p> : null}
+    <div className="stack-10">
+      {folded === undefined ? settings : <Part label="Settings" beside={<span className="text-dim-xs ellipsis">{folded}</span>}>{settings}</Part>}
 
-      <NodeConfigEditor
-        surface={props}
-        read={read}
-        pipeline={pipeline}
-        keysAskedElsewhere={onAuthor && authored ? described : undefined}
-      />
-
-      {promptNodes.length > 0 ? <hr className="setup-preview-divider" /> : null}
-      {promptNodes.map(([name, params]) => (
+      {fields.length > 0 && (
         <PromptFieldsEditor
-          key={name}
-          scope={scope}
-          node={name}
+          title={sent ? "Prompt, as sent" : scope === "optimizer" ? "Optimizer prompt" : draft === null ? "Prompt" : yours ? "Your prompt, as it stands" : "Starting prompt"}
+          node={id}
+          prompt={prompts[id]}
+          sent={sent}
+          fields={fields.map((p) => p.key)}
+          told={told}
           edited={edited}
-          prompts={prompts}
-          yours={draft?.held.field_provenance["origin_prompts"] === "confirmed"}
-          fields={params.map((p) => p.key)}
-          compact={compact}
-          onEdit={onPrompt && ((field, text) => onPrompt(name, field, text))}
-          locks={locksOf(params)}
-          onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
+          onEdit={onPrompt && ((field, text) => onPrompt(id, field, text))}
+          locks={narrows ? locksOf(fields) : {}}
+          onLock={lockKeys && ((field, locked) => lockKeys([field], locked))}
         />
-      ))}
-
-      {compact ? (
-        <details className="node-output-fold">
-          <summary>Output contract</summary>
-          <OutputContract schema={nodeOutput} {...tree} />
-        </details>
-      ) : (
-        <OutputContract schema={nodeOutput} {...tree} />
       )}
-    </>
+
+      {/* Absent from the served map, no contract is declared, distinct from a declared-null one. */}
+      {output !== undefined && narrows && <OutputContract contract={contract} {...tree} />}
+      {!narrows && contract.length > 0 && (
+        <Part label="Answer shape" beside={<span className="text-dim-xs ellipsis">{contract.flatMap((f) => (f.depth === 0 ? f.name : [])).join(", ")}</span>}>
+          <OutputContract contract={contract} {...tree} />
+        </Part>
+      )}
+    </div>
   );
 }
 
@@ -151,57 +158,35 @@ interface ContractTree {
   onAuthor: AuthorSchema | undefined;
 }
 
-function OutputContract({
-  schema,
-  onAuthor,
-  ...tree
-}: {
-  schema: Record<string, NodeOutputSchema | null> | null;
-} & ContractTree) {
-  const entries = Object.entries(schema ?? {});
-  const nodes = entries
-    .map(([node, out]) => [node, out?.contract ?? []] as const)
-    .filter(([, fields]) => fields.length > 0);
-  // `null` = the read has not landed, and the config editor above already says so.
-  if (schema === null) return null;
+function OutputContract({ contract, onAuthor, ...tree }: Pick<NodeOutputSchema, "contract"> & ContractTree) {
   if (onAuthor) return <SchemaAuthor {...tree} onAuthor={onAuthor} />;
-  if (nodes.length === 0) {
-    return (
-      <p className="config-hint">
-        {entries.length === 1
-          ? "No structured output — this node answers in free text, and the matcher reads the answer out of it."
-          : "No node here declares a structured output."}
-      </p>
-    );
+  if (contract.length === 0) {
+    return <p className="config-hint">No structured output — this node answers in free text, and the matcher reads the answer out of it.</p>;
   }
 
   return (
     <div className="stack-4">
       <span className="text-title-xs">Structured output</span>
-      {nodes.map(([node, fields]) => (
-        <dl key={node} className="stack-3" aria-label={`${node} output schema`}>
-          {fields.map((f) => (
-            <div key={f.path} className="node-output-row" data-depth={f.depth}>
-              <dt className="node-output-field">
-                <code>{f.name}</code>
-                {f.required && (
-                  <span className="node-output-req" title="Required">
-                    *
-                  </span>
-                )}
-              </dt>
-              <dd className="node-output-desc">
-                {f.type && <span className="node-output-type">{f.type}</span>}
-                {f.limit && <span className="node-output-limit">{f.limit}</span>}
-                {f.enums.length > 0 && (
-                  <span className="node-output-enum">{f.enums.join(" · ")}</span>
-                )}
-                {f.description}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ))}
+      <dl className="stack-3" aria-label="Output schema">
+        {contract.map((f) => (
+          <div key={f.path} className="node-output-row" data-depth={f.depth}>
+            <dt className="node-output-field">
+              <code>{f.name}</code>
+              {f.required && (
+                <span className="node-output-req" title="Required">
+                  *
+                </span>
+              )}
+            </dt>
+            <dd className="node-output-desc">
+              {f.type && <span className="node-output-type">{f.type}</span>}
+              {f.limit && <span className="node-output-limit">{f.limit}</span>}
+              {f.enums.length > 0 && <span className="node-output-enum">{f.enums.join(" · ")}</span>}
+              {f.description}
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }

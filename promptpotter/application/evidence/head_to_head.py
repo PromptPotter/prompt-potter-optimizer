@@ -61,12 +61,12 @@ GUARD_STATE_INFO: Worded[GuardState, Wording] = Worded(
     {
         GuardState.CONTROLLED: Wording(
             "controlled",
-            "One quantity, and origin or optimizer alone apart: every search was fenced in one campaign, on its ruler "
+            "One quantity, and start or optimizer alone apart: every search was fenced in one campaign, on its ruler "
             "version, budget, defaults and optimizer models, its draws paired, with no operator's steer or act.",
         ),
         GuardState.UNCONTROLLED: Wording(
             "not controlled",
-            "One quantity, so its verdict is served, but the searches ran apart on more than one origin or optimizer: "
+            "One quantity, so its verdict is served, but the searches ran apart on more than one start or optimizer: "
             "a gap between two final results is not that one's alone.",
         ),
         GuardState.DIFFERS: Wording(
@@ -110,17 +110,17 @@ LEVEL_DIFFERENCES = (GuardDifference.DATASET_HASH, GuardDifference.RULER_UNSTAMP
 GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
     {
         GuardDifference.INSTRUMENT_ID: (
-            "were measured by different instruments: another backend, agent or inner origin answered their cells"
+            "were measured by different instruments: another backend, agent or inner start answered their questions"
         ),
         GuardDifference.BENCH_ROWS: "have different test sets: a question, or its right answer, is not in every one",
         GuardDifference.EVALUATOR_ID: "were graded by different evaluators",
-        GuardDifference.MODELS: "ran different target models, from the start or in the prompt each elected",
+        GuardDifference.MODELS: "ran different target models, from the start or in the prompt each kept",
         GuardDifference.ORIGIN_READING: (
             "share one test set and read one start apart beyond its own noise under one formula, so the backend or a "
             "judge moved between them, a change no stamp names"
         ),
         GuardDifference.DATASET_HASH: "the searches drew different rows, so each saw other questions",
-        GuardDifference.ORIGIN_AND_OPTIMIZER: "origin and optimizer both differ",
+        GuardDifference.ORIGIN_AND_OPTIMIZER: "start and optimizer both differ",
         GuardDifference.BENCH_ROWS_SEEN: "test questions were seen by the search whose candidate a root started from",
         GuardDifference.UNFENCED: (
             "a search not fenced in the campaign read against could read other searches' measurements"
@@ -846,7 +846,7 @@ def _notes(
         )
     if concurrent:
         notes.append(
-            f"{', '.join(concurrent)} ran concurrently on one content-addressed cache: the first to reach a cell paid "
+            f"{', '.join(concurrent)} ran concurrently on one content-addressed cache: the first to ask a question paid "
             "and the rest replayed it, so the bill and the clock split by arrival. The USD ratios price INCURRED "
             "spend, which counts a replay as paid; the worked-seconds ratio stays confounded."
         )

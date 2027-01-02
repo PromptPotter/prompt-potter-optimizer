@@ -63,14 +63,14 @@ class ArmSamples(FrozenModel):
         if own is None or (not short and not caught):
             return None
         took = f"{own}/{expected}" if short else f"{own}"
-        asked = f" of the {expected} samples asked" if short else ""
+        answered = f"{own} of the {expected} questions its round asked" if short else f"{own} questions"
         more = f"; its race caught it up on {caught} more" if caught else ""
         return Said(
             key="arm_count",
             tone="quiet",
             label="Partial panel" if short else "Caught up",
             value=f"{took} +{caught} caught" if caught else took,
-            detail=f"Its own walk took {own}{asked}{more}.",
+            detail=f"It answered {answered}{more}.",
         )
 
     @classmethod
@@ -99,7 +99,7 @@ def _why(decided: str | None, arm: ArmState, end: ArmEnd | None, samples: ArmSam
     if end is None or end == "invalid":
         return decided if end is None else ARM_END_INFO[end].sentence
     if decided is None or isinstance(arm, Cut):
-        decided = "Stopped" + ("." if samples.own is None else f" after {samples.own} of {samples.expected} cells.")
+        decided = "Stopped" + ("." if samples.own is None else f" after {samples.own} of {samples.expected} questions.")
     return f"{decided} {ARM_END_INFO[end].sentence}"
 
 
@@ -130,13 +130,13 @@ ARM_VERDICT_LABELS: Worded[ArmVerdict, str] = Worded(
     {
         "retired": "retired",
         "invalid": f"{ARM_END_INFO['invalid'].label} — never measured",
-        "origin": "origin",
+        "origin": "start",
         "elected": "won its round",
         "uncontested": "advanced uncontested",
         "selected": "selected",
-        "not_elected": "not elected",
+        "not_elected": "not kept",
         # True of a round still running and of one its run ended in, so neither promises one.
-        "unmeasured": "no cell measured",
+        "unmeasured": "no question answered",
         "unheld": "no election held",
     }
 )

@@ -19,15 +19,13 @@ import type {
   HierarchyCampaign,
   HierarchyCandidate,
   HierarchyEntry,
-  HierarchySteps,
+  RunElements,
   RunEntry,
   ServedDashboard,
   WarmingDashboard,
   ReadAnswers,
   ReadQueries,
 } from "./types";
-
-const SEP = "\x1f";
 
 // Each root's own answer, in the order named: one that failed carries its failure, what it nests unknown.
 export function nestedPipelinesRead(
@@ -65,7 +63,7 @@ export async function exportText(address: string, tier: ExportTier): Promise<str
 
 export function cellsRead(
   name: string,
-  slice: Pick<ReadInputs<"dataset-cells">, "address" | "candidate_id" | "round" | "status">,
+  slice: Pick<ReadInputs<"dataset-cells">, "address" | "candidate_id" | "round">,
   // A null order is the dataset's `CampaignConfig.hard_sample_order`; label from the echo.
   { scope, order }: Required<Pick<ReadInputs<"dataset-cells">, "scope" | "order">>,
 ): ReadDescriptor<ReadAnswers["dataset-cells"]> {
@@ -111,7 +109,7 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
   return { ...res, data: { ...dash, rounds: held.rounds, line: [...held.line, ...dash.line] } };
 }
 
-// `samples` the picked ones (`ServedDashboard.compared`).
+// `samples` the picked ones (`Candidate.overlap`).
 export function dashboardRead(
   address: string,
   samples: readonly number[] | null,
@@ -135,35 +133,38 @@ export function servedSubject(entry: HierarchyEntry | undefined): string | null 
   return entry?.entry_kind === "cycle" || entry?.entry_kind === "candidate" ? entry.address : null;
 }
 
-// A pin's evidence subject, byte-exact with the served `SubjectReading.key`: its address, then its mask,
-// `;lens=` before `;samples=`.
-export function pinSubject(subject: string, { lens, samples }: Pin): string {
-  const mask = [lens ? `lens=${lens}` : "", samples?.length ? `samples=${sampleSet(samples).join(",")}` : ""];
-  return [subject, ...mask.filter(Boolean)].join(";");
+// A pin's evidence subject, byte-exact with the served `SubjectReading.key`.
+export function pinSubject(subject: string, { samples }: Pin): string {
+  return samples?.length ? `${subject};samples=${sampleSet(samples).join(",")}` : subject;
 }
 
 // What a pinned address serves as its subject and is called, or the sentence its read refused it with.
 export type PinnedEntry = { subject: string | null; label: string | null; refused: string | null };
 
-// The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
-export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
-  const sorted = [...addresses].sort();
-  const isPinned = (e: HierarchyEntry): e is RunEntry | HierarchyCandidate => isRun(e) || e.entry_kind === "candidate";
+// One answer of several addresses, each `ask`ed on its own: what it `told`, or what `refused` makes of one refused for
+// good; one that may pass fails the whole.
+function eachRead<D, T>(
+  kind: string,
+  addresses: readonly string[],
+  ask: (address: string) => ReadDescriptor<D>,
+  told: (data: D) => T,
+  refused: (sentence: string) => T,
+): ReadDescriptor<ReadonlyMap<string, T>> {
+  const sorted = [...new Set(addresses)].sort();
   return {
-    kind: "pinned",
-    id: `pinned\x1f${sorted.join("\x1e")}`,
-    final: () => sorted.every(namesCycle),
-    keep: "pinned",
+    kind,
+    id: `${kind}\x1f${sorted.join("\x1e")}`,
+    keep: kind,
     load: async (signal) => {
-      const load = async (address: string): Promise<Answer<[string, PinnedEntry]>> => {
+      const load = async (address: string): Promise<Answer<[string, T]>> => {
         try {
-          const { data, stood } = await answerThrough(entryAt({ address }, isPinned), signal);
-          return { data: [address, { subject: servedSubject(data), label: data.label, refused: null }], stood };
+          const { data, stood } = await answerThrough(ask(address), signal);
+          return { data: [address, told(data)], stood };
         } catch (e) {
-          const kind = failureKind(e);
-          if (signal.aborted || failurePasses(kind)) throw e;
-          reportIncident(e, { surface: "pinned", address });
-          return { data: [address, { subject: null, label: null, refused: operatorMessage(e, kind) }], stood: null };
+          const failed = failureKind(e);
+          if (signal.aborted || failurePasses(failed)) throw e;
+          reportIncident(e, { surface: kind, address });
+          return { data: [address, refused(operatorMessage(e, failed))], stood: null };
         }
       };
       const parts = await Promise.all(sorted.map(load));
@@ -172,6 +173,31 @@ export function pinnedRead(addresses: readonly string[]): ReadDescriptor<Readonl
     },
   };
 }
+
+// The pinned entries no tree on screen holds, by address: a line's follows its leader, any other never moves.
+export function pinnedRead(addresses: readonly string[]): ReadDescriptor<ReadonlyMap<string, PinnedEntry>> {
+  const isPinned = (e: HierarchyEntry): e is RunEntry | HierarchyCandidate => isRun(e) || e.entry_kind === "candidate";
+  return {
+    ...eachRead<RunEntry | HierarchyCandidate, PinnedEntry>(
+      "pinned",
+      addresses,
+      (address) => entryAt({ address }, isPinned),
+      (entry) => ({ subject: servedSubject(entry), label: entry.label, refused: null }),
+      (refused) => ({ subject: null, label: null, refused }),
+    ),
+    final: () => addresses.every(namesCycle),
+  };
+}
+
+// What the candidates of each cycle are made of, by the cycle's address; null where its read is refused.
+export const elementsRead = (cycles: readonly string[]): ReadDescriptor<ReadonlyMap<string, RunElements | null>> =>
+  eachRead<RunElements, RunElements | null>("elements", cycles, (address) => read("cycle-elements", { address }), (run) => run, () => null);
+
+// What is known of each subject, a column each in the order asked; the last answer stands until the next one's.
+export const factsRead = (subject: readonly string[]): ReadDescriptor<ReadAnswers["subject-facts"]> => ({
+  ...read("subject-facts", { subject: [...subject] }),
+  keep: "subject-facts",
+});
 
 // Subjects are sorted into the id, so one selection is one read whatever order it was picked in.
 // Built whole on each ask, so it follows its moves only while a measured cycle is live (`live`).
@@ -224,37 +250,5 @@ export function subtreeRead(address: string, lens: string | null): ReadDescripto
     ...entryAt({ address, lens }, isCampaign),
     // A lens re-keys the read; the campaign's last tree stands meanwhile.
     keep: readUrl("hierarchy-subtree", { address }),
-  };
-}
-
-// The windows before `anchor` (a served `cursor_prev`), as one body oldest-first, each page its own
-// `hierarchy-steps` read: `pages` of them, or back to the step (`newerThan`, an address) a page already shows,
-// which it leaves out — so a moved head meets the pages without moving them.
-export function earlierStepsRead(
-  address: string,
-  limit: number,
-  anchor: string,
-  upTo: { pages: number } | { newerThan: string },
-): ReadDescriptor<HierarchySteps> {
-  const newerThan = "newerThan" in upTo ? upTo.newerThan : null;
-  const pages = "pages" in upTo ? upTo.pages : Infinity;
-  return {
-    kind: "earlier-steps",
-    id: `earlier-steps${SEP}${address}${SEP}${anchor}${SEP}${newerThan ?? pages}`,
-    // One more page asked keeps the pages shown; a moved head keeps the bridge to the same step.
-    keep: `earlier-steps${SEP}${address}${SEP}${newerThan === null ? anchor : `to${SEP}${newerThan}`}`,
-    load: async (signal) => {
-      let steps: HierarchySteps["steps"] = [];
-      let cursor: string | null = anchor;
-      let unreadable_inner: HierarchySteps["unreadable_inner"] = [];
-      for (let page = 0; page < pages && cursor !== null; page++) {
-        const window: HierarchySteps = await readThrough(read("hierarchy-steps", { address, limit, before: cursor }), signal);
-        const met = window.steps.findIndex((s) => s.address === newerThan);
-        steps = [...window.steps.slice(met + 1), ...steps];
-        cursor = met >= 0 ? null : window.cursor_prev;
-        ({ unreadable_inner } = window);
-      }
-      return { kind: "ok", data: { steps, cursor_prev: cursor, unreadable_inner }, validator: null, stood: {} };
-    },
   };
 }

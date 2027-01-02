@@ -16,6 +16,7 @@ from typing import Any
 
 from pydantic_core import to_jsonable_python
 
+from promptpotter.application.bench.line import run_result
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
@@ -56,7 +57,6 @@ from promptpotter.domain.command_payloads import (
     StartForkPayload,
     StartRunPayload,
 )
-from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.job import Job
@@ -181,7 +181,7 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
         human=render_completion(
             ended,
             spend,
-            session.store.campaigns.state(session.hop, CycleState.run_standing),
+            run_result(session.store, session.store.campaigns.campaign_cycle(session.hop), ended.bench),
             pipeline_schema=session.bound_resolution.chain,
             dataset_name=session.dataset_said,
             campaign_dir=session.store.campaigns.campaign_root_dir(session.campaign_id),

@@ -1,74 +1,82 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { TakeOut } from "@/components/act/TakeOut";
+import { nodeThing, roundThing } from "@/lib/address";
 import { cx } from "@/lib/cx";
-import { figureOf } from "@/lib/derivations";
+import { stepsOf } from "@/lib/derivations";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { navigate, NONE_VIEWED } from "@/lib/state/workspace";
-import { useConnector } from "@/lib/hooks/useConnector";
+import { navigate, NONE_VIEWED, press, useViewed } from "@/lib/state/workspace";
+import { useConnector, useScopeName } from "@/lib/hooks/useConnector";
+import { usePoint } from "@/lib/hooks/usePoint";
 import { shownData } from "@/lib/hooks/useRead";
-import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
 import {
   Button,
-  CopyButton,
   Dialog,
-  HoverCard,
   IconSliders,
   Pane,
-  ToolbarSpacer,
+  Standing,
 } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
 import { BackendRetries } from "./BackendRetries";
 import { BackendRevisionDrift } from "./BackendRevisionDrift";
 import { KnobClashes, useKnobClashes } from "./KnobClashes";
-import { RoundAxis } from "./RoundAxis";
+import { useTarget } from "./PipelineSmall";
 
-export function OptimizerPane() {
-  const [knobsOpen, setKnobsOpen] = useState(false);
-  const clashes = useKnobClashes();
-  // Null until the clash check lands; its failure is said in the dialog, `KnobClashes`'s read state.
-  const clashCount = clashes.active?.length ?? null;
-  const { dash, isLive } = useViewedDashboard();
+// The optimizer as its own pipeline, the campaign's in the step that runs it; a step the round on show ran opens as it
+// ran there, any other its settings.
+export function Optimizer() {
+  const { dash } = useViewedDashboard();
   const cycle = useViewedCycle();
-  const runState = figureOf(cycle, "state");
-  const active = dash?.active ?? null;
-  const { nodes: roundNodes } = useRoundNodes();
   const read = useConnector();
   const setup = shownData(read)?.optimizer_setup ?? null;
+  const target = useTarget();
+  const viewed = useViewed();
+  const { round } = usePoint();
 
-  // One predicate, `isLive`, for its class and its glow (the served `active` is null unless
-  // appending). What the round axis beside it does not already say: where the line runs on, the node firing,
-  // else the SERVER's phase (never a local "idle": that word covers paused, held and dead alike).
-  const status = isLive ? (active?.node ?? null) : (runState?.value ?? null);
   // A rebase moved this line on: its served sentence opens the cycle it runs on now, beside this one's.
   const successor = dash?.successor ?? null;
   const runsOn = cycle?.facts.line_live ?? null;
 
-  const toolbar = (
-    <>
-      <RoundAxis />
-      <span className={cx("workflow-status", isLive && "is-running")} aria-live="polite">
-        {successor === null ? (
-          status
-        ) : runsOn === null ? (
-          successor.label
+  return (
+    <section aria-label="The optimizer">
+      {successor &&
+        (runsOn === null ? (
+          <span className="text-dim-sm">{successor.label}</span>
         ) : (
-          <Button
-            variant="ghost"
-            onClick={() => navigate({ cycle: runsOn })}
-          >
+          <Button variant="ghost" onClick={() => navigate({ cycle: runsOn })}>
             {successor.label}
           </Button>
-        )}
-      </span>
-      <ToolbarSpacer />
-      {Object.keys(roundNodes).length === 0 ? (
-        <HoverCard content="No node of this round has finished yet">
-          <CopyButton data={roundNodes} disabled title="Copy the viewed round's nodes as JSON" />
-        </HoverCard>
-      ) : (
-        <CopyButton data={roundNodes} title="Copy the viewed round's nodes as JSON" />
-      )}
+        ))}
+      <BackendRevisionDrift />
+      <BackendRetries />
+      <PipelineFlow
+        nest={target}
+        layer={{
+          pipeline: setup,
+          read,
+          connector: null,
+          scope: "optimizer",
+          nestsNode: setup?.measurement_node ?? null,
+        }}
+        onStep={(id) => {
+          const ran = viewed && round !== null && stepsOf(dash, round).some((s) => s.node === id);
+          press(ran ? roundThing(viewed.address, round, id) : nodeThing({ scope: "optimizer", id }));
+        }}
+      />
+    </section>
+  );
+}
+
+// What is done to the optimizer as a whole: its knobs, and a box of its own.
+export function OptimizerActs() {
+  const [knobsOpen, setKnobsOpen] = useState(false);
+  const clashes = useKnobClashes();
+  const { stands } = useContext(Standing);
+  // Null until the clash check lands; its failure is said in the dialog, `KnobClashes`'s read state.
+  const clashCount = clashes.active?.length ?? null;
+  return (
+    <>
       <Button
           variant="ghost"
           className={cx("workflow-mech", clashCount !== null && clashCount > 0 && "has-clash")}
@@ -89,26 +97,7 @@ export function OptimizerPane() {
             <span className="workflow-mech-count">{clashCount}</span>
           ) : null}
       </Button>
-    </>
-  );
-
-  return (
-    <Pane toolbar={toolbar} className="optimizer-pane" read={read} subject="this run’s optimizer" unasked={NONE_VIEWED}>
-      <BackendRevisionDrift />
-      <BackendRetries />
-      <div className="workflow-graph box-full">
-        <PipelineFlow
-          bare
-          layer={{
-            pipeline: setup,
-            read,
-            connector: null,
-            scope: "optimizer",
-            nestsNode: setup?.measurement_node ?? null,
-          }}
-          tone="neutral"
-        />
-      </div>
+      {!stands("optimizer") && <TakeOut box={{ kind: "optimizer", of: "" }} label="the optimizer" />}
       <Dialog
         open={knobsOpen}
         title="Optimizer knobs"
@@ -118,6 +107,16 @@ export function OptimizerPane() {
         <KnobClashes />
         <NodeKnobsPanel />
       </Dialog>
+    </>
+  );
+}
+
+// The optimizer in a box of its own.
+export function OptimizerPane() {
+  const scopeName = useScopeName("optimizer");
+  return (
+    <Pane name={scopeName === "optimizer" ? undefined : scopeName} actions={<OptimizerActs />} read={useConnector()} subject="this run’s optimizer" unasked={NONE_VIEWED}>
+      <Optimizer />
     </Pane>
   );
 }

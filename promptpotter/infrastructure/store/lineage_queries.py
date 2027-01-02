@@ -1,56 +1,17 @@
-import math
 from collections.abc import Iterator
-from functools import partial
 from typing import NamedTuple
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, GeneMatch
-from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.clock import epoch_seconds
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 
 # A cost bound, never a caller's dial: inner trees nest re-entrantly, so an unbounded walk is unbounded on disk.
 MAX_CYCLE_DEPTH = 3
-
-
-class FamilyCycle(NamedTuple):
-    store: Stores
-    path: CyclePath
-    depth: int = 0
-    # When its first and its last line were filed, as its index says; unknown, it may hold any row.
-    first_at: float = -math.inf
-    last_at: float = math.inf
-
-
-class Family(NamedTuple):
-    """A cycle, then the inner runs under it, each level's in turn."""
-
-    cycles: list[FamilyCycle]
-    unreadable: list[UnreadableEntry]
-
-
-def iter_family_cycles(stores: Stores, path: CyclePath) -> Family:
-    """An inner campaign that does not read is named beside the cycles that do, as the tree read names it."""
-    family = Family([FamilyCycle(resolve_cycle_path(stores, path)[0], path)], [])
-    # Each cycle's inner runs join the end of the list walked.
-    for cycle in family.cycles:
-        if cycle.depth == MAX_CYCLE_DEPTH:
-            continue
-        tree = inner_tree(cycle.store, cycle.path[-1:])
-        walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
-        for inner in walk.readable:
-            held = walk.read(inner.campaign_id, partial(tree.campaigns.campaign_cycles, inner.campaign_id))
-            for hop, index in held or ():
-                first, last = epoch_seconds(index.created_at), epoch_seconds(index.updated_at)
-                at = (-math.inf if first is None else first, math.inf if last is None else last)
-                family.cycles.append(FamilyCycle(tree, (*cycle.path, hop), cycle.depth + 1, *at))
-        family.unreadable.extend(walk.entries())
-    return family
 
 
 def family_campaigns(

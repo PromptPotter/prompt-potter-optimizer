@@ -1006,6 +1006,9 @@ class Controller(NodeMember, Protocol):
     def fires(self) -> frozenset[type]:
         """The members it runs, each under its own context (``NodeContext.fire``)."""
 
+    def comes_in(self, selected: SelectedOptimizer) -> Mapping[type, str]:
+        """When each of them comes in, in plain words; one its knobs never fire is absent."""
+
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         """Bank the round at its close into its own state; the rule its close carries, ``None`` where none acts."""
 

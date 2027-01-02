@@ -2,17 +2,17 @@ import { samePin } from "@/lib/address";
 import type { HierarchyCampaign } from "@/lib/api/types";
 import { pin, usePins } from "@/lib/state/workspace";
 
-// A campaign-line pin holds the line's address, so it follows the line: Leader reads its leader.
+// A campaign-line pin holds the line's address, so it follows the line: the table reads its leader.
 export function PinToggle({ campaign }: { campaign: HierarchyCampaign }) {
-  const line = { address: campaign.address, lens: null, samples: null };
+  const line = { address: campaign.address, samples: null };
   const on = usePins().some((p) => samePin(p, line));
   return (
     <button
       type="button"
       className="sidebar-tree-pin"
       aria-pressed={on}
-      title={on ? "Pinned: Leader reads its leader — click to unpin" : "Pin this campaign's leader beside Leader's"}
-      aria-label={on ? "Unpin from Leader" : "Pin beside the leader"}
+      title={on ? "Pinned: its leader stands in the table — click to unpin" : "Pin this campaign's leader into the table"}
+      aria-label={on ? "Unpin from the table" : "Pin into the table"}
       onClick={() => pin(line)}
     >
       {on ? "◧" : "▢"}

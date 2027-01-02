@@ -1,0 +1,309 @@
+@layer ui {
+.box {
+  min-width: 0;
+  border-left: 3px solid var(--color-border);
+  border-bottom: 0.5px solid var(--color-border);
+}
+
+.head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 32px;
+  padding-left: var(--space-4);
+}
+
+.head button {
+  flex: none;
+  align-items: center;
+  padding-inline: var(--space-6);
+}
+
+/* One column a fact, so the lines read down as a list. */
+.head .fold {
+  flex: 0 0 min(10rem, 33%);
+}
+
+.head > :global(.ellipsis) {
+  flex: 99 1 0;
+}
+
+.box + :global(.config-hint) {
+  margin-top: var(--space-6);
+}
+
+.box > :global(.subject-flips) {
+  padding: 0 var(--space-10) var(--space-6);
+}
+
+.changed {
+  font-weight: 600;
+}
+
+.fold::before {
+  content: "▸";
+  width: 1ch;
+  color: var(--color-text-secondary);
+}
+
+.fold[aria-expanded="true"]::before {
+  content: "▾";
+}
+
+.long {
+  flex: none;
+  text-align: right;
+}
+
+.from {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: color-mix(in srgb, var(--ink, var(--color-text-secondary)) 70%, var(--color-text-primary));
+}
+
+/* What a person does with an element waits for the hand over it, or the focus in it, over the line's end. */
+.marks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+@media (hover: hover) {
+  .long {
+    min-width: 7rem;
+  }
+
+  .head .marks {
+    position: absolute;
+    right: 0;
+    min-height: 100%;
+    min-width: 7rem;
+    justify-content: flex-end;
+    background: var(--color-background-tertiary);
+  }
+
+  .box:not(:hover, :focus-within) .marks:not(:has([aria-pressed="true"])) {
+    opacity: 0;
+  }
+}
+
+/* Where no hand hovers they wait for the line to be open, on a line of their own. */
+@media (hover: none) {
+  .head {
+    flex-wrap: wrap;
+  }
+
+  .head .marks {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+
+  .head:has([aria-expanded="false"]) .marks:not(:has([aria-pressed="true"])) {
+    display: none;
+  }
+}
+
+.text {
+  margin: 0;
+  padding: var(--space-6) var(--space-10);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* What a call was sent runs to a hundred thousand characters. */
+pre.text {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.chips,
+.said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+.said {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+/* A chip wears the colour of the candidate its text came with (`--ink`). */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  border: 0.5px solid var(--color-border);
+  border-left: 3px solid var(--ink, var(--color-border));
+  border-radius: var(--border-radius-md);
+  background: color-mix(in srgb, var(--ink, var(--color-border)) 8%, transparent);
+}
+
+.chip.empty {
+  border-style: dashed;
+  background: transparent;
+}
+
+.chip > :global(button) + * {
+  flex: none;
+}
+
+.name {
+  display: inline-flex;
+  flex-wrap: wrap;
+  place-content: center start;
+  align-items: baseline;
+  gap: 0 var(--space-6);
+  padding: var(--space-4) var(--space-8);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--color-text-primary);
+}
+
+.gone {
+  text-decoration: line-through;
+  color: var(--color-text-secondary);
+}
+
+.mark {
+  display: inline-flex;
+  padding: 0 var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+.takeable {
+  cursor: grab;
+  user-select: none;
+}
+
+.ghost {
+  position: fixed;
+  z-index: 1000;
+  padding: var(--space-4) var(--space-8);
+  font-size: var(--text-sm);
+  pointer-events: none;
+  background: var(--color-background-secondary);
+  transform: translate(var(--space-8), var(--space-8));
+}
+
+/* Every text an element had: a dot each on one line. */
+.past {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-8) var(--space-10);
+  border-bottom: 0.5px solid var(--color-border);
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6) 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 72px;
+  padding: 0 var(--space-10) 0 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  color: var(--color-text-primary);
+}
+
+.dot {
+  position: relative;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: var(--space-4) 0;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--color-background-primary);
+}
+
+.dot.full {
+  background: var(--ink);
+}
+
+li + li .dot::before {
+  content: "";
+  position: absolute;
+  right: calc(100% + 2px);
+  top: 50%;
+  width: 60px;
+  border-top: 1px solid var(--color-border);
+}
+
+.step[aria-pressed="true"] .dot {
+  outline: 2px solid var(--color-text-primary);
+  outline-offset: 1px;
+}
+
+/* A candidate's elements in one line of the table. */
+.strip,
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.legend li {
+  gap: var(--space-6);
+}
+
+.cell {
+  flex: none;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
+
+.cell.own {
+  background: var(--ink);
+}
+
+.cell.empty {
+  box-sizing: border-box;
+  border: 1px dashed var(--color-text-secondary);
+  background: transparent;
+}
+
+/* Where a new candidate is put together. On its way there, an element finds it at the foot of what scrolls. */
+.tray {
+  margin-top: var(--space-8);
+  padding: var(--space-4) var(--space-10);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--border-radius-md);
+}
+
+.waits {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-color: var(--color-accent);
+  background: var(--color-background-tertiary);
+}
+}

@@ -1,4 +1,5 @@
 import { CAP_AXIS_INFO, type CapAxis, type NodeConfigParam } from "@/lib/api/types";
+import { listText } from "@/lib/format";
 
 // What a typed-in value is, as its served row says. The wire carries `scale` times what is typed.
 type Bounds = "integer" | "options" | "minimum" | "exclusive_minimum" | "maximum" | "exclusive_maximum";
@@ -19,7 +20,7 @@ const plain = (n: number) => Number(n.toPrecision(12));
 // *value* as its box shows it, a structure laid by *indent*.
 export function settingText({ scale = 1 }: Setting, value: unknown, indent = 1): string {
   if (value === null || value === undefined) return "";
-  if (typeof value === "object") return JSON.stringify(value, null, indent);
+  if (typeof value === "object") return listText(value) ?? JSON.stringify(value, null, indent);
   return String(typeof value === "number" ? (scale === 1 ? value : plain(value / scale)) : value);
 }
 
@@ -38,7 +39,8 @@ export function settingValue({ kind, scale = 1 }: Setting, text: string): unknow
   const t = text.trim();
   if (t === "") return null;
   if (kind === "bool") return t === "true";
-  if (kind === "nested") {
+  if (kind === "list" && !t.startsWith("[")) return t.split(/[,\n]/).flatMap((name) => name.trim() || []);
+  if (kind === "nested" || kind === "list") {
     try {
       return JSON.parse(t);
     } catch {

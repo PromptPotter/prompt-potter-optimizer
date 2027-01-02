@@ -1,6 +1,8 @@
 
 /* `both-edges` keeps the spine at the unit header's x: a one-edge gutter biases the centre. */
 .content{flex:1;overflow-y:auto;scrollbar-gutter:stable both-edges;padding:var(--space-18)}
+/* What a box or the panel holds stands under its own head, at its edge. */
+:is([data-box],.side-panel) .content{scrollbar-gutter:stable;padding-top:0}
 
 @media (max-width:880px){
   .content{padding:var(--space-12)}
@@ -23,8 +25,6 @@
 /* A refused Pause takes its own row under the alert. */
 .critical-alert-failure{flex-basis:100%}
 
-.inspector-samples{margin-top:12px;border-top:0.5px solid var(--color-border);padding-top:var(--space-8)}
-
 /* A run log under the region it belongs to, shown only while it holds entries. */
 .dash-log{margin-top:var(--space-12);padding:0 var(--space-12) var(--space-12)}
 .dash-log-title{margin:0 0 var(--space-6);font-size:var(--text-xs);letter-spacing:.06em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600}
@@ -38,26 +38,6 @@
 .knob-clash-knobs{font-size:var(--text-sm);font-weight:600;font-family:var(--font-mono);color:var(--color-text-primary)}
 .knob-clash-consequence{margin:var(--space-4) 0 0;font-size:var(--text-sm);line-height:1.55;color:var(--color-text-primary)}
 .knob-clash-relation{margin:var(--space-4) 0 0;font-size:var(--text-xs);line-height:1.5;color:var(--color-text-secondary)}
-
-
-.rsv-filters{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap;padding:var(--space-4) var(--space-4) var(--space-8)}
-.rsv-cand-strip{min-width:0;max-width:100%;overflow-x:auto;padding-bottom:2px}
-.rsv-spec-row{display:flex;align-items:flex-start;gap:var(--space-6);margin:var(--space-6) var(--space-8) var(--space-8)}
-.rsv-spec-row > :not(.rsv-spec){flex:0 0 auto}
-.rsv-spec{flex:1;min-width:0;border-left:2px solid var(--color-border);padding-left:var(--space-10)}
-.rsv-spec > summary{font-size:var(--text-sm);color:var(--color-text-secondary);cursor:pointer;padding:var(--space-4) 0}
-.rsv-spec > :not(summary){max-height:420px;overflow-y:auto}
-.rsv-groups{max-height:clamp(280px,46vh,640px);overflow-y:auto;font-family:var(--font-mono);font-size:var(--text-sm);line-height:1.5;padding:var(--space-4) 0}
-.rsv-group{margin-bottom:var(--space-8)}
-.rsv-group.selected{outline:1px solid var(--color-selection);border-radius:var(--border-radius-sm)}
-.rsv-group-head{position:sticky;top:0;z-index:1;background:var(--color-background-tertiary);display:flex;align-items:center;justify-content:space-between;padding:var(--space-4) var(--space-8);border:0;border-bottom:0.5px solid var(--color-border);font-size:var(--text-xs);width:100%;cursor:pointer;color:inherit;font-family:inherit}
-.rsv-group-head:hover{background:var(--color-background-hover)}
-.rsv-cand-label{color:var(--color-text-primary);font-weight:600}
-.rsv-tally{display:inline-flex;gap:var(--space-8);font-weight:500}
-.rsv-invalid{color:var(--color-danger)}
-.rsv-why{padding:var(--space-4) var(--space-8) 0;display:flex;flex-direction:column;gap:2px}
-.rsv-why > p{font-size:var(--text-xs);overflow-wrap:anywhere}
-.rsv-reject-reason{color:var(--color-danger)}
 
 .mech-lead{margin:0 0 var(--space-12);font-size:var(--text-sm);line-height:1.5;color:var(--color-text-secondary)}
 .mech-empty{padding:var(--space-8) var(--space-4)}
@@ -75,8 +55,6 @@
 .mech-pool-readers li{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-4) var(--space-8)}
 .mech-fold > summary{font-size:var(--text-sm);color:var(--color-text-secondary);padding:var(--space-4) 0;min-height:32px;display:flex;align-items:center}
 .mech-fold[open] > summary{margin-bottom:var(--space-6)}
-.mech-fold > summary::before,.mech-all > summary::before{content:"▸";display:inline-block;width:1em;transition:transform .15s}
-.mech-fold[open] > summary::before,.mech-all[open] > summary::before{transform:rotate(90deg)}
 .mech-card-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--space-6);font-size:var(--text-base);font-weight:600}
 .mech-card-text{max-width:var(--reading-measure);font-size:var(--text-sm);line-height:1.5}
 .mech-card-meta{margin:var(--space-6) 0 0;font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
@@ -95,7 +73,7 @@
 .mech-row-default{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-4) var(--space-8);margin:var(--space-4) 0 0;font-size:var(--text-xs);color:var(--color-accent);font-variant-numeric:tabular-nums}
 .mech-reset{font-size:var(--text-xs)}
 .mech-knob-input{flex:0 0 auto;font-size:var(--input-text-floor);width:min(6.5rem,40%);text-align:right;font-variant-numeric:tabular-nums}
-.mech-knob-input.is-structured{width:min(12rem,55%);text-align:left;font-family:var(--font-mono);resize:vertical}
+.mech-knob-input:is(.is-structured,.is-list){width:min(12rem,55%);text-align:left;font-family:var(--font-mono);resize:vertical}
 .mech-all{display:flex;flex-direction:column;gap:var(--space-12)}
 .mech-all > summary{font-size:var(--text-sm);font-weight:600;color:var(--color-text-secondary);padding:var(--space-4) 0;min-height:32px;display:flex;align-items:center;gap:var(--space-6)}
 .mech-all > summary small{font-weight:400}
@@ -104,7 +82,7 @@
 .mech-offer.is-entry{display:inline-block;max-width:16rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 @media (min-width:640px){
   .mech-knob-input{font-size:var(--text-sm);width:9rem}
-  .mech-knob-input.is-structured{width:16rem}
+  .mech-knob-input:is(.is-structured,.is-list){width:16rem}
   .mech-row-label{flex-direction:row;align-items:baseline;gap:var(--space-8)}
   /* Wide, a row keeps its control within reach of its name: the list flows into columns. */
   .mech-group > .mech-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));gap:var(--space-10) var(--space-16)}

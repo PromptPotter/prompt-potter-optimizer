@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { ownPress } from "./press";
-import { Rows, rowsItem, type RowItem } from "./Rows";
+import { Rows, rowsItem } from "./Rows";
 import s from "./DataTable.module.css";
 
 export interface Column<T> {
@@ -9,141 +9,122 @@ export interface Column<T> {
   label: ReactNode;
   width: string;
   cell: (row: T) => ReactNode;
+  // What the heading means, on a hover.
+  hint?: string;
   align?: "start" | "end";
   // A cell that wraps grows its row instead of truncating.
   wrap?: boolean;
   // On a phone the cell is a full-width line under its row's grid line, led by its label, wrapping.
   wide?: boolean;
+  // The ground a cell stands on.
+  shade?: (row: T) => CSSProperties | undefined;
+  // The table has no sort of its own: a press re-asks the read, highest first, and `on` is what it answered.
+  sort?: { on: boolean; press: () => void };
 }
 
-export interface RowGroup<T> {
-  key: string;
-  header: ReactNode;
-  rows: T[];
-}
+const FOLDED = "18px";
 
-type Records<T> =
-  | { rows: readonly T[] | undefined; groups?: undefined }
-  | { groups: readonly RowGroup<T>[] | undefined; rows?: undefined };
-
-type Item<T> = RowItem &
-  ({ kind: "group"; group: RowGroup<T>; open: boolean } | { kind: "row"; row: T; nth: number });
-
-// The rows a table draws, in the order served: a closed group draws its header alone. `nth` counts
-// every record, drawn or folded.
-export function tableItems<T>(
-  { rows, groups }: Records<T>,
-  getRowId: (row: T) => string,
-  flipped: readonly string[],
-  expandedByDefault: boolean,
-): Item<T>[] {
-  const out: Item<T>[] = [];
-  let nth = 0;
-  const push = (row: T, depth: number) => out.push({ key: `r:${getRowId(row)}`, depth, kind: "row", row, nth: ++nth });
-  for (const row of rows ?? []) push(row, 0);
-  for (const group of groups ?? []) {
-    const key = `g:${group.key}`;
-    const open = flipped.includes(key) !== expandedByDefault;
-    out.push({ key, depth: 0, kind: "group", group, open });
-    if (open) for (const row of group.rows) push(row, 1);
-    else nth += group.rows.length;
-  }
-  return out;
-}
-
-const NO_FLIPS: { flipped: readonly string[]; flip: ((key: string) => void) | null } = { flipped: [], flip: null };
-
-// The Table skin of `Rows`: records × columns. It has no sort of its own: a sort re-asks the read.
+// The Table skin of `Rows`: records × columns, in the order served. With `folds` every heading folds its column;
+// `dense` packs figures: one mono size, rows as low as their text.
 export function DataTable<T>({
   columns,
+  rows,
   getRowId,
   activeRowId = null,
   onRowClick,
   ariaLabel,
   empty,
-  expandedByDefault = false,
   maxHeight = "70vh",
   className,
-  flips: { flipped, flip } = NO_FLIPS,
+  dense = false,
+  folds,
   rowCount,
-  ...records
 }: {
   columns: readonly Column<T>[];
+  rows: readonly T[] | undefined;
   getRowId: (row: T) => string;
   activeRowId?: string | null;
   onRowClick?: (row: T) => void;
   ariaLabel: string;
   empty?: ReactNode;
-  expandedByDefault?: boolean;
   maxHeight?: string;
   className?: string;
-  // The groups' flipped keys and their flip, kept by the host.
-  flips?: typeof NO_FLIPS;
+  dense?: boolean;
+  // The folded columns' ids and their flip, kept by the host.
+  folds?: { flipped: readonly string[]; flip: ((id: string) => void) | null };
   // The served count of records, where the rows are a page of it.
   rowCount?: number | undefined;
-} & Records<T>) {
-  const items = tableItems(records, getRowId, flipped, expandedByDefault).map((it) =>
-    it.kind === "group"
-      ? { ...it, ...(flip && { press: () => flip(it.key) }) }
-      : { ...it, ...(onRowClick && { press: () => onRowClick(it.row) }) },
-  );
-  const drawn = (records.rows ?? records.groups?.flatMap((g) => g.rows) ?? []).length;
+}) {
+  const items = (rows ?? []).map((row) => ({
+    key: getRowId(row),
+    depth: 0,
+    kind: "row",
+    row,
+    ...(onRowClick && { press: () => onRowClick(row) }),
+  }));
+  const folded = (c: Column<T>) => folds?.flipped.includes(c.id) === true;
+  const width = (c: Column<T>) => (folded(c) ? FOLDED : c.width);
   // The phone's grid line holds the narrow columns alone; from 640px every column has its track.
   const template = {
-    "--columns": columns.map((c) => c.width).join(" "),
-    "--columns-narrow": columns.flatMap((c) => (c.wide ? [] : [c.width])).join(" "),
+    "--columns": columns.map(width).join(" "),
+    "--columns-narrow": columns.flatMap((c) => (c.wide ? [] : [width(c)])).join(" "),
   } as CSSProperties;
 
   return (
-    <div className={cx(s.table, className)} role="table" aria-label={ariaLabel} aria-rowcount={rowCount ?? drawn}>
+    <div className={cx(s.table, dense && s.dense, className)} role="table" aria-label={ariaLabel} aria-rowcount={rowCount ?? items.length}>
       <Rows
         items={items}
-        activeKey={activeRowId === null ? null : `r:${activeRowId}`}
-        flip={flip}
+        activeKey={activeRowId}
+        flip={null}
         role="rowgroup"
         maxHeight={maxHeight}
         head={
           <div className={s.head} role="row" style={template}>
             {columns.map((c) => (
-              <span key={c.id} role="columnheader" className={cx(s.th, c.align === "end" && s.end, c.wide && s.wide)}>
-                {c.label}
+              <span
+                key={c.id}
+                role="columnheader"
+                className={cx(s.th, c.align === "end" && s.end, c.wide && s.wide, c.sort?.on && s.sorted, folds && s.foldable)}
+                title={c.hint}
+                aria-sort={c.sort?.on ? "descending" : undefined}
+              >
+                {folded(c) ? null : c.sort ? (
+                  <button type="button" className={s.sort} onClick={c.sort.press}>
+                    {c.label}
+                    {c.sort.on && " ▾"}
+                  </button>
+                ) : (
+                  c.label
+                )}
+                {folds?.flip && (
+                  <button
+                    type="button"
+                    className={s.fold}
+                    aria-label="Fold this column"
+                    aria-expanded={!folded(c)}
+                    onClick={() => folds.flip?.(c.id)}
+                  >
+                    {folded(c) ? "›" : "‹"}
+                  </button>
+                )}
               </span>
             ))}
           </div>
         }
         empty={<div className={s.empty}>{empty ?? "Nothing to show."}</div>}
       >
-        {(item, at) => {
-          if (item.kind === "group") {
-            return (
-              <button
-                key={item.key}
-                type="button"
-                {...at}
-                className={cx(rowsItem, s.group, item.open && s.open)}
-                aria-expanded={item.open}
-                disabled={!item.press}
-                onClick={item.press}
-              >
-                <span className={s.caret} aria-hidden="true">
-                  {item.open ? "▾" : "▸"}
-                </span>
-                {item.group.header}
-              </button>
-            );
-          }
-          const { press } = item;
-          const active = item.key === `r:${activeRowId}`;
+        {({ key, row, press }, at) => {
+          const active = key === activeRowId;
           return (
             // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- `Rows` hears every row's keys and presses it
             <div
-              key={item.key}
+              key={key}
               role="row"
               {...at}
               tabIndex={at.tabIndex}
               className={cx(rowsItem, s.row, press && s.clickable, active && s.active)}
               style={{ ...at.style, ...template }}
-              aria-rowindex={item.nth}
+              aria-rowindex={at["data-index"] + 1}
               aria-current={active || undefined}
               onClick={press && ((e) => ownPress(e.currentTarget, e.target) && press())}
             >
@@ -151,10 +132,15 @@ export function DataTable<T>({
                 <span
                   key={c.id}
                   role="cell"
-                  className={cx(s.td, c.align === "end" && s.end, c.wrap && s.wrap, c.wide && s.wide)}
+                  className={cx(s.td, c.align === "end" && s.end, c.wrap && s.wrap, c.wide && s.wide, c.shade && s.shaded)}
+                  style={folded(c) ? undefined : c.shade?.(row)}
                 >
-                  {c.wide && <span className={s.lead}>{c.label}</span>}
-                  {c.cell(item.row)}
+                  {folded(c) ? null : (
+                    <>
+                      {c.wide && <span className={s.lead}>{c.label}</span>}
+                      {c.cell(row)}
+                    </>
+                  )}
                 </span>
               ))}
             </div>

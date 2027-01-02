@@ -202,8 +202,9 @@ function remember(read: AnyRead, data: unknown): void {
   keeps.set(read.keep, data);
   evict();
   // A sibling id still loading under this key now keeps this body, mounted or not: a loading slot
-  // subscribed later shows the key's newest body, never the one it was made under.
-  for (const slot of slots.values()) {
+  // subscribed later shows the key's newest body, never the one it was made under. Over a copy: a reader told
+  // re-reads its slot, which moves it to the map's end, where this would meet it again without end.
+  for (const slot of [...slots.values()]) {
     if (slot.entry !== null) continue;
     if (descriptorOf(slot).keep === read.keep) changed(slot);
   }

@@ -9,8 +9,9 @@ import s from "./Changed.module.css";
 type Line = Change["lines"][number];
 
 const SIGN = { same: " ", gone: "-", new: "+" } as const;
-// The longest run drawn open; what is new is never folded.
+// The longest run drawn open; what is new is never folded. Within the text it changed, that text stands whole.
 const OPEN = { same: 2, gone: 8, new: Infinity } as const;
+const OPEN_WITHIN = { same: Infinity, gone: 0, new: Infinity } as const;
 
 function Row({ sign, text, by }: Line) {
   const Tag = sign === "gone" ? "del" : sign === "new" ? "ins" : "span";
@@ -43,8 +44,13 @@ export function ChangedValue({ was, now }: Record<"was" | "now", string | undefi
   );
 }
 
-// `signed` draws each new line's own author, where they differ within the block.
-function Changed({ change: { kind, lines }, signed }: { change: Change; signed: boolean }) {
+// Who wrote its new lines, each once, in their order; none where they name nobody.
+export const authorsOf = ({ lines }: Change): WrittenBy[] => [...new Map(lines.flatMap(({ by }) => (by ? [[by.said, by] as const] : []))).values()];
+
+// Each new line is signed where several wrote them. `within` it is the changed text itself, in its host's box.
+export function Changed({ change, within = false }: { change: Change; within?: boolean }) {
+  const { kind, lines } = change;
+  const signed = authorsOf(change).length > 1;
   if (lines.every((l) => l.sign === "same")) return <p className="text-dim-sm">Only its spacing changed.</p>;
   const [gone, come] = (["gone", "new"] as const).map((sign) => lines.filter((l) => l.sign === sign));
   if (kind === "config" && gone!.length <= 1 && come!.length <= 1 && gone!.length + come!.length === lines.length) {
@@ -55,16 +61,16 @@ function Changed({ change: { kind, lines }, signed }: { change: Change; signed: 
     );
   }
   return (
-    <div className={s.card}>
+    <div className={cx(s.card, !within && s.framed)}>
       {runsOf(lines).map((run, i) => {
         const { sign } = run[0]!;
         const rows = run.map((line, j) => <Row key={j} {...line} by={signed ? line.by : null} />);
-        return run.length <= OPEN[sign] ? (
+        return run.length <= (within ? OPEN_WITHIN : OPEN)[sign] ? (
           rows
         ) : (
           <details key={i} className="fold">
             <summary className={cx(s.row, s[sign])}>
-              {SIGN[sign]} … {run.length} lines {sign === "same" ? "unchanged" : "taken out"}
+              {SIGN[sign]} … {run.length === 1 ? "1 line" : `${run.length} lines`} {sign === "same" ? "unchanged" : "taken out"}
             </summary>
             {rows}
           </details>
@@ -72,17 +78,6 @@ function Changed({ change: { kind, lines }, signed }: { change: Change; signed: 
       })}
     </div>
   );
-}
-
-/** A text being typed, as the one run of sentences it moves: nothing is served of it until it is sent. */
-export function typedChange(at: string, was: string, now: string): Change {
-  const [a, b] = [was, now].map((text) => text.split(/\n+|(?<=[.!?])\s+/).filter(Boolean)) as [string[], string[]];
-  const alike = (x: string[], y: string[]) => [...x, null].findIndex((text, i) => text !== y[i]);
-  const head = alike(a, b);
-  const tail = alike(a.slice(head).reverse(), b.slice(head).reverse());
-  const run = (sign: Line["sign"], texts: string[]) => texts.map((text) => ({ sign, text, by: null }));
-  const moved = [...run("gone", a.slice(head, a.length - tail)), ...run("new", b.slice(head, b.length - tail))];
-  return { at, kind: "prompt", lines: [...run("same", a.slice(0, head)), ...moved, ...run("same", a.slice(a.length - tail))] };
 }
 
 const nodeOf = (at: string) => at.slice(0, at.lastIndexOf("."));
@@ -95,17 +90,16 @@ export function ChangeList({ changes, written }: { changes: readonly Change[]; w
       {changes.map((change) => {
         const node = nodeOf(change.at);
         const key = change.at.slice(node.length + 1);
-        const [first, ...others] = change.lines.filter((l) => l.sign === "new").map((l) => l.by);
-        const signed = others.some((by) => by?.said !== first?.said);
-        const by = first ?? written;
+        const [first, ...others] = authorsOf(change);
+        const by = others.length > 0 ? null : (first ?? written);
         return (
           <div key={change.at} className="stack-4">
             <span className="text-dim-sm">
               {spans && `${node} · `}
               <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>{" "}
-              {!signed && by && <AuthorMark by={by} />}
+              {by && <AuthorMark by={by} />}
             </span>
-            <Changed change={change} signed={signed} />
+            <Changed change={change} />
           </div>
         );
       })}

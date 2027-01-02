@@ -291,21 +291,21 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
         return Said(
             key="origin_out_of_form",
             tone="danger" if origin.halts else "warn",
-            label="Origin misses are replies out of form",
+            label="The start's misses are replies out of form",
             detail=f"{origin.misses_out_of_form} of {origin.misses} misses are replies out of form, against "
             f"{origin.hits_out_of_form} of {origin.hits} hits: its matcher found "
             "no answer where the reply form puts it, so it read a fallback or nothing. A format failure reads as a "
             "skill miss here, and a candidate that only fixes the form reads as a gain. Read one such reply beside its "
-            "truth, and state the form in the origin's prompt on a new campaign.",
+            "truth, and state the form in the start's prompt on a new campaign.",
         )
     if origin.none_right:
         assert floor is not None, "read none right against the constant answer it reads under"
         return Said(
             key="none_right",
             tone="danger",
-            label="Origin: no reply matches the truth",
+            label="The start: no reply matches the truth",
             detail=f"All {health.scored_cells} replies parse and none matches its truth, where "
-            f"answering «{floor.label}» to every cell scores {floor.lift.rate_a_text}. "
+            f"answering «{floor.label}» to every question scores {floor.lift.rate_a_text}. "
             "Read one reply beside its truth: one in its matcher's form that never matches points "
             "at the matcher or the truth column. Fix either on a new campaign.",
         )
@@ -313,9 +313,9 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
         return Said(
             key="origin_no_headroom",
             tone="warn",
-            label="Origin has no headroom",
-            detail=f"All {health.scored_cells} cells the origin scored are right, so no candidate "
-            "can raise fitness on them. Measure harder cells.",
+            label="The start has no headroom",
+            detail=f"All {health.scored_cells} questions the start answered are right, so no candidate "
+            "can raise fitness on them. Ask harder questions.",
         )
     if floor is None:
         return None
@@ -324,16 +324,16 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
     verdict = (
         "a candidate is paid for collapsing to that one label."
         if collapse
-        else "a candidate collapsing to it scores below the origin."
+        else "a candidate collapsing to it scores below the start."
     )
     return Said(
         key="floor_rewards_collapse" if collapse else "floor_cleared",
         tone="warn" if collapse else "quiet",
-        label=f"Origin {'under' if collapse else 'over'} the constant-answer floor",
+        label=f"The start {'under' if collapse else 'over'} the constant-answer floor",
         value=lift.point,
         sub=lift.band,
-        detail=f"Answering «{floor.label}» to every cell scores {floor.lift.rate_a_text}; on the same cells "
-        f"the origin reads {lift.point} against it, so {verdict}",
+        detail=f"Answering «{floor.label}» to every question scores {floor.lift.rate_a_text}; on the same questions "
+        f"the start reads {lift.point} against it, so {verdict}",
     )
 
 

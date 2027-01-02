@@ -113,6 +113,7 @@ from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import numbered
 
 # The most blocks a round's draw is read in (`docs/methods/candidate-elimination.md` § The θ rule).
 DRAW_BLOCKS = 10
@@ -517,6 +518,15 @@ class Escalation(optimizer_contract.Controller):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
+
+    def comes_in(self, selected: SelectedOptimizer) -> Mapping[type, str]:
+        knobs = selected.knobs_of(self.name, EscalationKnobs)
+        said: dict[type, str] = {}
+        if knobs.escalation_ladder.fires_l2:
+            said[L2Context] = f"after {numbered(knobs.l1_patience, 'round')} without a gain"
+        if knobs.escalation_ladder.fires_l3:
+            said[L3Plan] = f"after L2 came {numbered(knobs.l2_patience, 'time')} without a gain"
+        return said
 
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)

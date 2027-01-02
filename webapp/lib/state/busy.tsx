@@ -29,7 +29,7 @@ export function useBusyMark(): Mark {
   return useContext(BusyContext);
 }
 
-// A view column: every read under it reports on it.
+// A page or a box: every read under it reports on it.
 export function BusyPane({ children, ...props }: ComponentProps<"div">) {
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   const mark = useMemo(() => markOn(() => el), [el]);
