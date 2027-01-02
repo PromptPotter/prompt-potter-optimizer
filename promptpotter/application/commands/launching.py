@@ -70,6 +70,7 @@ from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, Optimize, ceiling_meter
+from promptpotter.domain.checkin_draft import UploadBasis
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
@@ -456,7 +457,7 @@ def _priced_on(stores: Stores, asked: StartCheckinPayload | StartForkPayload | M
     if isinstance(asked, MintCampaignPayload):
         return asked.dataset_name
     draft = owned_draft(stores, asked.draft_id)
-    return None if draft_source(stores, draft).dataset is None else draft.dataset_name
+    return None if isinstance(draft.basis, UploadBasis) else draft.dataset_name
 
 
 async def begin(dispatched: Dispatched[Any]) -> LaunchAnswer:
