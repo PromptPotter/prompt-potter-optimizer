@@ -3,7 +3,6 @@ only where nothing refuses. No data is translated: a run one file of which does 
 unread. Nothing may roll the code back once it has written: the old code would run on what it wrote."""
 
 import contextlib
-import json
 import math
 import sys
 from collections import Counter
@@ -11,12 +10,9 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path, PurePath
 from typing import NamedTuple
 
-from pydantic import ValidationError
-
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
-from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.datasets.authored import defaults_config, read_dataset_definition, runnable_definition
 from promptpotter.application.datasets.loaders import CORE_PANEL_RECIPES
 from promptpotter.application.datasets.prompts import proven_origin
@@ -37,7 +33,7 @@ from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import BOX_LOG_FILE, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.settings import APP_VERSION, release_order
-from promptpotter.domain.command_kinds import CommandKind, NextAct
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.money_text import usd_text
@@ -97,7 +93,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
 )
 from promptpotter.infrastructure.store.layout import OLDER_RUNS_DIR, CampaignLayout
-from promptpotter.infrastructure.store.lines import read_fault, read_rows
+from promptpotter.infrastructure.store.lines import read_fault
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root, in_inner_tree, inner_parts
@@ -363,24 +359,6 @@ class Landing(NamedTuple):
         )
 
 
-def _kept_answer_why(path: Path) -> str | None:
-    """Where a command log's applied end keeps an answer its ask's kind does not read: a retry or a host read of it
-    raises, so the landing reads every one (`dispatcher.py::kept_answer`)."""
-    kinds: dict[str, CommandKind] = {}
-    for at, row in enumerate(read_rows(path, json.loads), start=1):
-        if row["record_type"] == "command":
-            kinds[row["command_id"]] = CommandKind(row["kind"])
-        elif row["record_type"] == "command_ack" and row.get("answer") is not None:
-            kind = kinds.get(row["command_id"])
-            if kind is None or (shape := kept_answer_shape(kind)) is None:
-                return f"line {at}: an answer no ask of this log keeps"
-            try:
-                shape.validate_python(row["answer"])
-            except ValidationError as exc:
-                return f"line {at}: a kept {kind.value} answer does not read: {exc.errors()[0]['msg']}"
-    return None
-
-
 def _older_runs(root: Root, seen: Mapping[Path, tuple[Found | None, str | None]]) -> dict[Path, str]:
     """Why each campaign and draft directory goes aside, a run being read whole or not at all: a file a row names, its
     own or an L4 inner run's it spawned, does not load, or it has no manifest."""
@@ -433,7 +411,6 @@ def plan_landing(root: Root) -> Landing:
                 unloadable_why(path, found)
                 or _shadow_why(root, path, found)
                 or _account_why(IdentityPaths(root.projects_root), path, found)
-                or (_kept_answer_why(path) if found.kind.name == "command log" and not found.lock else None)
             )
         seen[path] = found, why
     at = utcnow_iso().replace(":", "")

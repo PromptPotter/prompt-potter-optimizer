@@ -7,7 +7,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Seque
 from dataclasses import dataclass, field, replace
 from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args, get_origin, overload
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
@@ -51,7 +51,7 @@ from promptpotter.infrastructure.store.command_log import FILER_DIED
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.io import Listening, await_free, cancelled_out
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, NotFoundError, OperatorInputError, PotterError
+from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.identity import acting_principal, require_capability
 from promptpotter.shared.named_rows import imported, returned
 
@@ -234,12 +234,15 @@ def keeps_answer(kind: CommandKind) -> bool:
     return kind.retry_keyed and command_answer(kind) not in (None, LaunchAnswer, DraftCampaignWire)
 
 
-def kept_answer_shape(kind: CommandKind) -> TypeAdapter[Any] | None:
-    return TypeAdapter(command_answer(kind)) if keeps_answer(kind) else None
-
-
 def kept_answer(kind: CommandKind, end: CommandAckRecord) -> object:
-    return cast(TypeAdapter[Any], kept_answer_shape(kind)).validate_python(end.answer)
+    """Read where it is asked for again and nowhere else, so one in an older release's shape stops no landing."""
+    try:
+        return TypeAdapter[Any](command_answer(kind)).validate_python(end.answer)
+    except ValidationError as exc:
+        raise ConflictError(
+            f"`{kind}` was done under an older release, whose answer this one does not read. It is not done again.",
+            code="older_release",
+        ) from exc
 
 
 @contextlib.asynccontextmanager

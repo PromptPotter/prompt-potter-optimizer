@@ -14,7 +14,6 @@ _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
 from promptpotter import connectors
-from promptpotter.application.commands.dispatcher import kept_answer_shape
 from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.domain.command_events import recorded_shape
@@ -106,15 +105,9 @@ def panel_models() -> dict[str, Any]:
 
 
 def command_models() -> dict[str, Any]:
-    """Each command kind's payload as its record keeps it and its answer as its end keeps it (`null`
-    where it keeps none): a row of the command log loads in these shapes, whichever kind it is."""
-    return {
-        kind.value: {
-            "payload": _hashed(recorded_shape(kind)),
-            "answer": _hashed(shape) if (shape := kept_answer_shape(kind)) else None,
-        }
-        for kind in CommandKind
-    }
+    """Each command kind's payload as its record keeps it. The answer its end keeps is no part of the key: it is read only
+    where it is asked for again (`dispatcher.py::kept_answer`)."""
+    return {kind.value: _hashed(recorded_shape(kind)) for kind in CommandKind}
 
 
 def _wordless(node: object) -> object:
@@ -130,7 +123,7 @@ def _wordless(node: object) -> object:
 def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
     """The landing key beside a digest of each part it hashes: every row's patterns, fate and shape, a
     ledger's every record kind's, each shipped member's models, each command kind's recorded payload and
-    kept answer and each shipped connector's cell report and panel. A move in any is what a landing has
+    each shipped connector's cell report and panel. A move in any is what a landing has
     to land, an added knob with a default as much as a required one, and two revisions' tables name the
     rows that moved between their keys. Every part runs through one generator (`_hashed`), so a moved
     factory default moves the key wherever it sits, a clock's excepted (`_FactoryDefaults`). Words are not
